@@ -61,6 +61,8 @@ function makeValidGroundedScript(url = "https://news.example.com/gta6-date", tit
       "Grand Theft Auto VI key art official",
       "PlayStation 5 Xbox Series X console lineup",
       "Vice City screenshot Rockstar Games",
+      "Rockstar Games logo headquarters",
+      "PS5 storage full warning screen",
     ],
     beats: [
       {

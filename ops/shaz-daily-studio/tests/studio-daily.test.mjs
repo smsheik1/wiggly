@@ -9,7 +9,9 @@ import test from "node:test";
 import { STORY_AREAS } from "../newsmcp.mjs";
 
 import { loadLedger, recordTopic } from "../content-ledger.mjs";
+import { CandidateSkipError } from "../errors.mjs";
 import {
+  assertStoryImageQueries,
   buildAuthorPrompt,
   buildTargetedImageQueries,
   findTopStories,
@@ -51,24 +53,51 @@ test("buildTargetedImageQueries prioritizes author-provided visualQueries", () =
   assert.deepEqual(queries, authoredScript.visualQueries);
 });
 
-test("buildTargetedImageQueries generates clean story-specific queries without hardcoded PS5/Spider-Man or Apple leaks", () => {
-  const ps5Topic = "Back Market offers €40 off refurbished PlayStation 5 consoles";
-  const ps5Queries = buildTargetedImageQueries(ps5Topic, {});
+// Guardrail: photos come only from the writer's searches about THIS story. The old generic
+// "<title> official announcement press key art 16:9" templates filled 1-2 photos per video with
+// gaming junk in 6 of 8 videos (2026-11-30..12-02), because the writer was only asked for 3 searches.
+test("the writer is asked for 7 named image searches, with no gaming filler templates", () => {
+  const prompt = buildAuthorPrompt({ title: "Photographer apologizes over AI images" }, { now: new Date("2026-12-02T12:00:00Z") });
+  assert.match(prompt, /visualQueries MUST list 7 different image searches/);
+  const slots = prompt.slice(prompt.indexOf('"visualQueries"'), prompt.indexOf('"beats"'));
+  assert.equal(slots.match(/"<exact /g)?.length, 7);
+  assert.doesNotMatch(slots, /key art|16:9|console|in-game|esports/i);
+});
 
-  for (const q of ps5Queries) {
-    assert.doesNotMatch(q, /Spider-Man/i);
-    assert.doesNotMatch(q, /disc drive/i);
-    assert.doesNotMatch(q, /IGN/i);
-    assert.match(q, /Back Market/i);
+test("a script with fewer than 5 image searches is sent back to the writer", () => {
+  assert.throws(() => assertStoryImageQueries({ visualQueries: ["a b c", "d e f", "g h i"] }), /at least 5/);
+  assert.throws(() => assertStoryImageQueries({ visualQueries: ["Xie Na", "xie na", "Wang Ran", "WANG RAN", "taxi"] }), /got 3/);
+  assert.doesNotThrow(() => assertStoryImageQueries({ visualQueries: ["Xie Na", "Wang Ran", "taxi squat", "Hong Kong street", "AI photo"] }));
+});
+
+test("no story searches means no photos: skip loudly, never invent generic searches", () => {
+  for (const script of [{}, { visualQueries: [] }, { visualQueries: ["only one search"] }]) {
+    assert.throws(
+      () => buildTargetedImageQueries("Back Market offers €40 off refurbished PlayStation 5 consoles", script),
+      (err) => err instanceof CandidateSkipError && err.stage === "media-sourcing" && /no generic fallback/i.test(err.message),
+    );
   }
+});
 
-  const appleTopic = "Apple announces new iPad Air with M3 chip";
-  const appleQueries = buildTargetedImageQueries(appleTopic, {});
-
-  for (const q of appleQueries) {
-    assert.doesNotMatch(q, /Steve Jobs Theater/i);
-    assert.doesNotMatch(q, /John Ternus/i);
-    assert.match(q, /iPad Air/i);
+test("when photos run short, sourcing only ever searches the story's own searches", async () => {
+  const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), "wiggly-story-queries-"));
+  const searched = [];
+  const visualQueries = ["Xie Na actress", "Wang Ran photographer"];
+  try {
+    await assert.rejects(
+      sourceStoryMedia({
+        topic: { title: "Photographer Apologizes After Dispute Over AI Images" },
+        script: { title: "Photographer Apologizes", visualQueries },
+        targetCount: 8,
+        stageDir,
+        searchFn: async (q) => { searched.push(q); return []; },
+        fetchFn: async () => { throw new Error("no downloads expected"); },
+      }),
+      (err) => err instanceof CandidateSkipError,
+    );
+    assert.deepEqual(searched, visualQueries);
+  } finally {
+    await fs.rm(stageDir, { recursive: true, force: true });
   }
 });
 
