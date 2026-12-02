@@ -311,13 +311,13 @@ Output ONLY valid JSON following this exact schema:
     "cardBadge": "<1-2 WORD BADGE>"
   },
   "visualQueries": [
-    "<exact Google image query for primary game, hardware, or product key art>",
-    "<exact visual query for specific named character, studio, or console hardware>",
-    "<exact visual query for in-game screenshot, UI, or retail product closeup>",
-    "<exact visual query for official press photo or store listing>",
-    "<exact visual query for developer, executive, or studio logo>",
-    "<exact visual query for comparison, sequel, or companion device>",
-    "<exact visual query for community reaction, meme template, or esports/showcase stage>"
+    "<exact image search for the first named person, product, company or place in this story>",
+    "<exact image search for the next named thing the script mentions>",
+    "<exact image search for the next named thing the script mentions>",
+    "<exact image search for the next named thing the script mentions>",
+    "<exact image search for the moment or object the story is about>",
+    "<exact image search for the next named thing the script mentions>",
+    "<exact image search for the thing the closing question is about>"
   ],
   "beats": [
     {
@@ -359,7 +359,7 @@ Rules:
 1. Total spoken words across hook + beats + landing MUST be strictly between 70 and 85 words (hard validation gate rejects under 70 or over 88 words).
 2. Grounding: include 2 to 5 claims in "claims", with at least one targeting "hook". Every "quote" must appear verbatim (4–30 words) in the SOURCE ARTICLE TEXT.
 3. Causality connectors for beats 2 and 3 MUST be 'THEREFORE' or 'BUT'.
-4. visualQueries MUST contain 3 distinct, high-intent image search queries tailored specifically to the entities in this story.
+4. visualQueries MUST list 7 different image searches (at least 5) for the named people, products, companies, places and moments in THIS story, in the order the script mentions them. Use the real names (e.g. "Xie Na actress Hong Kong street photo", not "celebrity photo"). Never add filler words like key art, 16:9, 4k, press, official or screenshot unless the story is about that.
 5. Pacing & Voice: write short, punchy sentences in Shaz's irreverent gaming commentary voice. Never sound like corporate PR.
 6. Temporal grounding: All timeframes must be accurate relative to ${formattedToday}.
 7. backgroundId: Choose one of "living-room" (warm lounge gaming news), "map-photo-zone" (clean purple studio for specs/hardware), or "sisters-room" (pink comic room).
@@ -477,6 +477,7 @@ export async function authorShazScript(
         articleText: article?.text ?? null,
         requireGroundedClaims,
       });
+      assertStoryImageQueries(script);
       const dialogueText = compileDialogueText(script);
       const durationMs = Date.now() - startedAt;
       attempts.push({ attempt, ok: true, durationMs });
@@ -623,41 +624,48 @@ export async function measureAudioDurationSeconds(
     : 30;
 }
 
-function buildTopicFallbackQueries(topicTitle = "", scriptTitle = "") {
-  const rawTitle = (topicTitle || scriptTitle || "Gaming News").trim();
-  const clean = rawTitle
-    .replace(/\b(controversy|reality check|delay secret|news|drama|meltdown|exclusive|leak|rumors|rumor)\b/gi, "")
-    .replace(/[^\w\s-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+export const MIN_STORY_IMAGE_QUERIES = 5;
 
-  return [
-    `${clean} official announcement press key art 16:9`,
-    `${clean} official retail product photo screenshot`,
-    `${clean} high resolution editorial feature 4k`,
-    `${clean} gameplay screenshot UI closeup`,
-    `${clean} developer studio showcase presentation`,
-    `${clean} hardware accessories promotional photo`,
-    `${clean} cover art poster key visual`,
-    `${clean} comparison review still frame`,
-  ];
+/** The writer's own image searches for this story: trimmed, at least 3 characters, no repeats. */
+export function storyImageQueries(script = {}) {
+  const seen = new Set();
+  const out = [];
+  for (const q of Array.isArray(script?.visualQueries) ? script.visualQueries : []) {
+    const text = typeof q === "string" ? q.trim() : "";
+    if (text.length < 3 || seen.has(text.toLowerCase())) continue;
+    seen.add(text.toLowerCase());
+    out.push(text);
+  }
+  return out;
 }
 
 /**
- * Generates subject-targeted Google Image queries for clean editorial and hardware assets.
+ * Photos must come from searches about THIS story. There is no generic fallback: the old
+ * "<title> official announcement press key art 16:9" templates filled 1-2 photos a video with
+ * gaming junk (6 of 8 videos, 2026-11-30..12-02), even for stories that were not about games.
  */
-export function buildTargetedImageQueries(topicTitle = "", script = {}, { maxQueries = 8 } = {}) {
-  const valid = Array.isArray(script?.visualQueries)
-    ? script.visualQueries
-        .map((q) => (typeof q === "string" ? q.trim() : ""))
-        .filter((q) => q.length >= 3)
-    : [];
-
-  if (valid.length >= 2) {
-    return valid.slice(0, maxQueries);
+export function assertStoryImageQueries(script) {
+  const n = storyImageQueries(script).length;
+  if (n < MIN_STORY_IMAGE_QUERIES) {
+    throw new Error(`visualQueries must list at least ${MIN_STORY_IMAGE_QUERIES} different image searches for this story (7 wanted); got ${n}`);
   }
+}
 
-  return buildTopicFallbackQueries(topicTitle, script?.title).slice(0, maxQueries);
+/** The image searches for a story, in the writer's order. Throws when the writer gave too few. */
+export function buildTargetedImageQueries(topicTitle = "", script = {}, { maxQueries = 8 } = {}) {
+  const queries = storyImageQueries(script);
+  if (queries.length < 2) {
+    throw new CandidateSkipError(
+      `\n================================================================================\n` +
+      `❌ IMAGE SEARCH ERROR: the script for "${topicTitle || script?.title || "story"}" has ${queries.length} image search(es)\n` +
+      `================================================================================\n` +
+      `Photos are only searched with the writer's own story searches (script.visualQueries).\n` +
+      `There is no generic fallback on purpose. Skipping this story rather than filling it with unrelated photos.\n` +
+      `================================================================================\n`,
+      { stage: "media-sourcing" },
+    );
+  }
+  return queries.slice(0, maxQueries);
 }
 
 /**
@@ -887,40 +895,28 @@ export async function sourceStoryMedia({
 
   // 2. Fill remaining slots via Serper Google Images
   if (uniqueRecords.length < desiredCount) {
-    const primaryQueries = buildTargetedImageQueries(topic?.title, script, { maxQueries: 8 });
-    const queries = [...primaryQueries];
-    for (const fb of buildTopicFallbackQueries(topic?.title, script?.title)) {
-      if (queries.length >= 10) break;
-      if (!queries.some((q) => q.toLowerCase() === fb.toLowerCase())) {
-        queries.push(fb);
-      }
-    }
+    const queries = buildTargetedImageQueries(topic?.title, script, { maxQueries: 8 });
+    const resultsByQuery = [];
     for (let qIdx = 0; qIdx < queries.length && uniqueRecords.length < desiredCount; qIdx += 1) {
       const query = queries[qIdx];
       console.log(`  Searching Google Images (${qIdx + 1}/${queries.length}): "${query}"...`);
       serperQueries += 1;
-      let results = filterCandidateImages(await searchFn(query, { count: 10 }));
+      const results = filterCandidateImages(await searchFn(query, { count: 10 })).slice(0, 10);
+      resultsByQuery.push({ query, results });
 
-      if (results.length === 0) {
-        const broadened = query
-          .replace(/\b(press|key\s*art|screenshot|gameplay|16:9|editorial|feature|4k|official|announcement|retail|product|photo|rumors?|leaks?)\b/gi, "")
-          .replace(/[^\w\s-]/g, " ")
-          .replace(/\s+/g, " ")
-          .trim();
-        if (broadened && broadened !== query) {
-          serperQueries += 1;
-          results = filterCandidateImages(await searchFn(broadened, { count: 10 }));
-        }
-      }
-
-      // Cap early queries to 2 picks each so the final sequence covers diverse visual queries
-      const isTailQuery = qIdx >= queries.length - 2;
+      // At most 2 photos per search on the first pass, so the video covers every named thing.
       let pickedThisQuery = 0;
-      const queryCap = isTailQuery ? desiredCount : 2;
-      for (const candidate of results.slice(0, 10)) {
-        if (uniqueRecords.length >= desiredCount || pickedThisQuery >= queryCap) break;
+      for (const candidate of results) {
+        if (uniqueRecords.length >= desiredCount || pickedThisQuery >= 2) break;
         const accepted = await tryAcceptCandidate(candidate, "serper", query);
         if (accepted) pickedThisQuery += 1;
+      }
+    }
+    // Still short: take more photos from the same story searches (never from generic ones).
+    for (const { query, results } of resultsByQuery) {
+      for (const candidate of results) {
+        if (uniqueRecords.length >= desiredCount) break;
+        await tryAcceptCandidate(candidate, "serper", query);
       }
     }
   }

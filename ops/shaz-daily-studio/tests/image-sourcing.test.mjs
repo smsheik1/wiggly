@@ -320,7 +320,7 @@ test("sourceStoryMedia keeps a byte-identical full-size original for every photo
           { imageUrl: "https://cdn.example.com/b.png", domain: "cdn.example.com" },
         ],
       },
-      script: { title: "Originals", visualQueries: ["q1", "q2"] },
+      script: { title: "Originals", visualQueries: ["photo one", "photo two"] },
       targetCount: 2,
       stageDir,
       searchFn: async () => [],
@@ -361,7 +361,7 @@ test("sourceStoryMedia records phone photos at their displayed (EXIF-rotated) si
           { imageUrl: "https://cdn.example.com/p.png", domain: "cdn.example.com" },
         ],
       },
-      script: { title: "Exif", visualQueries: ["q1", "q2"] },
+      script: { title: "Exif", visualQueries: ["photo one", "photo two"] },
       targetCount: 2,
       stageDir,
       searchFn: async () => [],
@@ -387,7 +387,7 @@ test("sourceStoryMedia prefers search photos wide enough for a full-width vertic
     await sourceStoryMedia({
       topic: { title: "Prefer Big" },
       article: null,
-      script: { title: "Prefer Big", visualQueries: ["q1", "q2"] },
+      script: { title: "Prefer Big", visualQueries: ["photo one", "photo two"] },
       targetCount: 2,
       stageDir,
       // The search result claims the small photo is huge, so it sorts first; the real size is only known after download.
@@ -421,7 +421,7 @@ test("sourceStoryMedia still uses small search photos when there are not enough 
     await sourceStoryMedia({
       topic: { title: "Reserve" },
       article: { url: "https://article.example.com/post", images: [{ imageUrl: "https://cdn.example.com/lead.png", domain: "cdn.example.com" }] },
-      script: { title: "Reserve", visualQueries: ["q1", "q2"] },
+      script: { title: "Reserve", visualQueries: ["photo one", "photo two"] },
       targetCount: 3,
       stageDir,
       searchFn: async () => [
