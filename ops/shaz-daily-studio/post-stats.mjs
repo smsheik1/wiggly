@@ -256,6 +256,28 @@ async function readJsonIfExists(file) {
   }
 }
 
+/**
+ * What kind of video a run was: story area, franchise, hook style and length.
+ * Read from the run folder while it still exists (folders are pruned after a week),
+ * so post-stats.json keeps it for the "what worked lately" note. Unknown stays null.
+ */
+export async function readRunFacts(runDir) {
+  const [story, script, render] = await Promise.all([
+    readJsonIfExists(path.join(runDir, "story.json")).catch(() => null),
+    readJsonIfExists(path.join(runDir, "script.json")).catch(() => null),
+    readJsonIfExists(path.join(runDir, "render-report.json")).catch(() => null),
+  ]);
+  const facts = {
+    area: typeof story?.area === "string" && story.area ? story.area : null,
+    franchise: typeof story?.franchise === "string" && story.franchise ? story.franchise : null,
+    hookStyle: typeof script?.hook?.formula === "string" && script.hook.formula ? script.hook.formula : null,
+    lengthSeconds: typeof render?.durationSeconds === "number" && Number.isFinite(render.durationSeconds)
+      ? Math.round(render.durationSeconds * 10) / 10
+      : null,
+  };
+  return facts;
+}
+
 async function writeJsonAtomic(file, data) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -280,6 +302,7 @@ export async function refreshPostStats({
   const readLedger = deps.loadLedger || ((p) => loadLedger(p));
   const readDelivery = deps.readDelivery
     || ((runId) => readJsonIfExists(path.join(runsDir, runId, "studio-delivery.json")));
+  const readFacts = deps.readRunFacts || ((runId) => readRunFacts(path.join(runsDir, runId)));
 
   const ledger = await readLedger(ledgerPath);
   const published = (ledger?.entries || []).filter((e) => e?.published?.runId && e.published.at);
@@ -323,6 +346,9 @@ export async function refreshPostStats({
     const before = previousByRun.get(runId);
     const delivery = await readDelivery(runId).catch(() => null);
     const pickedBy = delivery ? pickedByFromDelivery(delivery) : before?.pickedBy || "unknown";
+    const facts = await readFacts(runId).catch(() => ({}));
+    // A fact seen once is kept after the run folder is pruned.
+    const keep = (key) => facts?.[key] ?? before?.[key] ?? null;
 
     const channelRecords = { ...(before?.channels || {}) };
     for (const service of STATS_CHANNELS) {
@@ -353,6 +379,10 @@ export async function refreshPostStats({
       storyLink: entry.link || null,
       publishedAt: entry.published.at,
       pickedBy,
+      area: keep("area"),
+      franchise: keep("franchise"),
+      hookStyle: keep("hookStyle"),
+      lengthSeconds: keep("lengthSeconds"),
       channels: channelRecords,
     });
   }

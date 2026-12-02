@@ -115,6 +115,7 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
     const picks = await findTopStories({
       count: 2,
       ledgerPath,
+      performanceNote: "WHAT WORKED LATELY: (test note)",
       deps: {
         newsMcpApiKey: "test-key",
         fetchFn: async () => (newsMcpCalls += 1, {
