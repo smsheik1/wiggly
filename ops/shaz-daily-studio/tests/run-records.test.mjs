@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
 import { resolveRunDirectory } from "../../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/run-common.mjs";
 import { KIT_ROOT, loadStudioConfig, runDailyBatch } from "../studio-daily.mjs";
@@ -174,22 +175,10 @@ test("runDailyBatch never touches runDirectory before runner.mjs init and persis
             fsSync.mkdirSync(createdRunDir, { recursive: true });
             initCalled = true;
           }
-          if (subcmd === "render" && createdRunDir) {
-            fsSync.writeFileSync(path.join(createdRunDir, "final.mp4"), Buffer.from("mp4"));
-          }
-          if (subcmd === "inspect" && createdRunDir) {
-            const sha = crypto.createHash("sha256").update(Buffer.from("mp4")).digest("hex");
-            fsSync.writeFileSync(
-              path.join(createdRunDir, "quality-report.json"),
-              JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: sha }),
-            );
-          }
+          fakeKitStep(createdRunDir, args[1]);
         },
         assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-        composeVerticalVideo: async ({ outputPath }) => {
-          await fs.writeFile(path.join(path.dirname(outputPath), "transcript.json"), JSON.stringify({ words: [] }));
-          await fs.writeFile(outputPath, Buffer.from("vert"));
-        },
+        planStory: fakePlanStory,
         validateVerticalDeliverable: async ({ verticalVideoPath, sha256Fn }) => ({
           file: path.basename(verticalVideoPath),
           sha256: await sha256Fn(verticalVideoPath),

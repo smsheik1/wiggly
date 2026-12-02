@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
 import { runDailyBatch } from "../studio-daily.mjs";
 import { sendApprovalVideo } from "../telegram-approval.mjs";
@@ -72,24 +73,10 @@ test("runDailyBatch never leaks Telegram bot token, publishes Convex URL to Buff
       execute: (_cmd, args) => {
         const subcmd = args[1];
         callSequence.push(`execute:${subcmd}`);
-        if (subcmd === "render" && createdRunDir) {
-          fsSync.mkdirSync(createdRunDir, { recursive: true });
-          fsSync.writeFileSync(path.join(createdRunDir, "final.mp4"), Buffer.from("master-mp4"));
-        }
-        if (subcmd === "inspect" && createdRunDir) {
-          fsSync.mkdirSync(createdRunDir, { recursive: true });
-          fsSync.writeFileSync(
-            path.join(createdRunDir, "quality-report.json"),
-            JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: "deadbeef".repeat(8) }),
-          );
-        }
+        fakeKitStep(createdRunDir, args[1]);
       },
       assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-      composeVerticalVideo: async ({ outputPath }) => {
-        await fs.mkdir(path.dirname(outputPath), { recursive: true });
-        await fs.writeFile(path.join(path.dirname(outputPath), "transcript.json"), JSON.stringify({ words: [] }));
-        await fs.writeFile(outputPath, Buffer.from("vertical-mp4"));
-      },
+      planStory: fakePlanStory,
       validateVerticalDeliverable: async ({ verticalVideoPath }) => {
         callSequence.push("validateVerticalDeliverable");
         return {
@@ -195,11 +182,13 @@ test("runDailyBatch never leaks Telegram bot token, publishes Convex URL to Buff
       "https://wry-viper-639.convex.cloud/api/storage/winner-1",
     );
     assert.equal(JSON.stringify(bufferPublishCalls[0]).includes(SENTINEL_BOT_TOKEN), false);
+    // The headline is no longer burned into a letterbox bar: it leads the post text instead.
+    assert.match(JSON.stringify(bufferPublishCalls[0]), /GTA 6 SOON\\n\\nGTA 6 launches soon and fans are ready\./);
 
     // Must inspect & validate vertical BEFORE Telegram approval, upload ONLY after pick, publish before polling, and delete ONLY after sent
     assert.equal(callSequence.includes("execute:finalize"), false, "studio must NOT invoke human-gated runner.mjs finalize");
-    assert.equal(callSequence.includes("execute:inspect"), true);
-    assert.equal(callSequence.indexOf("execute:inspect") < callSequence.indexOf("validateVerticalDeliverable"), true);
+    assert.equal(callSequence.includes("execute:render-story"), true);
+    assert.equal(callSequence.indexOf("execute:render-story") < callSequence.indexOf("validateVerticalDeliverable"), true);
     assert.equal(callSequence.indexOf("validateVerticalDeliverable") < callSequence.indexOf("uploadPublishVideo"), true);
     assert.equal(callSequence.indexOf("uploadPublishVideo") < callSequence.indexOf("publishVideoToAllChannels"), true);
     assert.equal(callSequence.indexOf("getBufferPostsStatus:2") < callSequence.indexOf("deletePublishVideo"), true);
@@ -268,24 +257,10 @@ test("runDailyBatch skips immediate delete and leaves 7-day failsafe when Buffer
         },
         execute: (_cmd, args) => {
           const subcmd = args[1];
-          if (subcmd === "render" && createdRunDir) {
-            fsSync.mkdirSync(createdRunDir, { recursive: true });
-            fsSync.writeFileSync(path.join(createdRunDir, "final.mp4"), Buffer.from("mp4"));
-          }
-          if (subcmd === "inspect" && createdRunDir) {
-            fsSync.mkdirSync(createdRunDir, { recursive: true });
-            fsSync.writeFileSync(
-              path.join(createdRunDir, "quality-report.json"),
-              JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: "abcd".repeat(16) }),
-            );
-          }
+          fakeKitStep(createdRunDir, args[1]);
         },
         assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-      composeVerticalVideo: async ({ outputPath }) => {
-          await fs.mkdir(path.dirname(outputPath), { recursive: true });
-          await fs.writeFile(path.join(path.dirname(outputPath), "transcript.json"), JSON.stringify({ words: [] }));
-          await fs.writeFile(outputPath, Buffer.from("vert"));
-        },
+      planStory: fakePlanStory,
         validateVerticalDeliverable: async ({ verticalVideoPath }) => ({
           file: path.basename(verticalVideoPath),
           sha256: "abcd".repeat(16),

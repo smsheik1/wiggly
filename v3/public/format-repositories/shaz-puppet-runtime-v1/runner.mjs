@@ -11,8 +11,7 @@ import { inspectRun } from "./runtime/inspect-run.mjs";
 import { renderSequence } from "./runtime/render-sequence.mjs";
 import { ensureWhisperEngine, generateTranscript, validateTranscriptionAudio } from "./runtime/transcription.mjs";
 import { renderStory } from "./runtime/render-story.mjs";
-import { JevDirectorSkipError } from "./runtime/director-jev.mjs";
-import { deriveMultiShotPlan, deriveMultiShotPlanWithJev } from "./runtime/multi-shot-timeline.mjs";
+import { deriveMultiShotPlan } from "./runtime/multi-shot-timeline.mjs";
 import { runScriptLinter } from "./runtime/validate-script.mjs";
 import {
   DEFAULT_SUBREDDITS,
@@ -49,7 +48,7 @@ function usage() {
   node runner.mjs lipsync --audio=/absolute/path/audio --output=/absolute/path/cherry.tsv
   node runner.mjs transcribe --audio=/absolute/path/audio --output=/absolute/path/transcript.json
   node runner.mjs render-story --run=<id>   (layout B vertical video from <run>/story-plan.json)
-  node runner.mjs init --run=<id> --input=/absolute/path/input.json [--audio=/absolute/path/audio] [--lipsync=off] [--lipsync-cues=/absolute/path/cherry.tsv] [--director=jev|agent]
+  node runner.mjs init --run=<id> --input=/absolute/path/input.json [--audio=/absolute/path/audio] [--lipsync=off] [--lipsync-cues=/absolute/path/cherry.tsv]
   node runner.mjs validate --run=<id>
   node runner.mjs render --run=<id>
   node runner.mjs inspect --run=<id>
@@ -270,32 +269,15 @@ async function init(args) {
         segmentCount: transcriptState.transcript.segments.length,
         wordCount: transcriptState.transcript.words.length,
       };
-      // If input is multi-shot and shots array is omitted, automatically derive it from the transcript!
+      // The Jev auto-director was removed (2026-12-02). Multi-shot runs need their shots written out;
+      // daily story videos use the story director and `render-story` instead.
       if (isMultiShot && (!Array.isArray(input.shots) || input.shots.length === 0)) {
-        const derived = await deriveMultiShotPlanWithJev({
-          transcript: transcriptState.transcript,
-          audioDurationSeconds: sequenceAudioFrames / 24,
-          defaultBackgroundId: input.defaultBackgroundId ?? "sisters-room",
-          brollMediaList: Array.isArray(input.brollMedia) ? input.brollMedia : [],
-          script: input.script ?? null,
-        });
-        directorState = {
-          mode: "jev",
-          jevCalls: Number(derived?._jevCalls) || 0,
-        };
-        input.title = input.title ?? derived.title;
-        input.totalDurationFrames = sequenceAudioFrames;
-        input.shots = derived.shots;
-        delete input.defaultBackgroundId;
-        delete input.brollMedia;
-        delete input.headline;
-        delete input.script;
+        throw new Error(
+          "multi-shot input has no shots. The Jev auto-director was removed: write the shots out " +
+          "(see director-playbook.md), or for a daily story video use the story director and `runner.mjs render-story`.",
+        );
       } else if (isMultiShot) {
-        const mode = args.director === "agent" ? "agent" : "preplanned";
-        directorState = {
-          mode,
-          jevCalls: 0,
-        };
+        directorState = { mode: "preplanned" };
         input.totalDurationFrames = input.totalDurationFrames ?? sequenceAudioFrames;
         delete input.defaultBackgroundId;
         delete input.brollMedia;
@@ -607,10 +589,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  if (error instanceof JevDirectorSkipError) {
-    console.error(`[JEV_CANDIDATE_SKIP] ${error.message}`);
-  } else {
-    console.error(error.message);
-  }
+  console.error(error.message);
   process.exitCode = 1;
 });

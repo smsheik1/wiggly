@@ -13,7 +13,7 @@ npm run inspect:registry
 npm run smoke
 ```
 
-These commands check the package, inspect every registered recipe, and make a free local smoke video with no network connection or API keys. Generating new dialogue (`npm run speak`) requires `CARTESIA_API_KEY` (free tier available) and Jev multi-shot direction requires `TYPESAFE_API_KEY` (free tier available) configured in `secrets.env`.
+These commands check the package, inspect every registered recipe, and make a free local smoke video with no network connection or API keys. Generating new dialogue (`npm run speak`) requires `CARTESIA_API_KEY` (free tier available) configured in `secrets.env`.
 
 ## The safe building blocks
 
@@ -131,11 +131,10 @@ Chibi Shaz follows classical animation physics and timing discovered from frame-
 3. **Transition Cushions on Twos:** All transitions between hold poses (`talk-gesture`, `present-card`, `think-chin`, `shrug-open`, `point-emphasis`) are dynamically connected by 2-frame squash, stretch, and anticipation cushions (`0004x`, `0006`, `0007x`, `0009`, `0010`, `0012`) stepped strictly on twos (12 fps animated cadence).
 4. **Root-Level Guardrail for Autonomous/Blind Agents:** If an agent provides only a single static hold for a shot $\ge 48$ frames (2.0s), `buildChibiSchedule` automatically expands it via `deriveChibiRoutine` into a multi-pose clause progression. Blind agents cannot produce a frozen chibi shot even on their first attempt.
 
-### Jev Actor Intuition & Direction (Mandatory BYOK)
+### Direction
 
-Jev System One actor intuition is mandatory for autonomous multi-shot timeline direction (`deriveMultiShotPlanWithJev`) and script quality linting. It requires `TYPESAFE_API_KEY` configured in `secrets.env`. The director queries TypeSafe AI's Jev model (`jev-latest`) for sub-200ms comedic acting decisions (pose selection, camera motion, and badge tags).
+The Jev auto-director (TypeSafe AI) was removed on 2026-12-02. Daily news videos are directed by the operating agent through the story director (`ops/shaz-daily-studio/story-director.mjs`), which looks at every photo, and rendered with `runner.mjs render-story`.
 
-**Strict No-Fallback Rule (Rule 12):** Jev is not optional. If `TYPESAFE_API_KEY` is missing, expired, or out of credits, the runtime stops immediately and yells loudly with diagnostic baby steps to resolve it.
 
 ### Shaz Voice Cloning & Synthesis (`npm run speak`)
 

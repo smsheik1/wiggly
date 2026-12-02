@@ -155,3 +155,9 @@ test("the untouched original photo is used when the run kept one", async () => {
   assert.equal(storyPhotoSource(dir, "media/broll-01.png"), path.join(dir, "media", "original", "broll-01.jpg"));
   assert.equal(storyPhotoSource(dir, "media/broll-02.png"), path.join(dir, "media", "broll-02.png"));
 });
+
+test("story captions show spoken numbers as digits", async () => {
+  const { storyCaptionCues } = await import("../runtime/render-story.mjs");
+  const words = "fees add twenty-five euros until twenty-twenty-seven.".split(" ").map((text, i) => ({ text, startMs: i * 300, endMs: i * 300 + 250 }));
+  assert.equal(storyCaptionCues(words).flatMap((c) => c.words.map((w) => w.text)).join(" "), "fees add 25 euros until 2027.");
+});

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
 import { authorShazScript, runDailyBatch, ScriptAuthorError } from "../studio-daily.mjs";
 import { AgentOutputError, AgentUnavailableError } from "../../../v3/lib/agent-bridge.ts";
@@ -204,23 +205,10 @@ test("runDailyBatch skips failed article/3x-script stories, pulls backup NewsMCP
           const runDir = runArg ? path.join(tmpDir, runArg) : null;
           if (!runDir) return;
           fsSync.mkdirSync(runDir, { recursive: true });
-          if (args.includes("render")) {
-            fsSync.writeFileSync(path.join(runDir, "final.mp4"), Buffer.from("mp4"));
-          }
-          if (args.includes("inspect")) {
-            const sha = crypto.createHash("sha256").update(Buffer.from("mp4")).digest("hex");
-            fsSync.writeFileSync(
-              path.join(runDir, "quality-report.json"),
-              JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: sha }),
-            );
-          }
+          fakeKitStep(runDir, args[1]);
         },
         assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-        composeVerticalVideo: async ({ outputPath }) => {
-          await fs.mkdir(path.dirname(outputPath), { recursive: true });
-          await fs.writeFile(path.join(path.dirname(outputPath), "transcript.json"), JSON.stringify({ words: [] }));
-          await fs.writeFile(outputPath, Buffer.from("vert"));
-        },
+        planStory: fakePlanStory,
         validateVerticalDeliverable: async ({ verticalVideoPath, sha256Fn }) => ({
           file: path.basename(verticalVideoPath),
           sha256: await sha256Fn(verticalVideoPath),

@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
 import {
   NAME_CHECK_FILE,
@@ -156,14 +157,10 @@ test("daily run: the voice gets the sound-it-out spelling, the video is still ma
           if (args.includes("init")) {
             fsSync.writeFileSync(path.join(runDir, "transcript.json"), JSON.stringify(transcriptOf(heard)));
           }
-          if (args.includes("render")) fsSync.writeFileSync(path.join(runDir, "final.mp4"), Buffer.from("mp4"));
-          if (args.includes("inspect")) {
-            const sha = crypto.createHash("sha256").update(Buffer.from("mp4")).digest("hex");
-            fsSync.writeFileSync(path.join(runDir, "quality-report.json"), JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: sha }));
-          }
+          fakeKitStep(runDir, args[1]);
         },
         assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-        composeVerticalVideo: async ({ outputPath }) => fs.writeFile(outputPath, Buffer.from("vert")),
+        planStory: fakePlanStory,
         validateVerticalDeliverable: async ({ verticalVideoPath, sha256Fn }) => ({
           file: path.basename(verticalVideoPath), sha256: await sha256Fn(verticalVideoPath), width: 1080, height: 1920, durationSeconds: 30, bytes: 4,
         }),

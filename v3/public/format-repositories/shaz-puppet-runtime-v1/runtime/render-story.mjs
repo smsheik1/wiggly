@@ -14,6 +14,7 @@ import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-cho
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
 import { generateStoryDeskSvg } from "./studio-staging.mjs";
 import { groupWordsIntoCues, renderSubtitlePhrase } from "./captions.mjs";
+import { numeralizeCaptionWords } from "./caption-numbers.mjs";
 import { assertScriptAligned } from "./script-alignment.mjs";
 import { loadPerformanceApprovalsSync } from "./pose-approvals.mjs";
 import { validateRun, sha256, writeJson, readJson, probeMedia, measuredAudioDuration } from "./run-common.mjs";
@@ -166,6 +167,11 @@ function poseFrameFor(pose, poseId, localFrame) {
  * Renders <run>/story.mp4 from <run>/story-plan.json. Throws loudly on any broken rule,
  * any missing photo, or a finished video whose length does not match the voice.
  */
+/** On-screen caption cues: spoken numbers as digits ("twenty-seven percent" -> "27%"). */
+export function storyCaptionCues(words) {
+  return groupWordsIntoCues(numeralizeCaptionWords(words));
+}
+
 export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT }) {
   const planPath = path.join(runDirectory, STORY_PLAN_FILE);
   if (!fsSync.existsSync(planPath)) throw new Error(`missing ${STORY_PLAN_FILE} in ${runDirectory}; the director must write it first`);
@@ -198,7 +204,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT })
   if (shazBottom < layout.deskTopY + 8) {
     throw new Error(`Shaz's waist-up crop ends at y=${shazBottom.toFixed(0)}, above the desk (y=${layout.deskTopY}); it would show`);
   }
-  const cues = groupWordsIntoCues(captionWords({ transcript, script }));
+  const cues = storyCaptionCues(captionWords({ transcript, script }));
 
   // Prepare each photo once: crop to the slot shape at the planned focus/zoom, a bit oversized.
   const srcW = Math.round(W * layout.photoOversample);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { deriveMultiShotPlan, deriveMultiShotPlanWithJev } from "../runtime/multi-shot-timeline.mjs";
+import { deriveMultiShotPlan } from "../runtime/multi-shot-timeline.mjs";
 
 function makeTimedTranscript() {
   // Produces 7+ distinct beats (>= 7 words + 800ms pauses so groupTranscriptIntoBeats splits cleanly):
@@ -68,39 +68,6 @@ test("deriveMultiShotPlan maps OTS headlines by audio time-span overlap, not cla
   assert.ok(otsShots.length >= 1, "expected at least one OTS shot");
 
   // Middle shots overlapping beat-0 [3000..19000ms] must all carry "MID PRICE DROP", never premature "CLOSING CALL"
-  for (const shot of otsShots) {
-    const midMs = (((shot.startFrame + shot.endFrameExclusive) / 2) / 24) * 1000;
-    if (midMs >= 3200 && midMs <= 19000) {
-      assert.equal(shot.otsGraphic.headline, "MID PRICE DROP");
-    }
-  }
-});
-
-test("deriveMultiShotPlanWithJev maps OTS headlines by time-span overlap across extra transcript beats", async () => {
-  const transcript = makeTimedTranscript();
-  const plan = await deriveMultiShotPlanWithJev({
-    transcript,
-    script: SCRIPT,
-    audioDurationSeconds: 22.8,
-    brollMediaList: ["media/a.png", "media/b.png", "media/c.png"],
-    apiKey: "test-key",
-    fetchFn: async () => ({
-      ok: true,
-      json: async () => ({
-        answers: {
-          shot_type: { choice: "talk-to-camera" },
-          shaz_puppet_pose: { choice: "present" },
-          chibi_pose: { choice: "talk-gesture" },
-          camera_motion: { choice: "zoom-in" },
-          badge_category: { choice: "BREAKING" },
-          is_punchline: { noul: 0.1 },
-        },
-      }),
-    }),
-  });
-
-  const otsShots = plan.shots.filter((s) => s.shotType === "talk-to-camera" && s.otsGraphic);
-  assert.ok(otsShots.length >= 1, "expected OTS shots on non-overlapping present/neutral poses");
   for (const shot of otsShots) {
     const midMs = (((shot.startFrame + shot.endFrameExclusive) / 2) / 24) * 1000;
     if (midMs >= 3200 && midMs <= 19000) {

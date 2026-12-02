@@ -7,7 +7,7 @@ description: Animate the supplied Shaz puppet locally. Use Talk to Camera for di
 
 Skill version: **2.0**.
 
-Core puppet rendering, Cherry WASI lip-sync, and Whisper transcription run 100% locally with zero external calls. Generating official Shaz dialogue (`npm run speak`) requires `CARTESIA_API_KEY` (Cartesia Sonic-3.6 clone, free tier available), and autonomous actor direction with Jev requires `TYPESAFE_API_KEY` (TypeSafe System One, free tier available). Both keys are mandatory BYOK requirements in `secrets.env` with zero silent fallbacks per Wiggly Engineering Rule 12. **Before the first run**, check `secrets.env` for both keys; if either is missing, walk the user step-by-step through signing up for a free-tier key (`https://play.cartesia.ai/keys` and `https://typesafe.ai/dashboard`) and saving it into `secrets.env` rather than skipping or silently switching providers.
+Core puppet rendering, Cherry WASI lip-sync, and Whisper transcription run 100% locally with zero external calls. Generating official Shaz dialogue (`npm run speak`) requires `CARTESIA_API_KEY` (Cartesia Sonic-3.6 clone, free tier available). The key is a mandatory BYOK requirement in `secrets.env` with zero silent fallbacks per Wiggly Engineering Rule 12. **Before the first run**, check `secrets.env` for it; if it is missing, walk the user step-by-step through signing up for a free-tier key (`https://play.cartesia.ai/keys`) and saving it into `secrets.env` rather than skipping or silently switching providers.
 
 ## Choose the job
 
@@ -42,7 +42,7 @@ The full registry also includes `shrug`, `key-point`, `excited-celebration`, `po
 
 1. Read `README.md`, `input-contract.json`, `composition-contract.json`, `output-contract.json`, `quality.json`, and `content-boundary.json`. Read `ROADMAP.md` as well when changing the Format, planning a capability, or checking what remains unfinished.
 2. Run `npm install` once. Then run `npm run check`, `npm run inspect:registry`, and `npm run smoke` (100% local, zero API keys required).
-3. Before running voice generation (`npm run speak`) or Jev multi-shot direction (`npm run init` on `shaz-multi-shot-v1`), check repo-root `secrets.env` for `CARTESIA_API_KEY` and `TYPESAFE_API_KEY`. If either key is missing, guide the user step-by-step to create a free-tier key (`https://play.cartesia.ai/keys` and `https://typesafe.ai/dashboard`) and write it into `secrets.env`. Never switch voice synthesis silently to Fish (Cartesia is required by default; Fish runs only when `--provider=fish` / `provider: "fish"` is explicitly chosen).
+3. Before running voice generation (`npm run speak`), check repo-root `secrets.env` for `CARTESIA_API_KEY`. If it is missing, guide the user step-by-step to create a free-tier key (`https://play.cartesia.ai/keys`) and write it into `secrets.env`. Never switch voice synthesis silently to Fish (Cartesia is required by default; Fish runs only when `--provider=fish` / `provider: "fish"` is explicitly chosen).
 4. **If scouting for breaking topics (Cultural Radar):**
    - Follow `trend-scout-playbook.md` to monitor the Layer 1 Reddit sieve.
    - Run the automated scout:
@@ -65,7 +65,7 @@ The full registry also includes `shrug`, `key-point`, `excited-celebration`, `po
 
 7. Choose the input:
    - For ordinary dialogue, copy `fixtures/talk-to-camera/input.json`. Supply no `sequence`, `durationFrames`, or frame math. Initialization derives one exact-length `neutral-listening` hold from the audio, with lip-sync required.
-   - For a multi-shot directed video, copy `fixtures/multi-shot/input.json` or author a `shaz-multi-shot-v1` plan following `director-playbook.md`. If `shots` is omitted, `npm run init` will automatically invoke the autonomous JEV Director engine (requires `TYPESAFE_API_KEY` in `secrets.env` with zero silent fallbacks) to derive a complete, emotionally paced shot sheet directly from the Whisper transcript. Passing pre-planned `shots` with `--director=agent` skips Jev API calls (`providerCalls: 0`).
+   - For a multi-shot directed video, copy `fixtures/multi-shot/input.json` or author a `shaz-multi-shot-v1` plan following `director-playbook.md`. `shots` must be written out: the Jev auto-director was removed on 2026-12-02. Daily news videos use the story director and `runner.mjs render-story` instead (see "Story video" above).
    - For body language, write a `sequence` with the five reviewed gesture IDs above. Use `neutral-listening` only as the calm default or connective tissue. Use explicit `holdFrames` and `gapFrames`. The last action must use `gapFrames: 0`.
    - Choose `sisters-room`, `living-room`, `map-photo-zone`, or `pure-white` from `assets.json`. Name `backgroundId` explicitly for an audio-backed sequence. A semantic performance input may omit it and use `assets.defaultBackgroundId`. Never invent a background ID.
    - `map-photo-zone` is only a clean fixed room in this release. Its empty area is reserved for future supporting media; do not add, crop, or position an image or video there.

@@ -6,13 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
-  ALLOWED_SHAZ_PUPPET_POSES,
-  evaluateSentenceDirector,
-  JevDirectorSkipError,
-} from "../runtime/director-jev.mjs";
-import {
   deriveMultiShotPlan,
-  deriveMultiShotPlanWithJev,
   resolvePuppetPoseId,
   validateMultiShotPlan,
 } from "../runtime/multi-shot-timeline.mjs";
@@ -40,7 +34,6 @@ test("performance-approvals.json exposes approved poses (including Q1 approved p
   const manifest = loadPerformanceApprovalsSync({ root: KIT_ROOT });
   assert.deepEqual(manifest.approvedPoseIds, EXPECTED_APPROVED);
   assert.deepEqual(getApprovedPerformancePoses({ root: KIT_ROOT }), EXPECTED_APPROVED);
-  assert.deepEqual([...ALLOWED_SHAZ_PUPPET_POSES], EXPECTED_APPROVED);
 
   for (const id of EXPECTED_APPROVED) {
     assert.equal(isPoseApprovedForPerformance(id), true, `expected ${id} approved`);
@@ -68,91 +61,6 @@ test("loadPerformanceApprovalsSync throws loudly when an approved pose recipe ch
     );
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
-  }
-});
-
-test("evaluateSentenceDirector advertises only approved poses and rejects unapproved pose choices", async () => {
-  let capturedCriteria = null;
-  await assert.rejects(
-    async () =>
-      evaluateSentenceDirector("They really tried selling that for five hundred dollars.", {
-        apiKey: "mock-key",
-        beatContext: { beatIndex: 1, totalBeats: 4, recentPoses: [] },
-        fetchFn: async (_url, init) => {
-          const body = JSON.parse(init.body);
-          capturedCriteria = Object.keys(body.questions.shaz_puppet_pose.criteria);
-          return {
-            ok: true,
-            json: async () => ({
-              answers: {
-                shot_type: { choice: "talk-to-camera", confidence: 0.9 },
-                shaz_puppet_pose: { choice: "chin-stroke-swagger", confidence: 0.9 },
-                chibi_pose: { choice: "think-chin", confidence: 0.8 },
-                camera_motion: { choice: "zoom-in", confidence: 0.8 },
-                badge_category: { choice: "REALITY CHECK", confidence: 0.8 },
-                is_punchline: { noul: 0.2 },
-              },
-            }),
-          };
-        },
-      }),
-    (err) => err instanceof JevDirectorSkipError && /shaz_puppet_pose/i.test(err.message),
-  );
-
-  assert.deepEqual(capturedCriteria, EXPECTED_APPROVED);
-  for (const unapproved of [...UNAPPROVED_POSES, "chin-stroke"]) {
-    assert.ok(!capturedCriteria.includes(unapproved), `unapproved pose ${unapproved} must not appear in Jev criteria`);
-  }
-});
-
-test("deriveMultiShotPlan and deriveMultiShotPlanWithJev never emit unapproved poses", async () => {
-  const words = [];
-  for (let i = 0; i < 6; i += 1) {
-    words.push(
-      { text: "Topic", startMs: i * 1800, endMs: i * 1800 + 500 },
-      { text: "beat", startMs: i * 1800 + 550, endMs: i * 1800 + 1000 },
-      { text: `number${i + 1}.`, startMs: i * 1800 + 1050, endMs: i * 1800 + 1600 },
-    );
-  }
-  const transcript = { text: words.map((w) => w.text).join(" "), words };
-
-  const deterministic = deriveMultiShotPlan({
-    transcript,
-    audioDurationSeconds: 11,
-    defaultBackgroundId: "living-room",
-    brollMediaList: [],
-  });
-  for (const shot of deterministic.shots.filter((s) => s.shotType === "talk-to-camera")) {
-    assert.ok(EXPECTED_APPROVED.includes(shot.poseId), `unexpected unapproved pose ${shot.poseId}`);
-  }
-
-  let idx = 0;
-  const approvedCycle = ["present", "think", "aha", "point", "confident", "neutral-listening"];
-  const jevPlan = await deriveMultiShotPlanWithJev({
-    transcript,
-    audioDurationSeconds: 11,
-    defaultBackgroundId: "living-room",
-    apiKey: "mock-key",
-    fetchFn: async () => {
-      const choice = approvedCycle[idx % approvedCycle.length];
-      idx += 1;
-      return {
-        ok: true,
-        json: async () => ({
-          answers: {
-            shot_type: { choice: "talk-to-camera", confidence: 0.9 },
-            shaz_puppet_pose: { choice, confidence: 0.9 },
-            chibi_pose: { choice: "present-card", confidence: 0.8 },
-            camera_motion: { choice: "zoom-in", confidence: 0.8 },
-            badge_category: { choice: "REALITY CHECK", confidence: 0.8 },
-            is_punchline: { noul: 0.1 },
-          },
-        }),
-      };
-    },
-  });
-  for (const shot of jevPlan.shots.filter((s) => s.shotType === "talk-to-camera")) {
-    assert.ok(EXPECTED_APPROVED.includes(shot.poseId), `unexpected Jev pose ${shot.poseId}`);
   }
 });
 
