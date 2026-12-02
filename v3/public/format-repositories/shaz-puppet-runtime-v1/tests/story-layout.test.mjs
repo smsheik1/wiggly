@@ -1,0 +1,157 @@
+// Guardrails for the layout B story framing, checked with the real rig.
+// YouTube Shorts covers the bottom-left with the channel name and caption (from y ~1340 down)
+// and the right edge with the like/comment/share column (x > ~930). Shaz's face must stay clear.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import sharp from "sharp";
+
+import { loadManifest } from "../runtime/rig-v2-renderer.mjs";
+import { loadPoseRegistry } from "../runtime/run-common.mjs";
+import { loadPerformanceApprovalsSync } from "../runtime/pose-approvals.mjs";
+import {
+  STORY_LAYOUT,
+  computeShazPlacement,
+  photoWindow,
+  prepareShazStage,
+  rigPointToStory,
+  storyPhotoSource,
+} from "../runtime/render-story.mjs";
+
+const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const YT_CHANNEL_NAME_TOP = 1340;
+const YT_BUTTON_COLUMN_LEFT = 930;
+
+async function alphaBox(buffer) {
+  const { data, info } = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let minX = Infinity; let minY = Infinity; let maxX = -1; let maxY = -1;
+  for (let y = 0; y < info.height; y += 1) {
+    for (let x = 0; x < info.width; x += 1) {
+      if (data[(y * info.width + x) * 4 + 3] > 24) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+async function diffBox(a, b) {
+  const A = await sharp(a).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const B = await sharp(b).ensureAlpha().raw().toBuffer();
+  let minX = Infinity; let minY = Infinity; let maxX = -1; let maxY = -1;
+  for (let i = 0; i < B.length; i += 4) {
+    const d = Math.abs(A.data[i] - B[i]) + Math.abs(A.data[i + 1] - B[i + 1]) + Math.abs(A.data[i + 2] - B[i + 2]) + Math.abs(A.data[i + 3] - B[i + 3]);
+    if (d > 30) {
+      const p = i / 4; const x = p % A.info.width; const y = Math.floor(p / A.info.width);
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+let stagePromise = null;
+function stage() {
+  stagePromise ??= (async () => {
+    const manifest = await loadManifest(path.join(KIT_ROOT, "rig-v2", "runtime.json"));
+    const registry = await loadPoseRegistry(KIT_ROOT, manifest);
+    const neutralPose = registry.byId.get("neutral-listening");
+    return { registry, neutralPose, ...(await prepareShazStage({ root: KIT_ROOT, manifest, neutralPose })) };
+  })();
+  return stagePromise;
+}
+
+test("Shaz is centered: his neutral body's middle sits on the frame's middle", async () => {
+  const { drawRig, neutralPose, placement } = await stage();
+  const box = await alphaBox(await drawRig(neutralPose, 1, null));
+  const left = rigPointToStory({ x: box.minX, y: box.minY }, placement);
+  const right = rigPointToStory({ x: box.maxX + 1, y: box.maxY }, placement);
+  assert.ok(Math.abs((left.x + right.x) / 2 - STORY_LAYOUT.width / 2) <= 2, `body center ${(left.x + right.x) / 2}`);
+  assert.ok(Math.abs(left.y - STORY_LAYOUT.shazTopY) <= 2, `top of Shaz at ${left.y}, expected ${STORY_LAYOUT.shazTopY}`);
+});
+
+test("Shaz's mouth is above the YouTube channel name and clear of the button column", async () => {
+  const { drawRig, neutralPose, placement } = await stage();
+  const closed = await drawRig(neutralPose, 1, "1");
+  let mouth = null;
+  for (const drawing of ["2", "3", "4", "5", "6"]) {
+    const box = await diffBox(closed, await drawRig(neutralPose, 1, drawing));
+    if (box.maxX < 0) continue;
+    mouth = mouth
+      ? { minX: Math.min(mouth.minX, box.minX), minY: Math.min(mouth.minY, box.minY), maxX: Math.max(mouth.maxX, box.maxX), maxY: Math.max(mouth.maxY, box.maxY) }
+      : box;
+  }
+  assert.ok(mouth, "no mouth drawing changed any pixels");
+  const bottom = rigPointToStory({ x: mouth.maxX, y: mouth.maxY }, placement);
+  const top = rigPointToStory({ x: mouth.minX, y: mouth.minY }, placement);
+  assert.ok(bottom.y < YT_CHANNEL_NAME_TOP, `mouth bottom at y=${bottom.y.toFixed(0)} is under the channel name (y ${YT_CHANNEL_NAME_TOP})`);
+  assert.ok(top.y > STORY_LAYOUT.seamY + STORY_LAYOUT.captionHeight / 2, `mouth top at y=${top.y.toFixed(0)} is hidden by the photo or captions`);
+  assert.ok(bottom.x < YT_BUTTON_COLUMN_LEFT, `mouth reaches x=${bottom.x.toFixed(0)}, under the button column`);
+});
+
+test("captions sit across the seam, inside the safe area", () => {
+  const { captionTopY, captionHeight, seamY } = STORY_LAYOUT;
+  assert.ok(captionTopY < seamY && captionTopY + captionHeight > seamY, "caption strip crosses the seam");
+  assert.ok(captionTopY > 200, "captions clear the top-of-screen UI");
+  assert.ok(captionTopY + captionHeight < YT_CHANNEL_NAME_TOP, "captions clear the channel name");
+});
+
+test("the desk hides the bottom edge of Shaz's waist-up crop", async () => {
+  const { placement } = await stage();
+  const cutY = placement.top + STORY_LAYOUT.rigHeight * placement.scale;
+  assert.ok(cutY >= STORY_LAYOUT.deskTopY + 8, `crop edge at y=${cutY.toFixed(0)} shows above the desk (y=${STORY_LAYOUT.deskTopY})`);
+  assert.ok(STORY_LAYOUT.deskTopY > YT_CHANNEL_NAME_TOP, "the desk sits under the YouTube caption area, not over Shaz's face");
+});
+
+// The gestures were authored for the 16:9 stage, where Shaz stands right of centre and reaches left.
+// In the narrow vertical frame a wide arm may leave the side of the frame (like a real vertical
+// close-up). What must never happen: a gesture climbing up into the photo.
+test("no approved gesture climbs into the photo", async () => {
+  const { drawRig, registry, placement } = await stage();
+  const approved = loadPerformanceApprovalsSync({ root: KIT_ROOT }).approvedPoseIds;
+  for (const poseId of approved) {
+    const pose = registry.byId.get(poseId);
+    const frames = pose.recipe.durationFrames || 1;
+    for (const f of [...new Set([1, Math.ceil(frames / 4), Math.ceil(frames / 2), frames])]) {
+      const box = await alphaBox(await drawRig(pose, f, null));
+      const top = rigPointToStory({ x: box.minX, y: box.minY }, placement);
+      assert.ok(top.y >= STORY_LAYOUT.seamY - 40, `${poseId} frame ${f} reaches up to y ${top.y.toFixed(0)}, into the photo`);
+    }
+  }
+});
+
+test("placement depends only on the neutral pose measurement (same numbers every call)", () => {
+  const trim = { width: 900, height: 1200, trimOffsetLeft: -800, trimOffsetTop: -200 };
+  assert.deepEqual(computeShazPlacement(trim), computeShazPlacement({ ...trim }));
+  assert.equal(computeShazPlacement(trim).scale, STORY_LAYOUT.shazHeight / 1200);
+});
+
+test("photo framing keeps the slot's shape, stays inside the photo, and follows focus and zoom", () => {
+  const aspect = STORY_LAYOUT.width / STORY_LAYOUT.seamY;
+  for (const size of [{ width: 1280, height: 720 }, { width: 2820, height: 3420 }, { width: 1080, height: 860 }]) {
+    for (const opts of [{}, { focus: { x: 0, y: 0 }, zoom: 2 }, { focus: { x: 1, y: 1 }, zoom: 1.4 }]) {
+      const w = photoWindow(size, opts);
+      assert.ok(Math.abs(w.width / w.height - aspect) < 0.02, `aspect ${w.width / w.height}`);
+      assert.ok(w.left >= 0 && w.top >= 0 && w.left + w.width <= size.width && w.top + w.height <= size.height, JSON.stringify({ size, opts, w }));
+    }
+  }
+  const tall = photoWindow({ width: 1000, height: 3000 }, { focus: { x: 0.5, y: 0.1 } });
+  assert.equal(tall.top, 0, "focus near the top of a tall photo frames its top");
+  const zoomed = photoWindow({ width: 1280, height: 720 }, { zoom: 2 });
+  assert.ok(zoomed.height <= 361, "zoom 2 shows half the height");
+});
+
+test("the untouched original photo is used when the run kept one", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "story-src-"));
+  await fs.mkdir(path.join(dir, "media", "original"), { recursive: true });
+  await fs.writeFile(path.join(dir, "media", "broll-01.png"), "x");
+  await fs.writeFile(path.join(dir, "media", "broll-02.png"), "x");
+  await fs.writeFile(path.join(dir, "media", "original", "broll-01.jpg"), "x");
+  assert.equal(storyPhotoSource(dir, "media/broll-01.png"), path.join(dir, "media", "original", "broll-01.jpg"));
+  assert.equal(storyPhotoSource(dir, "media/broll-02.png"), path.join(dir, "media", "broll-02.png"));
+});

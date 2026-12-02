@@ -99,6 +99,36 @@ async function runTests(): Promise<void> {
     assert.equal(plainRes.nosess, "no", "non-isolated call keeps default sessions");
     assert.equal(plainRes.cwd, await fs.realpath(process.cwd()), "non-isolated call keeps the caller's folder");
 
+    // 3c. readDirs: claude gets only the Read tool, plus --add-dir for each folder.
+    await writeFakeCli(
+      fakeBin,
+      "claude",
+      [
+        `tools=""; dirs=""; prev=""`,
+        `for a in "$@"; do`,
+        `  [[ "$prev" == "--tools" ]] && tools="$a"`,
+        `  [[ "$prev" == "--add-dir" || "$prev" == "DIR" ]] && { dirs="$dirs|$a"; a="DIR"; }`,
+        `  prev="$a"`,
+        `done`,
+        `echo "{\\"type\\":\\"result\\",\\"is_error\\":false,\\"result\\":\\"{\\\\\\"tools\\\\\\":\\\\\\"$tools\\\\\\",\\\\\\"dirs\\\\\\":\\\\\\"$dirs\\\\\\"}\\"}"`,
+      ].join("\n"),
+    );
+    const readRes = await askActiveAgent<{ tools: string; dirs: string }>("look", {
+      agent: "claude",
+      requireJson: true,
+      readDirs: ["/tmp/photos-a", "/tmp/photos-b"],
+    });
+    assert.equal(readRes.tools, "Read", "readDirs call gets only the Read tool");
+    assert.equal(readRes.dirs, "|/tmp/photos-a|/tmp/photos-b", "readDirs folders are passed with --add-dir");
+    await assert.rejects(
+      () => askActiveAgent("look", { agent: "agy", requireJson: true, readDirs: ["/tmp/photos-a"] }),
+      (err: unknown) => err instanceof AgentUnavailableError && /needs the 'claude' agent/.test(err.message),
+    );
+    await assert.rejects(
+      () => askActiveAgent("look", { agent: "claude", isolated: true, readDirs: ["/tmp/photos-a"] }),
+      (err: unknown) => err instanceof AgentUnavailableError && /cannot be combined/.test(err.message),
+    );
+
     // 4. Non-JSON text fails with AgentOutputError when requireJson: true
     await writeFakeCli(fakeBin, "agy", `echo '{"response":"definitely not json"}'`);
     process.env.PATH = `${fakeBin}:/usr/bin:/bin`;

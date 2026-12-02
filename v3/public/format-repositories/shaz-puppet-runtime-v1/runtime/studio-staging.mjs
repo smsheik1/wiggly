@@ -80,6 +80,26 @@ export function generateStreamerStudioForegroundSvg({ width = 1280, height = 720
 }
 
 /**
+ * The same studio desk as the 16:9 foreground, as a full-width band for the vertical story video.
+ * Shaz's waist-up crop ends behind it, so the bottom edge of his body is never seen.
+ */
+export function generateStoryDeskSvg({ width = 1080, height = 200 } = {}) {
+  return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="deskGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#222226" />
+        <stop offset="30%" stop-color="#18181b" />
+        <stop offset="100%" stop-color="#0e0e11" />
+      </linearGradient>
+    </defs>
+    <line x1="0" y1="1.5" x2="${width}" y2="1.5" stroke="#00F0FF" stroke-width="3" stroke-opacity="0.30" />
+    <rect x="0" y="3" width="${width}" height="${height - 3}" fill="url(#deskGrad)" />
+    <line x1="0" y1="3.5" x2="${width}" y2="3.5" stroke="#52525b" stroke-width="1.5" />
+    <rect x="${Math.round(width * 0.22)}" y="14" width="${Math.round(width * 0.56)}" height="${Math.min(70, height - 24)}" rx="8" fill="#111113" stroke="#27272a" stroke-width="1.5" />
+  </svg>`;
+}
+
+/**
  * Generates an SVG string for a soft cinematic vignette overlay.
  */
 export function generateCinematicVignetteSvg({ width = 1280, height = 720 } = {}) {

@@ -26,6 +26,11 @@ export interface AgentPromptOptions {
    * their prompt. Omitted = today's behavior.
    */
   isolated?: boolean;
+  /**
+   * Folders the agent may open files in (e.g. photos to look at). claude only: the agent gets
+   * the Read tool and nothing else, limited to these folders. agy is refused (fails loudly).
+   */
+  readDirs?: string[];
 }
 
 export class AgentUnavailableError extends Error {
@@ -192,6 +197,9 @@ function buildCliArgs(command: SupportedAgentCli, prompt: string, options?: Agen
   if (options?.isolated && command === "claude") {
     args.push("--tools", "", "--no-session-persistence");
   }
+  if (options?.readDirs?.length && command === "claude") {
+    args.push("--tools", "Read", "--allowedTools", "Read", "--no-session-persistence", "--add-dir", ...options.readDirs);
+  }
   return args;
 }
 
@@ -278,6 +286,18 @@ export async function askActiveAgent<T = any>(
   options?: AgentPromptOptions,
 ): Promise<T> {
   if (options?.operatingAgent) return await options.operatingAgent(prompt) as T;
+
+  if (options?.readDirs?.length && options?.isolated) {
+    throw new AgentUnavailableError("readDirs and isolated cannot be combined: isolated turns every tool off.");
+  }
+  if (options?.readDirs?.length && options?.agent !== "claude") {
+    throw new AgentUnavailableError(
+      `Opening files (readDirs) needs the 'claude' agent, got '${options?.agent ?? "auto"}'.\n` +
+      `Fix steps:\n` +
+      `1. Open 'ops/shaz-daily-studio/studio.config.json'.\n` +
+      `2. Set "directorAgent": "claude".`,
+    );
+  }
 
   if (options?.agent) {
     const exe = resolveExecutable(options.agent);

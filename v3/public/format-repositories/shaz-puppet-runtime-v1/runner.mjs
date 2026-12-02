@@ -10,6 +10,7 @@ import { generateCherryCues, verifyCherryEngine } from "./runtime/cherry.mjs";
 import { inspectRun } from "./runtime/inspect-run.mjs";
 import { renderSequence } from "./runtime/render-sequence.mjs";
 import { ensureWhisperEngine, generateTranscript, validateTranscriptionAudio } from "./runtime/transcription.mjs";
+import { renderStory } from "./runtime/render-story.mjs";
 import { JevDirectorSkipError } from "./runtime/director-jev.mjs";
 import { deriveMultiShotPlan, deriveMultiShotPlanWithJev } from "./runtime/multi-shot-timeline.mjs";
 import { runScriptLinter } from "./runtime/validate-script.mjs";
@@ -47,6 +48,7 @@ function usage() {
   node runner.mjs lint:script --script=/absolute/path/script.json
   node runner.mjs lipsync --audio=/absolute/path/audio --output=/absolute/path/cherry.tsv
   node runner.mjs transcribe --audio=/absolute/path/audio --output=/absolute/path/transcript.json
+  node runner.mjs render-story --run=<id>   (layout B vertical video from <run>/story-plan.json)
   node runner.mjs init --run=<id> --input=/absolute/path/input.json [--audio=/absolute/path/audio] [--lipsync=off] [--lipsync-cues=/absolute/path/cherry.tsv] [--director=jev|agent]
   node runner.mjs validate --run=<id>
   node runner.mjs render --run=<id>
@@ -590,6 +592,11 @@ async function main() {
     return result.receipt;
   }
   if (command === "render") return render(args);
+  if (command === "render-story") {
+    const result = await renderStory({ root, runDirectory: await runDirectoryFromArgs(args) });
+    console.log(JSON.stringify(result.report, null, 2));
+    return result.report;
+  }
   if (command === "inspect") {
     const report = await inspectRun({ root, runDirectory: await runDirectoryFromArgs(args) });
     console.log(JSON.stringify(report, null, 2));
