@@ -11,6 +11,7 @@ import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge
 import { planShotsWithAgent } from "./agent-director.mjs";
 import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
+import { NAME_CHECK_FILE, applySayAs, checkSpokenNames, formatNameWarnings, validateSayAs } from "./name-check.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
 import { ArticleFetchError, fetchArticleForTopic, USER_AGENT as STUDIO_USER_AGENT } from "./article-fetch.mjs";
 import {
@@ -354,7 +355,8 @@ Output ONLY valid JSON following this exact schema:
     "text": "<string: 10-18 words>"
   },
   "backgroundId": "<CHOOSE: living-room | map-photo-zone | sisters-room>",
-  "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"]
+  "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"],
+  "sayAs": { "<name exactly as written in the script>": "<how to say it, spelled out for an English voice>" }
 }
 Rules:
 1. Total spoken words across hook + beats + landing MUST be strictly between 70 and 85 words (hard validation gate rejects under 70 or over 88 words).
@@ -365,7 +367,8 @@ Rules:
 6. Temporal grounding: All timeframes must be accurate relative to ${formattedToday}.
 7. backgroundId: Choose one of "living-room" (warm lounge gaming news), "map-photo-zone" (clean purple studio for specs/hardware), or "sisters-room" (pink comic room).
 8. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
-9. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.`;
+9. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.
+10. sayAs: an English voice reads the script and says foreign or unusual names wrong (it said Shein as "Xi'an", Zhuan Zhuan as "Juan Juan", Bilibili as "Billy Billy", Xie Na as "Xianna"). For every name an English speaker might say wrong, add it to sayAs with a sound-it-out spelling in letters, e.g. { "Shein": "SHE-in", "Xu": "Shoo", "Zhuan Zhuan": "Jwan Jwan", "Bilibili": "Bee-lee Bee-lee", "Xie Na": "Shyeh Nah" }. Keys must match the script's spelling exactly. Captions keep the real spelling. Use {} when every name is easy.`;
 }
 
 const AUTHOR_RECEIPT_SYMBOL = Symbol("shazAuthorReceipt");
@@ -479,6 +482,7 @@ export async function authorShazScript(
         requireGroundedClaims,
       });
       assertStoryImageQueries(script);
+      validateSayAs(script, compileDialogueText(script));
       const dialogueText = compileDialogueText(script);
       const durationMs = Date.now() - startedAt;
       attempts.push({ attempt, ok: true, durationMs });
@@ -1193,12 +1197,14 @@ async function produceGroundedCandidateRun({
     }
 
     const audioFile = path.join(stageDir, "user-audio.wav");
+    // The voice reads the sound-it-out spellings; captions and posts keep the real names.
+    const spokenText = applySayAs(dialogueText, script.sayAs);
     await d.synthesizeShazVoice({
-      text: dialogueText,
+      text: spokenText,
       outputPath: audioFile,
       provider: "cartesia",
     });
-    usage.recordCartesia({ calls: 1, characters: dialogueText.length });
+    usage.recordCartesia({ calls: 1, characters: spokenText.length });
 
     const durationSeconds = await measureAudioDurationSeconds(audioFile, {
       dialogueText,
@@ -1325,6 +1331,7 @@ async function produceGroundedCandidateRun({
     const verticalVideoPath = path.join(runDirectory, "final-vertical.mp4");
 
     // Verify authored script aligns with staged Whisper transcript before spending GPU/CPU on render.
+    let nameCheck = null;
     try {
       const transcriptData = fsSync.existsSync(transcriptPath)
         ? JSON.parse(await fs.readFile(transcriptPath, "utf8"))
@@ -1339,6 +1346,8 @@ async function produceGroundedCandidateRun({
         unmatchedWords: alignment.unmatchedWords ?? [],
         segments: alignment.segments ?? [],
       });
+      nameCheck = buildNameCheck(script, transcriptData);
+      await d.writeJson(path.join(runDirectory, NAME_CHECK_FILE), { schemaVersion: 1, ...nameCheck });
     } catch (err) {
       if (err instanceof CandidateSkipError || err instanceof RunStopError || isJsCodeBug(err)) {
         throw err;
@@ -1403,6 +1412,7 @@ async function produceGroundedCandidateRun({
       receipt,
       dialogueText,
       story,
+      nameWarnings: formatNameWarnings(nameCheck),
     };
   } finally {
     await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
@@ -1429,6 +1439,23 @@ export async function readRunJson(file, { required = false } = {}) {
     throw new RunStopError(`${file} is not valid JSON: ${err.message}`, {
       code: "RUN_FILE_CORRUPT", stage: "resume-publish", headline: `Broken ${path.basename(file)}`, canAlert: false, cause: err,
     });
+  }
+}
+
+/**
+ * Names the voice may have said wrong. Never stops the video (owner's call): a failure here is
+ * shouted in the log and shown as a warning in the Telegram review message instead.
+ */
+export function buildNameCheck(script, transcript) {
+  try {
+    const result = checkSpokenNames({ script, transcript });
+    if (result.flagged.length > 0) {
+      console.warn(`  ⚠️ NAME CHECK: ${formatNameWarnings(result).join(" | ")}`);
+    }
+    return result;
+  } catch (err) {
+    console.error(`\n❌ NAME CHECK FAILED (the video still gets made; the review message will say so): ${err.stack || err.message}\n`);
+    return { checked: [], flagged: [], error: err.message };
   }
 }
 
@@ -2118,6 +2145,7 @@ export async function runDailyStudio({
         title: script.title,
         runId,
         captionText: dialogueText,
+        warnings: produced.nameWarnings,
         dryRun,
       });
       await sendRunnerUpFeedback({ d, script, runId, dryRun });
@@ -2387,6 +2415,7 @@ export async function runDailyBatch({
           title: produced.script.title,
           runId,
           captionText: produced.dialogueText,
+          warnings: produced.nameWarnings,
           candidateNumber,
           totalCandidates: targetCount,
           dryRun,

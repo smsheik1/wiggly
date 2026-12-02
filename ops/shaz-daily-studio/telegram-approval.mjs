@@ -249,6 +249,7 @@ export async function sendApprovalVideo({
   title,
   runId,
   captionText = "",
+  warnings = [],
   candidateNumber,
   totalCandidates,
   buttonLabel,
@@ -288,9 +289,14 @@ export async function sendApprovalVideo({
       ? "Tap below if you want this candidate posted across configured social channels!"
       : "Review the video above. Tap below to finalize and push live to social channels!";
 
+  const warningLines = (Array.isArray(warnings) ? warnings : [])
+    .map((w) => `⚠️ ${escapeTelegramHtml(String(w))}`)
+    .join("\n");
+
   const messageCaption =
     `${dryBanner}${header}\n\n` +
     (safeSnippet ? `<b>Script:</b> "${safeSnippet}..."\n\n` : "\n") +
+    (warningLines ? `${warningLines}\n\n` : "") +
     footer;
 
   formData.append("caption", messageCaption);
