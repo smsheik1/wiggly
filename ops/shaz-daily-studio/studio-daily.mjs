@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
 import { planShotsWithAgent } from "./agent-director.mjs";
 import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
+import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
 import { ArticleFetchError, fetchArticleForTopic, USER_AGENT as STUDIO_USER_AGENT } from "./article-fetch.mjs";
 import {
@@ -602,19 +603,31 @@ function readWavDurationSeconds(buf) {
 }
 
 /**
- * Measures WAV duration directly from header bytes or estimates from dialogue word count on stub audio.
+ * Measures WAV duration from the header. A missing voice file skips the story; a file that is not a
+ * readable WAV (test stubs) falls back to a word-count estimate, with a loud warning.
  */
 export async function measureAudioDurationSeconds(
   audioPath,
   { dialogueText = "", targetDurationSeconds = 30 } = {},
 ) {
+  let buf;
   try {
-    const buf = await fs.readFile(audioPath);
-    const wavSec = readWavDurationSeconds(buf);
-    if (Number.isFinite(wavSec) && wavSec > 0) {
-      return wavSec;
-    }
-  } catch {}
+    buf = await fs.readFile(audioPath);
+  } catch (err) {
+    throw new CandidateSkipError(
+      `The voice file is missing or unreadable after voice synthesis said it succeeded: ${audioPath} (${err.message})`,
+      { stage: "voice", cause: err },
+    );
+  }
+  const wavSec = readWavDurationSeconds(buf);
+  if (Number.isFinite(wavSec) && wavSec > 0) {
+    return wavSec;
+  }
+  shoutFailure(
+    `Reading the voice length from ${audioPath}`,
+    new Error(`not a readable WAV header (${buf.length} bytes); guessing the length from the word count`),
+    "The photo count for this video is a guess. If this shows up on a real run, the voice provider changed its audio format.",
+  );
   const words = countWords(dialogueText);
   if (words > 0) {
     return Math.max(8, words / 2.6);
@@ -1396,13 +1409,40 @@ async function produceGroundedCandidateRun({
   }
 }
 
-async function notifyFatalStudioAlert(sendTelegramMessageFn, headline, err) {
+/**
+ * Reads a JSON file from a run folder. Missing: null (or a stop when `required`). Broken JSON: a stop,
+ * never a silent null.
+ */
+export async function readRunJson(file, { required = false } = {}) {
+  let raw;
+  try {
+    raw = await fs.readFile(file, "utf8");
+  } catch (err) {
+    if (err?.code === "ENOENT" && !required) return null;
+    throw new RunStopError(`Cannot read ${file}: ${err.message}`, {
+      code: "RUN_FILE_UNREADABLE", stage: "resume-publish", headline: `Missing ${path.basename(file)}`, canAlert: false, cause: err,
+    });
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (err) {
+    throw new RunStopError(`${file} is not valid JSON: ${err.message}`, {
+      code: "RUN_FILE_CORRUPT", stage: "resume-publish", headline: `Broken ${path.basename(file)}`, canAlert: false, cause: err,
+    });
+  }
+}
+
+async function notifyFatalStudioAlert(sendTelegramMessageFn, headline, err, env = process.env) {
+  let text;
   try {
     const safeMsg = redactSecrets(err?.message || String(err));
-    await sendTelegramMessageFn({
-      text: `🚨 <b>Shaz Daily Studio stopped: ${escapeTelegramHtml(headline)}</b>\n\n<pre>${escapeTelegramHtml(safeMsg.slice(0, 2800))}</pre>`,
-    });
-  } catch {}
+    text = `🚨 <b>Shaz Daily Studio stopped: ${escapeTelegramHtml(headline)}</b>\n\n<pre>${escapeTelegramHtml(safeMsg.slice(0, 2800))}</pre>`;
+  } catch (buildErr) {
+    shoutFailure("Building the studio-stopped alert", buildErr);
+    text = "🚨 <b>Shaz Daily Studio stopped</b> (see the run log)";
+  }
+  // If Telegram is down too, the alert is saved and sent first thing next run.
+  await sendNotice(sendTelegramMessageFn, { text }, { what: `Studio stopped: ${headline}`, env });
 }
 
 export function getPendingBatchPath(env = process.env) {
@@ -1559,7 +1599,7 @@ async function publishWithCheckpointsAndLedger({
         p.buffer.statuses += bufferStatusesFromPublish;
       },
       { writeJsonFn: deps.writeJson },
-    ).catch(() => {});
+    ).catch(shoutOnFail("Recording API usage in run-usage.json"));
   }
 
   const finalChannelStates =
@@ -1599,18 +1639,21 @@ async function publishWithCheckpointsAndLedger({
       reason: "incomplete-channel-publish",
       failedChannels: failedList.map((f) => ({ service: f.service, error: f.lastError })),
       unknownChannels: unknownList.map((u) => ({ service: u.service, error: u.lastError })),
-    }).catch(() => {});
+    }).catch(shoutOnFail(
+      "Saving publish-media.json (the hosted video link for --resume-publish)",
+      "Resume will re-upload the video instead of reusing it. Check the disk is not full.",
+    ));
 
     if (!noTelegram) {
       if (pickedMessageId) {
-        await deps.editTelegramMessageCaption({
+        await sendNotice((a) => deps.editTelegramMessageCaption(a), {
           chatId: pickedChatId,
           messageId: pickedMessageId,
           caption:
             `⚠️ <b>Partial/Failed Publish:</b> ${summaryHtml}\n\n` +
             `<b>Title:</b> ${escapeTelegramHtml(title)}\n` +
             `Resume: <code>--resume-publish=${escapeTelegramHtml(runId)}</code>`,
-        }).catch(() => {});
+        }, { what: "Partial/Failed Publish", env });
       }
 
       const detailLines = [
@@ -1618,14 +1661,14 @@ async function publishWithCheckpointsAndLedger({
         ...unknownList.map((u) => `• <b>${escapeTelegramHtml(u.service)}</b> timed out (unknown state — will verify before retry)`),
       ].join("\n");
 
-      await deps.sendTelegramMessage({
+      await sendNotice((a) => deps.sendTelegramMessage(a), {
         text:
           `⚠️ <b>Buffer Publish Incomplete</b> (${summaryHtml})\n\n` +
           `<b>Title:</b> ${escapeTelegramHtml(title)}\n` +
           `${detailLines}\n\n` +
           `Convex video preserved. Resume safely (posted channels are skipped):\n` +
           `<code>node ops/shaz-daily-studio/studio-daily.mjs --resume-publish=${escapeTelegramHtml(runId)}</code>`,
-      }).catch(() => {});
+      }, { what: "Buffer Publish Incomplete", env });
     }
 
     throw new RunStopError(
@@ -1652,7 +1695,7 @@ async function publishWithCheckpointsAndLedger({
         p.convex.deletes += cleanup.convexDeletes || 0;
       },
       { writeJsonFn: deps.writeJson },
-    ).catch(() => {});
+    ).catch(shoutOnFail("Recording API usage in run-usage.json"));
   }
   await deps.writeJson(mediaReceiptPath, { ...media, ...cleanup });
 
@@ -1677,7 +1720,9 @@ async function completeBatchDecisionAndPublish({
   d,
 }) {
   if (pendingBatchPath) {
-    await fs.unlink(pendingBatchPath).catch(() => {});
+    await fs.unlink(pendingBatchPath).catch((err) => {
+      if (err?.code !== "ENOENT") shoutFailure(`Deleting ${pendingBatchPath}`, err, "Delete it by hand, or the next run may re-open this finished batch.");
+    });
   }
 
   // No pick by 8pm: post the top-ranked video Shaz didn't pass on, and mark it as an auto pick
@@ -1687,11 +1732,11 @@ async function completeBatchDecisionAndPublish({
     if (autoPick) {
       console.log(`  ⏱️ 8:00 PM Central deadline passed without a pick. Auto-posting the top video: #${autoPick.candidateNumber} ("${autoPick.script?.title}").`);
       if (!noTelegram) {
-        await d.sendTelegramMessage({
+        await sendNotice((a) => d.sendTelegramMessage(a), {
           text:
             `⏱️ <b>No pick by 8:00 PM</b> — auto-posting the top video:\n` +
             `#${autoPick.candidateNumber} <b>${escapeTelegramHtml(autoPick.script?.title || "")}</b>`,
-        }).catch(() => {});
+        }, { what: "No pick by 8:00 PM", env });
       }
       decision = {
         status: "approved",
@@ -1708,9 +1753,9 @@ async function completeBatchDecisionAndPublish({
   if (decision?.status === "no-pick") {
     console.log("  ⏱️ 8:00 PM Central deadline passed without a pick. Nothing was posted.");
     if (!noTelegram) {
-      await d.sendTelegramMessage({
+      await sendNotice((a) => d.sendTelegramMessage(a), {
         text: "⏱️ <b>No pick today</b> (8:00 PM Central deadline passed). Nothing was posted.",
-      }).catch(() => {});
+      }, { what: "No pick today", env });
     }
     return { status: "no-pick", candidates, skips, decision };
   }
@@ -1718,9 +1763,9 @@ async function completeBatchDecisionAndPublish({
   if (decision?.status === "all-passed") {
     console.log("  🚫 Operator passed all candidates. Nothing will be posted today.");
     if (!noTelegram) {
-      await d.sendTelegramMessage({
+      await sendNotice((a) => d.sendTelegramMessage(a), {
         text: "🚫 <b>All passed today</b> — nothing will be posted.",
-      }).catch(() => {});
+      }, { what: "All passed today", env });
     }
     return { status: "all-passed", candidates, skips, decision };
   }
@@ -1768,24 +1813,24 @@ async function completeBatchDecisionAndPublish({
     ? `\n<i>Not connected in Buffer: ${escapeTelegramHtml(postResult.pending.map((p) => p.service).join(", "))}</i>`
     : "";
   if (!noTelegram && (decision?.messageId || winner.approval?.messageId)) {
-    await d.editTelegramMessageCaption({
+    await sendNotice((a) => d.editTelegramMessageCaption(a), {
       chatId: winner.approval?.chatId,
       messageId: decision?.messageId || winner.approval?.messageId,
       caption:
         `✅ <b>Posted:</b> ${summaryHtml}\n\n` +
         `<b>Title:</b> ${escapeTelegramHtml(winner.script.title)}\n` +
         `Run ID: <code>${escapeTelegramHtml(winner.runId)}</code>`,
-    }).catch(() => {});
+    }, { what: "Posted", env });
   }
 
   if (!noTelegram) {
-    await d.sendTelegramMessage({
+    await sendNotice((a) => d.sendTelegramMessage(a), {
       text:
         `🎉 <b>DAILY POST LIVE!</b>${decision?.mode === "deadline-auto-pick" ? " (auto-picked: no pick by 8pm)" : ""}\n\n` +
         `Candidate #${winner.candidateNumber} (<b>${escapeTelegramHtml(winner.script.title)}</b>) posted: ${summaryHtml}` +
         `${pendingNote}\n\n` +
         `Run ID: <code>${escapeTelegramHtml(winner.runId)}</code>`,
-    }).catch(() => {});
+    }, { what: "DAILY POST LIVE!", env });
   }
 
   console.log("\n================================================================================");
@@ -1875,7 +1920,12 @@ async function finalizeUploadPublishAndCleanup({
   if (!resolvedQuality) {
     try {
       resolvedQuality = JSON.parse(await fs.readFile(path.join(runDirectory, "quality-report.json"), "utf8"));
-    } catch {
+    } catch (err) {
+      shoutFailure(
+        "Reading quality-report.json for the delivery record",
+        err,
+        "The video already passed its quality check at render time; only the delivery record is missing it.",
+      );
       resolvedQuality = null;
     }
   }
@@ -1909,7 +1959,7 @@ async function finalizeUploadPublishAndCleanup({
       p.convex.uploads += 1;
     },
     { writeJsonFn: deps.writeJson },
-  ).catch(() => {});
+  ).catch(shoutOnFail("Recording API usage in run-usage.json"));
 
   const deliveryRecord = buildStudioDeliveryRecord({
     mode,
@@ -2077,7 +2127,7 @@ export async function runDailyStudio({
           p.telegram.calls += 1;
         },
         { writeJsonFn: d.writeJson },
-      ).catch(() => {});
+      ).catch(shoutOnFail("Recording API usage in run-usage.json"));
       console.log(`  Preview sent to Telegram Chat ${approval.chatId}`);
     }
 
@@ -2112,22 +2162,22 @@ export async function runDailyStudio({
     if (decision === "no-pick") {
       console.log("  ⏱️ 8:00 PM Central deadline passed without a pick. Publication aborted.");
       if (!noTelegram) {
-        await d.sendTelegramMessage({
+        await sendNotice((a) => d.sendTelegramMessage(a), {
           text: "⏱️ <b>No pick today</b> (8:00 PM Central deadline passed). Nothing was posted.",
-        }).catch(() => {});
+        }, { what: "No pick today", env });
       }
-      await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(() => {});
+      await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(shoutOnFail("Deleting old runs (disk will fill up)"));
       return { status: "no-pick", runDirectory };
     }
 
     if (decision !== "approved") {
       console.log("  ❌ Video passed by operator. Publication aborted.");
       if (!noTelegram) {
-        await d.sendTelegramMessage({
+        await sendNotice((a) => d.sendTelegramMessage(a), {
           text: "🚫 <b>Passed today</b> — nothing will be posted.",
-        }).catch(() => {});
+        }, { what: "Passed today", env });
       }
-      await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(() => {});
+      await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(shoutOnFail("Deleting old runs (disk will fill up)"));
       return { status: "rejected", runDirectory };
     }
 
@@ -2164,7 +2214,7 @@ export async function runDailyStudio({
       console.log(`  ℹ️ Pending channels: ${postResult.pending.map((p) => p.service).join(", ")}`);
     }
     console.log(`  Logged to published-topics.json`);
-    await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(() => {});
+    await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(shoutOnFail("Deleting old runs (disk will fill up)"));
 
     console.log("\n================================================================================");
     console.log("🎉 DAILY STUDIO RUN FINISHED SUCCESSFULLY!");
@@ -2179,7 +2229,7 @@ export async function runDailyStudio({
   } catch (err) {
     const classified = classifyRunError(err);
     if (classified.canAlert) {
-      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error);
+      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error, env);
     }
     throw classified.error;
   } finally {
@@ -2266,6 +2316,11 @@ export async function runDailyBatch({
       ? await d.flushTelegramBacklog({ env })
       : 0;
 
+    // Anything Telegram failed to deliver last time (half-failed posts, crash alerts) is sent first.
+    if (!noTelegram && !dryRun) {
+      await flushMissedNotices(d.sendTelegramMessage, { env });
+    }
+
     if (!dryRun) {
       await refreshAudienceStats(d);
     }
@@ -2343,7 +2398,7 @@ export async function runDailyBatch({
             p.telegram.calls += 1;
           },
           { writeJsonFn: d.writeJson },
-        ).catch(() => {});
+        ).catch(shoutOnFail("Recording API usage in run-usage.json"));
         console.log(`  ✅ Candidate ${candidateNumber} dispatched to Telegram.`);
       }
 
@@ -2382,7 +2437,7 @@ export async function runDailyBatch({
         const actionLine = dryRun
           ? "Preview only (dry-run mode — no buttons attached, ledger &amp; publishing skipped)."
           : "Watch each cut above and tap <b>🚀 Pick &amp; Post</b> on your favorite, or pass all below.";
-        await d.sendTelegramMessage({
+        await sendNotice((a) => d.sendTelegramMessage(a), {
           text:
             `${dryPrefix}🌅 <b>${candidates.length} DAILY ${countLabel} READY FOR REVIEW</b>\n` +
             `Writer: <code>${escapeTelegramHtml(cfg.writerAgent)}</code> · Voice: <code>cartesia</code>\n\n` +
@@ -2399,8 +2454,10 @@ export async function runDailyBatch({
                 },
               }
             : {}),
-        });
-      } catch {}
+        }, { what: "Daily batch ready for review (with the Pass All button)", env });
+      } catch (err) {
+        shoutFailure("Building the batch summary message", err);
+      }
     }
 
     if (dryRun) {
@@ -2452,7 +2509,10 @@ export async function runDailyBatch({
         }),
         onCandidateRejected: async (_rejectedId, rejectedList) => {
           pendingPayload.rejectedRunIds = rejectedList;
-          await d.writeJson(pendingBatchPath, pendingPayload).catch(() => {});
+          await d.writeJson(pendingBatchPath, pendingPayload).catch(shoutOnFail(
+            "Saving the rejected video to pending-batch.json",
+            "If the studio restarts before you pick, the rejected video will show up again. Check the disk is not full.",
+          ));
         },
       });
     }
@@ -2468,12 +2528,12 @@ export async function runDailyBatch({
       noPickAction: cfg.noPickAction,
       d,
     });
-    await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(() => {});
+    await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(shoutOnFail("Deleting old runs (disk will fill up)"));
     return batchOutcome;
   } catch (err) {
     const classified = classifyRunError(err);
     if (classified.canAlert && !noTelegram) {
-      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error);
+      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error, env);
     }
     throw classified.error;
   } finally {
@@ -2538,7 +2598,10 @@ export async function resumePendingBatchPoll({
       }),
       onCandidateRejected: async (_rejectedId, rejectedList) => {
         pending.rejectedRunIds = rejectedList;
-        await d.writeJson(pendingBatchPath, pending).catch(() => {});
+        await d.writeJson(pendingBatchPath, pending).catch(shoutOnFail(
+          "Saving the rejected video to pending-batch.json",
+          "If the studio restarts before you pick, the rejected video will show up again. Check the disk is not full.",
+        ));
       },
     });
 
@@ -2556,7 +2619,7 @@ export async function resumePendingBatchPoll({
   } catch (err) {
     const classified = classifyRunError(err);
     if (classified.canAlert) {
-      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error);
+      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error, env);
     }
     throw classified.error;
   } finally {
@@ -2605,14 +2668,9 @@ export async function resumePublishForRun({
       });
     }
 
-    const scriptJson = await fs
-      .readFile(path.join(runDirectory, "script.json"), "utf8")
-      .then((raw) => JSON.parse(raw))
-      .catch(() => null);
-    const storyJson = await fs
-      .readFile(path.join(runDirectory, "story.json"), "utf8")
-      .then((raw) => JSON.parse(raw))
-      .catch(() => null);
+    // The post caption and hashtags come from script.json: never post a title-only caption silently.
+    const scriptJson = await readRunJson(path.join(runDirectory, "script.json"), { required: true });
+    const storyJson = await readRunJson(path.join(runDirectory, "story.json"));
 
     const title = state.title || scriptJson?.title || storyJson?.title || runId;
     const story = state.story || (storyJson ? { topic: storyJson } : { topic: { title } });
@@ -2629,10 +2687,10 @@ export async function resumePublishForRun({
     const reachable = media.url ? await d.checkPublicVideoReachable(media.url) : false;
     if (!reachable) {
       console.log(`☁️ Hosted Convex video missing or expired; re-uploading ${verticalVideoPath}...`);
-      const deliveryJson = await fs
-        .readFile(path.join(runDirectory, "studio-delivery.json"), "utf8")
-        .then((raw) => JSON.parse(raw))
-        .catch(() => null);
+      const deliveryJson = await readRunJson(path.join(runDirectory, "studio-delivery.json"));
+      if (!deliveryJson) {
+        shoutFailure("Finding the approved video's checksum", new Error("studio-delivery.json is missing"), "The re-uploaded video cannot be checked against the approved one.");
+      }
       const expectedSha = deliveryJson?.publishedMediaSha256 || deliveryJson?.verticalVideo?.sha256 || null;
       const reuploaded = await d.uploadPublishVideo(verticalVideoPath);
       if (expectedSha) {
@@ -2654,7 +2712,7 @@ export async function resumePublishForRun({
           p.convex.uploads += 1;
         },
         { writeJsonFn: d.writeJson },
-      ).catch(() => {});
+      ).catch(shoutOnFail("Recording API usage in run-usage.json"));
     }
 
     const { postResult, cleanup } = await publishWithCheckpointsAndLedger({
@@ -2675,12 +2733,12 @@ export async function resumePublishForRun({
 
     const summaryHtml = formatChannelReceiptSummary(postResult);
     if (!noTelegram) {
-      await d.sendTelegramMessage({
+      await sendNotice((a) => d.sendTelegramMessage(a), {
         text:
           `🎉 <b>RESUME PUBLISH COMPLETE!</b>\n\n` +
           `<b>${escapeTelegramHtml(title)}</b>: ${summaryHtml}\n\n` +
           `Run ID: <code>${escapeTelegramHtml(runId)}</code>`,
-      }).catch(() => {});
+      }, { what: "RESUME PUBLISH COMPLETE!", env });
     }
 
     return {
@@ -2692,7 +2750,7 @@ export async function resumePublishForRun({
   } catch (err) {
     const classified = classifyRunError(err);
     if (classified.canAlert && !noTelegram) {
-      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error);
+      await notifyFatalStudioAlert(d.sendTelegramMessage, classified.headline, classified.error, env);
     }
     throw classified.error;
   } finally {
