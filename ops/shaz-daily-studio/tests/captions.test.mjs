@@ -8,7 +8,7 @@ import test from "node:test";
 import sharp from "../../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/sharp.mjs";
 
 import { CandidateSkipError, runDailyBatch } from "../studio-daily.mjs";
-import { composeVerticalVideo } from "../vertical-letterbox.mjs";
+import { captionCuesFor, composeVerticalVideo } from "../vertical-letterbox.mjs";
 
 test("composeVerticalVideo aligns authored script spellings onto transcript word timestamps and rejects low coverage", async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-captions-test-"));
@@ -181,4 +181,12 @@ test("studio-daily skips candidate on <90% script-to-transcript mismatch BEFORE 
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("on-screen captions show spoken numbers as digits (the voice still reads the words)", () => {
+  const words = "Customs fees add twenty-five euros, revenue fell twenty-seven percent until twenty-twenty-seven."
+    .split(" ")
+    .map((text, i) => ({ text, startMs: i * 300, endMs: i * 300 + 250 }));
+  const shown = captionCuesFor(words).flatMap((c) => c.words.map((w) => w.text)).join(" ");
+  assert.equal(shown, "Customs fees add 25 euros, revenue fell 27% until 2027.");
 });

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/sharp.mjs";
 import { assertScriptAligned } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/script-alignment.mjs";
 import { OTS_GRAPHIC_ZONE } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/ots-card-renderer.mjs";
+import { numeralizeCaptionWords } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/caption-numbers.mjs";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -156,6 +157,11 @@ export function groupWordsIntoCues(words) {
 /**
  * Renders a dynamic subtitle overlay frame for a given phrase with active word pop.
  */
+/** Caption cues as shown on screen: spoken numbers as digits ("twenty-seven percent" -> "27%"). */
+export function captionCuesFor(words) {
+  return groupWordsIntoCues(numeralizeCaptionWords(words));
+}
+
 export async function renderSubtitlePhrase({
   phraseWords,
   activeWordIndex = -1,
@@ -302,8 +308,7 @@ export async function composeVerticalVideo({
     await fs.writeFile(headerPath, headerBuffer);
 
     // 2. Prepare Subtitle cues (prefer script words aligned onto transcript timestamps)
-    const words = alignedWords || timedTranscript?.words || [];
-    const cues = groupWordsIntoCues(words);
+    const cues = captionCuesFor(alignedWords || timedTranscript?.words || []);
 
     const inputArgs = [
       "-y",
