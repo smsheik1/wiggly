@@ -1,0 +1,274 @@
+// The story director: the operating agent looks at the run's photos and the timed words, then
+// writes the layout B shot plan (story-plan.json). Rule 13: the agent is the author; this file only
+// prepares what it needs to see, checks its plan against the hard rules, and fails loudly.
+import fs from "node:fs/promises";
+import fsSync from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { AgentOutputError, AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
+import { CandidateSkipError } from "./errors.mjs";
+import sharp from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/sharp.mjs";
+import { CHIBI_HOLDS } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/chibi-choreography.mjs";
+import { loadPerformanceApprovalsSync } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/pose-approvals.mjs";
+import {
+  CARD_ICONS,
+  CARD_THEMES,
+  MAX_SHOT_FRAMES,
+  MIN_DISTINCT_PHOTOS,
+  MIN_SHOT_FRAMES,
+  QUESTION_POSES,
+  STORY_MOTIONS,
+  STORY_PLAN_SCHEMA,
+  StoryPlanError,
+  buildCutPoints,
+  validateStoryPlan,
+} from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/story-plan.mjs";
+import {
+  STORY_PLAN_FILE,
+  listStoryMedia,
+  storyPhotoSource,
+} from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/render-story.mjs";
+
+const STUDIO_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_KIT_ROOT = path.resolve(STUDIO_ROOT, "../../v3/public/format-repositories/shaz-puppet-runtime-v1");
+export const DIRECTOR_DIR = "director";
+export const PHOTO_SHEET_FILE = "photo-sheet.png";
+export const STORY_DIRECTOR_RECEIPT = "story-director-receipt.json";
+
+// What each approved pose looks like, so the agent can match Shaz's body to the line.
+export const POSE_NOTES = Object.freeze({
+  "neutral-listening": "calm, hands down, just talking (the resting pose between gestures)",
+  present: "open hand held out, presenting something (intros, explaining a fact)",
+  think: "hand on chin, thinking (doubt, a question, weighing it up)",
+  aha: "index finger raised, realising something (the twist, the key insight)",
+  point: "points straight at the viewer (a strong claim, 'you')",
+  confident: "hands on hips, sure of himself (a bold statement)",
+  shrug: "shoulders up, palms out (disbelief, 'who knows', a question)",
+  "excited-celebration": "arms up cheering (ONLY genuinely good, exciting news, never bad news)",
+  "point-at-screen": "points off to the side (calling out a detail)",
+});
+
+export class StoryDirectorError extends CandidateSkipError {
+  constructor(message, attempts = [], options) {
+    super(message, { stage: "story-director", cause: options?.cause });
+    this.name = "StoryDirectorError";
+    this.attempts = attempts;
+  }
+}
+
+/**
+ * One labelled image of every photo (number + file name), so the agent sees them all at once.
+ * The agent can still open each full-size photo.
+ */
+export async function buildPhotoSheet({ runDirectory, media, outputPath, tileWidth = 480 }) {
+  const tileHeight = Math.round(tileWidth * 0.75);
+  const labelHeight = 44;
+  const cols = 3;
+  const rows = Math.ceil(media.length / cols);
+  const tiles = [];
+  for (let i = 0; i < media.length; i += 1) {
+    const file = storyPhotoSource(runDirectory, media[i]);
+    const img = await sharp(file).rotate().resize(tileWidth, tileHeight, { fit: "contain", background: "#111" }).png().toBuffer();
+    const label = Buffer.from(`<svg width="${tileWidth}" height="${labelHeight}" xmlns="http://www.w3.org/2000/svg">
+      <rect width="100%" height="100%" fill="#000"/>
+      <text x="12" y="31" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="bold" fill="#FFE600">${i + 1}. ${media[i]}</text>
+    </svg>`);
+    const x = (i % cols) * tileWidth;
+    const y = Math.floor(i / cols) * (tileHeight + labelHeight);
+    tiles.push({ input: label, left: x, top: y }, { input: img, left: x, top: y + labelHeight });
+  }
+  await fs.mkdir(path.dirname(outputPath), { recursive: true });
+  await sharp({
+    create: { width: cols * tileWidth, height: Math.max(1, rows) * (tileHeight + labelHeight), channels: 3, background: "#111" },
+  }).composite(tiles).png().toFile(outputPath);
+  return outputPath;
+}
+
+function wordTimeline(words, totalFrames) {
+  const points = buildCutPoints(words, totalFrames);
+  const after = new Map(points.map((p) => [p.afterIndex, p]));
+  // One line per word: "<start frame>  word", then the cut point that follows it (if any).
+  const lines = words.map((w, i) => {
+    const p = after.get(i);
+    const mark = p ? (p.phraseEnd ? `   | CUT ${p.frame} (phrase end)` : `   | cut ${p.frame}`) : "";
+    return `${String(Math.round((w.startMs / 1000) * 24)).padStart(4)}  ${w.text}${mark}`;
+  });
+  return { lines, points };
+}
+
+export function buildStoryDirectorPrompt({
+  script,
+  story = {},
+  words,
+  totalFrames,
+  media,
+  mediaNotes = {},
+  photoSheetPath,
+  photoPaths,
+  approvedPoses,
+}) {
+  const { lines } = wordTimeline(words, totalFrames);
+  const needPhotos = Math.min(MIN_DISTINCT_PHOTOS, media.length);
+  const poseLines = approvedPoses.map((p) => `  - ${p}: ${POSE_NOTES[p] ?? "approved gesture"}`);
+  const photoLines = media.map((m, i) => {
+    const note = mediaNotes[m];
+    return `  ${i + 1}. ${m}  -> ${photoPaths[i]}${note ? `  (search: "${note}")` : ""}`;
+  });
+  return [
+    "You are the director of a 9:16 YouTube Short starring Shaz, a cartoon news commentator.",
+    "Layout: the story PHOTO fills the top half of the screen; Shaz is always below it, talking (lip-sync is automatic);",
+    "captions run across the seam. You choose, for every shot: the photo on top (or, once at most, a cartoon card),",
+    "how the camera moves over it, where it is framed, and Shaz's pose.",
+    "",
+    "FIRST, LOOK AT THE PHOTOS. Open this contact sheet with your Read tool:",
+    `  ${photoSheetPath}`,
+    "Then open any full-size photo you need to check (text burned into it, who is in it, where the subject is):",
+    ...photoLines,
+    "Never pick a photo by its file order or its name. Pick it by what it SHOWS, matched to the words said over it.",
+    "",
+    `Story: ${story.title || script?.title || ""}`,
+    `Total length: ${totalFrames} frames at 24 fps (${(totalFrames / 24).toFixed(2)}s).`,
+    "",
+    "Timed words (frame each word starts, then the word). '| cut N' = a legal cut frame after that word;",
+    "'| CUT N (phrase end)' = a sentence or phrase ends there.",
+    ...lines,
+    "",
+    "HARD RULES (a plan that breaks any of these is rejected):",
+    `1. Shots are back to back from startFrame 0 to endFrameExclusive ${totalFrames}. Every shot lasts ${MIN_SHOT_FRAMES}-${MAX_SHOT_FRAMES} frames (1.5-4s).`,
+    "2. Every cut (each shot's startFrame after the first) must be one of the listed cut frames. Never cut inside a word.",
+    "3. When a phrase-end CUT is within reach (1.5-4s after the previous cut), you must cut on a phrase end, not mid-phrase.",
+    "   Only a long sentence with no phrase end in reach may be split at a plain 'cut'.",
+    "4. The first shot opens on a photo. The last shot shows a photo with Shaz asking the closing question.",
+    `5. Use at least ${needPhotos} different photos. Never the same photo in two shots in a row. A photo may be reused, but not leaned on.`,
+    `6. Camera move per photo shot, one of: ${STORY_MOTIONS.join(", ")}. Never the same move on two photo shots in a row.`,
+    "   Pick the move that suits the photo: zoom-in on a face or detail, pan across a wide scene or a row of things, zoom-out to reveal.",
+    "7. Framing: top.focus {x,y} (0-1, from the photo's top-left) is the point the top slot centres on; top.zoom (1-2.5) crops tighter.",
+    "   The slot is wider than tall (1080x860). Frame the subject. Crop out any text, logos, watermarks or banners burned into the photo.",
+    "8. Every photo shot needs 'why': one short line saying what in the photo matches the words spoken over that shot.",
+    "   If no photo fits some words, use the photo that best fits the story at that moment and say so honestly in 'why'.",
+    "9. Shaz's pose must fit the mood of the words. Approved poses:",
+    ...poseLines,
+    "   Never the same gesture twice in a row (neutral-listening may repeat). Gestures are accents: use neutral-listening between them.",
+    `10. The last shot's pose must be one of: ${QUESTION_POSES.join(", ")} (Shaz asks the viewer the question).`,
+    "11. Optional, at most ONE card shot (never first or last): a cartoon explainer card instead of a photo, for a key number or rule",
+    "    that no photo shows. Card text must be clean, readable English, not chopped keywords.",
+    `    top = {"type":"card","card":{"badge":"<=16 chars","headline":"<=28 chars","quote":"<=140 chars","theme":"${CARD_THEMES.join('"|"')}","icon":"${CARD_ICONS.join('"|"')}"},"chibiPose":"${Object.keys(CHIBI_HOLDS).join('"|"')}"}`,
+    "",
+    "Return ONLY this JSON object, no markdown fences, no commentary:",
+    "{",
+    `  "schemaVersion": "${STORY_PLAN_SCHEMA}",`,
+    '  "shots": [',
+    '    { "id": "shot-01", "startFrame": 0, "endFrameExclusive": 88, "pose": "present",',
+    '      "top": { "type": "photo", "media": "media/broll-03.png", "motion": "zoom-in", "focus": { "x": 0.45, "y": 0.4 }, "zoom": 1.2 },',
+    '      "why": "the brother climbing through the window, matches \'breaking in through a window\'" }',
+    "  ]",
+    "}",
+  ].join("\n");
+}
+
+function retrySuffix({ attempt, maxAttempts, problems, previousPayload }) {
+  return [
+    "",
+    `YOUR PREVIOUS PLAN (attempt ${attempt - 1}/${maxAttempts}) WAS REJECTED. Fix every problem below and return the whole corrected plan:`,
+    ...problems.map((p) => `- ${p}`),
+    previousPayload ? `Previous plan: ${JSON.stringify(previousPayload).slice(0, 4000)}` : "Previous output was not valid JSON.",
+  ].join("\n");
+}
+
+function readMediaNotes(runDirectory) {
+  const file = path.join(runDirectory, "media-sources.json");
+  if (!fsSync.existsSync(file)) return {};
+  try {
+    const parsed = JSON.parse(fsSync.readFileSync(file, "utf8"));
+    return Object.fromEntries((parsed.items ?? []).filter((it) => it.query).map((it) => [it.file, it.query]));
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Asks the operating agent for the story plan, checks it, retries with the exact problems,
+ * and writes <run>/story-plan.json. Throws StoryDirectorError after maxAttempts.
+ */
+export async function planStoryWithAgent({
+  runDirectory,
+  kitRoot = DEFAULT_KIT_ROOT,
+  script = null,
+  story = {},
+  transcript,
+  totalFrames,
+  config = {},
+  maxAttempts = 3,
+  askAgentFn = askActiveAgent,
+}) {
+  if (!transcript?.words?.length) throw new StoryDirectorError("story director needs a timed transcript with words.");
+  if (!Number.isInteger(totalFrames) || totalFrames <= 0) throw new StoryDirectorError("story director needs totalFrames.");
+  const media = listStoryMedia(runDirectory);
+  if (media.length < 2) {
+    throw new StoryDirectorError(`story director needs photos; found ${media.length} in ${path.join(runDirectory, "media")}`);
+  }
+  const approvedPoses = loadPerformanceApprovalsSync({ root: kitRoot }).approvedPoseIds;
+  const chibiPoses = Object.keys(CHIBI_HOLDS);
+  const directorDir = path.join(runDirectory, DIRECTOR_DIR);
+  const photoSheetPath = await buildPhotoSheet({ runDirectory, media, outputPath: path.join(directorDir, PHOTO_SHEET_FILE) });
+  const photoPaths = media.map((m) => storyPhotoSource(runDirectory, m));
+  const basePrompt = buildStoryDirectorPrompt({
+    script,
+    story,
+    words: transcript.words,
+    totalFrames,
+    media,
+    mediaNotes: readMediaNotes(runDirectory),
+    photoSheetPath,
+    photoPaths,
+    approvedPoses,
+  });
+  const readDirs = [...new Set([directorDir, ...photoPaths.map((p) => path.dirname(p))])];
+
+  const attempts = [];
+  let problems = null;
+  let lastPayload = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const startedAt = Date.now();
+    const prompt = problems ? `${basePrompt}${retrySuffix({ attempt, maxAttempts, problems, previousPayload: lastPayload })}` : basePrompt;
+    let raw;
+    try {
+      raw = await askAgentFn(prompt, {
+        agent: config.directorAgent || "claude",
+        model: config.directorModel || config.judgeModel,
+        effort: config.directorEffort || "high",
+        timeoutMs: config.agentTimeoutMs || 600_000,
+        requireJson: true,
+        readDirs,
+      });
+    } catch (err) {
+      attempts.push({ attempt, ok: false, error: err?.message || String(err), durationMs: Date.now() - startedAt });
+      if (err instanceof AgentUnavailableError || err?.name === "AgentUnavailableError") throw err;
+      problems = [err instanceof AgentOutputError ? "your output was not one valid JSON object" : (err?.message || String(err))];
+      lastPayload = null;
+      continue;
+    }
+    lastPayload = raw;
+    try {
+      const plan = validateStoryPlan(raw, { totalFrames, words: transcript.words, media, approvedPoses, chibiPoses });
+      attempts.push({ attempt, ok: true, durationMs: Date.now() - startedAt });
+      await fs.writeFile(path.join(runDirectory, STORY_PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
+      await fs.writeFile(path.join(runDirectory, STORY_DIRECTOR_RECEIPT), `${JSON.stringify({
+        schemaVersion: 1,
+        director: "story-agent",
+        agent: config.directorAgent || "claude",
+        model: config.directorModel || config.judgeModel || null,
+        attempts,
+      }, null, 2)}\n`);
+      return { plan, attempts };
+    } catch (err) {
+      problems = err instanceof StoryPlanError ? err.problems : [err?.message || String(err)];
+      attempts.push({ attempt, ok: false, problems, durationMs: Date.now() - startedAt });
+    }
+  }
+  throw new StoryDirectorError(
+    `Story director failed after ${maxAttempts} attempt(s). Last problems:\n- ${(problems ?? ["unknown"]).join("\n- ")}`,
+    attempts,
+  );
+}

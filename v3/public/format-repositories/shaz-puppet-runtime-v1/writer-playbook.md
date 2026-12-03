@@ -116,15 +116,9 @@ End on a strong, definitive beat. Never wind down or summarize:
 
 ---
 
-## 8. TypeSafe AI Jev Voice Linter (Mandatory BYOK Gate)
+## 8. Script lint
 
-When running `npm run lint:script`, `TYPESAFE_API_KEY` must be configured in `secrets.env`:
-- **Model:** `jev-latest` at sub-200ms latency (~$0.00003 per script).
-- **Check:** Measures probability of corporate PR speak, soulless buzzword density, and conversational authenticity.
-- **Fail Boundary:** Automatically blocks scripts if Jev identifies a corporate/PR probability ≥ 75%, flagging the text to be rewritten with more direct, personal human phrasing before voice synthesis.
-- **Zero Fallback Policy:** If `TYPESAFE_API_KEY` is missing or fails, execution halts immediately with clear setup instructions.
-
----
+`npm run lint:script` runs the local script validator. The TypeSafe Jev voice linter was removed on 2026-12-02; the script room's Claude judge covers voice and tone.
 
 ## 9. Temporal Grounding & Current Reality Rule (Mandatory Gate)
 

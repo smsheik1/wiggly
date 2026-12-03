@@ -5,6 +5,7 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
 import {
   BufferApiError,
@@ -254,22 +255,10 @@ test("partial channel failure records ledger immediately, keeps Convex media, al
       if (sub === "init") {
         fsSync.writeFileSync(path.join(runDir, "transcript.json"), JSON.stringify({ words: [] }));
       }
-      if (sub === "render") {
-        fsSync.writeFileSync(path.join(runDir, "final.mp4"), "fake-master-mp4");
-      }
-      if (sub === "inspect") {
-        const sha = crypto.createHash("sha256").update("fake-master-mp4").digest("hex");
-        fsSync.writeFileSync(
-          path.join(runDir, "quality-report.json"),
-          JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: sha }),
-        );
-      }
+      fakeKitStep(runDir, args[1]);
     },
     assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-    composeVerticalVideo: async ({ outputPath }) => {
-      await fs.mkdir(path.dirname(outputPath), { recursive: true });
-      await fs.writeFile(outputPath, Buffer.from("fake-vertical-mp4"));
-    },
+    planStory: fakePlanStory,
     validateVerticalDeliverable: async ({ verticalVideoPath, sha256Fn }) => ({
       file: path.basename(verticalVideoPath),
       sha256: await sha256Fn(verticalVideoPath),

@@ -118,14 +118,9 @@ In this version of the format, the director has access to:
 
 ---
 
-## Jev System One Actor Intuition Engine (Mandatory BYOK Director)
+## Jev auto-director (removed)
 
-JEV is not optional for autonomous multi-shot choreography. When `deriveMultiShotPlanWithJev` is invoked, `TYPESAFE_API_KEY` must be configured in `secrets.env`.
-- **Sub-200ms Decision Engine:** Jev evaluates each commentary sentence at **\$0.042/1M tokens** with sub-200ms latency to select the most natural, human-feeling:
-  - **`chibiPose`** (`talk-gesture`, `present-card`, `think-chin`, `shrug-open`, `point-emphasis`)
-  - **`badge`** category tags (e.g. `THEORY`, `LEAK`, `RUMOR`, `VERDICT`)
-  - **Camera Motion** (`zoom-in`, `pan-left`, `pan-right`, etc.)
-- **Strict No-Fallback Policy (Rule 12):** Per Wiggly Engineering Rule 12, silent fallbacks are strictly forbidden. If `TYPESAFE_API_KEY` is missing, expired, or out of credits, the runtime stops immediately and yells loudly with click-by-click baby steps on how to fix it.
+The Jev auto-director was removed on 2026-12-02. Write multi-shot shots out by hand, or use the story director for daily news videos.
 
 ---
 

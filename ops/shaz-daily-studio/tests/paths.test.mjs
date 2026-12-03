@@ -7,7 +7,6 @@ import test from "node:test";
 import { getDefaultLedgerPath } from "../content-ledger.mjs";
 import { findSecretsEnvPath } from "../secrets.mjs";
 import { DEFAULT_CONFIG_PATH, KIT_ROOT, loadStudioConfig, STUDIO_ROOT } from "../studio-daily.mjs";
-import { groboldFontPath } from "../vertical-letterbox.mjs";
 
 test("relocated ops/shaz-daily-studio resolves kit, config, external ledger, secrets.env, and agent-bridge paths accurately", async () => {
   assert.equal(fsSync.existsSync(KIT_ROOT), true, `KIT_ROOT missing: ${KIT_ROOT}`);
@@ -16,11 +15,6 @@ test("relocated ops/shaz-daily-studio resolves kit, config, external ledger, sec
     fsSync.existsSync(path.join(KIT_ROOT, "runner.mjs")),
     true,
     "KIT_ROOT/runner.mjs must exist",
-  );
-  assert.equal(
-    fsSync.existsSync(groboldFontPath),
-    true,
-    `GROBOLD.ttf missing at ${groboldFontPath}`,
   );
   assert.equal(
     fsSync.existsSync(path.join(STUDIO_ROOT, "editorial-backlog.json")),

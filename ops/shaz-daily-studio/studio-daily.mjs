@@ -8,7 +8,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
-import { planShotsWithAgent } from "./agent-director.mjs";
+import { planStoryWithAgent } from "./story-director.mjs";
 import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { NAME_CHECK_FILE, applySayAs, checkSpokenNames, formatNameWarnings, validateSayAs } from "./name-check.mjs";
@@ -17,8 +17,6 @@ import { ArticleFetchError, fetchArticleForTopic, USER_AGENT as STUDIO_USER_AGEN
 import {
   CandidateSkipError,
   classifyRunError,
-  isJevAccountError,
-  isJevCandidateSkipError,
   isJsCodeBug,
   RunStopError,
   ScriptAuthorError,
@@ -40,7 +38,7 @@ import { countWords, validateScript } from "../../v3/public/format-repositories/
 import { describeAiTellsForPrompt } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/ai-tells.mjs";
 import { assertScriptAligned } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/script-alignment.mjs";
 import { synthesizeShazVoice } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/voice.mjs";
-import { composeVerticalVideo, formatSafeHeadline } from "./vertical-letterbox.mjs";
+import { STORY_LAYOUT, STORY_OUTPUT_FILE, STORY_REPORT_FILE } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/render-story.mjs";
 import {
   computeChicagoDeadline,
   editTelegramMessageCaption,
@@ -56,14 +54,12 @@ import { publishVideoToAllChannels, getBufferPostsStatus } from "./buffer-publis
 import { uploadPublishVideo, deletePublishVideo } from "./media-host.mjs";
 import { redactSecrets } from "./secrets.mjs";
 import { execute, resolveRunDirectory, sha256, writeJson } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/run-common.mjs";
-import { generateTranscript } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/transcription.mjs";
 import { searchGoogleImages } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/serper-search.mjs";
 import { normalizeBrollMedia } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/broll-renderer.mjs";
 import { validateVerticalDeliverable } from "./vertical-gate.mjs";
 import { buildStudioDeliveryRecord, verifyUploadedMediaChecksum } from "./studio-delivery.mjs";
 import {
   createRunUsageTracker,
-  readKitJevCalls,
   readMediaSourcingUsage,
   updateRunUsage,
   writeRunUsage,
@@ -86,9 +82,11 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   if (writerAgent !== "agy" && writerAgent !== "claude") {
     throw new Error(`Invalid studio.config.json writerAgent '${writerAgent}': expected "agy" or "claude".`);
   }
-  const director = parsed?.director === undefined ? "jev" : parsed.director;
-  if (director !== "jev" && director !== "agent") {
-    throw new Error(`Invalid studio.config.json director '${director}': expected "jev" or "agent".`);
+  if (parsed?.director !== undefined && parsed.director !== "story") {
+    throw new Error(
+      `Invalid studio.config.json director '${parsed.director}': the Jev and agent directors were removed (2026-12-02). ` +
+      `Delete the "director" line (the story director is the only one).`,
+    );
   }
   const agentTimeoutMs = Number(parsed?.agentTimeoutMs);
   const maxScriptAttempts = Number(parsed?.maxScriptAttempts);
@@ -142,7 +140,6 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
     judgeAgent,
     judgeModel,
     judgeEffort,
-    director,
     scriptFlow,
     agentTimeoutMs,
     maxScriptAttempts,
@@ -524,6 +521,14 @@ export async function authorShazScript(
     `Failed authoring grounded script for "${topic?.title || "topic"}" after ${cfg.maxScriptAttempts} attempts: ${lastError}`,
     attempts,
   );
+}
+
+/**
+ * The post text: the headline (no longer drawn on the video) above the spoken script.
+ */
+export function buildPostCaption(script, spoken) {
+  const headline = String(script?.headline || "").trim();
+  return [headline, String(spoken ?? "").trim()].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -1043,9 +1048,7 @@ function resolveStudioDeps(deps = {}) {
     compileDialogueText,
     sourceStoryMedia,
     synthesizeShazVoice,
-    transcribeAudio: ({ audioPath, outputPath, receiptPath }) =>
-      generateTranscript({ root, audioPath, outputPath, receiptPath }),
-    planShotsWithAgent,
+    planStory: planStoryWithAgent,
     execute,
     resolveRunDirectory,
     pruneOldRuns: typeof deps.resolveRunDirectory === "function"
@@ -1057,7 +1060,6 @@ function resolveStudioDeps(deps = {}) {
     sha256,
     writeJson,
     assertScriptAligned,
-    composeVerticalVideo,
     validateVerticalDeliverable,
     getTelegramCredentials: hasMockTelegram ? null : getTelegramCredentials,
     flushTelegramBacklog: hasMockTelegram ? async () => 0 : flushTelegramBacklog,
@@ -1087,33 +1089,6 @@ function resolveStudioDeps(deps = {}) {
     bufferPollIntervalMs: 10_000,
     ...deps,
   };
-}
-
-async function verifyMasterQualityReport({ runDirectory, rawMasterVideo, sha256Fn = sha256 }) {
-  const reportPath = path.join(runDirectory, "quality-report.json");
-  let report;
-  try {
-    report = JSON.parse(await fs.readFile(reportPath, "utf8"));
-  } catch (err) {
-    throw new CandidateSkipError(`Missing or invalid quality-report.json at ${reportPath}: ${err.message}`, {
-      stage: "inspect",
-      cause: err,
-    });
-  }
-  const masterVideoSha256 = await sha256Fn(rawMasterVideo);
-  if (report?.status !== "pass") {
-    throw new CandidateSkipError(
-      `Master inspect failed (status='${report?.status ?? "unknown"}') for ${path.basename(runDirectory)}.`,
-      { stage: "inspect" },
-    );
-  }
-  if (report?.outputSha256 && report.outputSha256 !== masterVideoSha256) {
-    throw new CandidateSkipError(
-      `Master inspect checksum mismatch (report=${report.outputSha256}, file=${masterVideoSha256}).`,
-      { stage: "inspect" },
-    );
-  }
-  return { qualityReport: report, masterVideoSha256 };
 }
 
 /**
@@ -1218,76 +1193,19 @@ async function produceGroundedCandidateRun({
       stageDir,
     });
 
-    const allowedBgs = ["living-room", "map-photo-zone", "sisters-room", "pure-white"];
-    const chosenBg = allowedBgs.includes(script.backgroundId) ? script.backgroundId : "living-room";
-    const directorMode = cfg.director === "agent" ? "agent" : "jev";
+    // Layout B story video. The run starts as a talk-to-camera sequence (voice, transcript, lip-sync);
+    // the story director then plans the shots and `render-story` makes the vertical video directly.
+    const runnerPath = path.join(root, "runner.mjs");
     const inputJsonPath = path.join(stageDir, "input.json");
-    let directorReceipt = null;
-
-    if (directorMode === "agent") {
-      const stageTranscriptPath = path.join(stageDir, "transcript.json");
-      const stageTranscriptReceiptPath = path.join(stageDir, "transcription-receipt.json");
-      const transcribed = await d.transcribeAudio({
-        audioPath: audioFile,
-        outputPath: stageTranscriptPath,
-        receiptPath: stageTranscriptReceiptPath,
-      });
-      const transcriptSha256 = transcribed?.transcriptSha256
-        ?? (fsSync.existsSync(stageTranscriptPath) ? await d.sha256(stageTranscriptPath) : null);
-      const agentPlan = await d.planShotsWithAgent({
-        script,
-        topic: story.topic,
-        audioDurationSeconds: durationSeconds,
-        transcript: transcribed.transcript,
-        transcriptSha256,
-        brollMediaList: downloadedMediaList,
-        defaultBackgroundId: chosenBg,
-        kitRoot: root,
-        config: cfg,
-        askAgentFn: d.askAgentFn,
-      });
-      await d.writeJson(inputJsonPath, agentPlan.multiShotInput);
-      directorReceipt = {
-        schemaVersion: 1,
-        director: "agent",
-        writerAgent: cfg.writerAgent,
-        attempts: agentPlan.attempts,
-      };
-      await d.writeJson(path.join(stageDir, "director-receipt.json"), directorReceipt);
-    } else {
-      const multiShotInput = {
-        schemaVersion: "shaz-multi-shot-v1",
-        title: script.headline || formatSafeHeadline(script.title, 36),
-        headline: script.headline || formatSafeHeadline(script.title, 32),
-        defaultBackgroundId: chosenBg,
-        brollMedia: downloadedMediaList,
-        script,
-      };
-      await d.writeJson(inputJsonPath, multiShotInput);
-    }
-
+    await d.writeJson(inputJsonPath, {
+      schemaVersion: "shaz-sequence-input-v1",
+      title: script.headline || script.title || "Story",
+      backgroundId: STORY_LAYOUT.backgroundId,
+      sequencePreset: "talk-to-camera",
+    });
     try {
-      const initArgs = [
-        path.join(root, "runner.mjs"),
-        "init",
-        `--run=${runId}`,
-        `--input=${inputJsonPath}`,
-        `--audio=${audioFile}`,
-        ...(directorMode === "agent" ? ["--director=agent"] : []),
-      ];
-      d.execute("node", initArgs, { cwd: root });
+      d.execute("node", [runnerPath, "init", `--run=${runId}`, `--input=${inputJsonPath}`, `--audio=${audioFile}`], { cwd: root });
     } catch (err) {
-      if (isJevCandidateSkipError(err)) {
-        throw new CandidateSkipError(err.message, { stage: "jev-director", cause: err });
-      }
-      if (isJevAccountError(err)) {
-        throw new RunStopError(err.message, {
-          code: "JEV_API_ERROR",
-          stage: "jev-director",
-          headline: "Jev Director API Failure",
-          cause: err,
-        });
-      }
       if (!isJsCodeBug(err) && !(err instanceof RunStopError)) {
         throw new CandidateSkipError(err.message, { stage: "runner-init", cause: err });
       }
@@ -1304,9 +1222,6 @@ async function produceGroundedCandidateRun({
     await d.writeJson(path.join(runDirectory, "author-receipt.json"), receipt);
     if (scriptRoom) {
       await d.writeJson(path.join(runDirectory, "script-room.json"), scriptRoom);
-    }
-    if (directorReceipt) {
-      await d.writeJson(path.join(runDirectory, "director-receipt.json"), directorReceipt);
     }
     const stageMediaSources = path.join(stageDir, "media-sources.json");
     if (fsSync.existsSync(stageMediaSources)) {
@@ -1326,7 +1241,7 @@ async function produceGroundedCandidateRun({
       await copyOriginalMedia({ stageDir, runDirectory });
     }
 
-    const rawMasterVideo = path.join(runDirectory, "final.mp4");
+    const rawMasterVideo = path.join(runDirectory, STORY_OUTPUT_FILE);
     const transcriptPath = path.join(runDirectory, "transcript.json");
     const verticalVideoPath = path.join(runDirectory, "final-vertical.mp4");
 
@@ -1361,26 +1276,34 @@ async function produceGroundedCandidateRun({
     let masterVideoSha256;
     let qualityReport;
     let verticalGate;
+    let directorAttempts = 0;
     try {
-      d.execute("node", [path.join(root, "runner.mjs"), "validate", `--run=${runId}`], { cwd: root });
-      d.execute("node", [path.join(root, "runner.mjs"), "render", `--run=${runId}`], { cwd: root });
-      d.execute("node", [path.join(root, "runner.mjs"), "inspect", `--run=${runId}`], { cwd: root });
-
-      const verifiedMaster = await verifyMasterQualityReport({
+      d.execute("node", [runnerPath, "validate", `--run=${runId}`], { cwd: root });
+      const validation = JSON.parse(await fs.readFile(path.join(runDirectory, "validation-receipt.json"), "utf8"));
+      if (!(validation.totalFrames > 0)) {
+        throw new Error(`validation-receipt.json for ${runId} has no totalFrames`);
+      }
+      const transcriptData = JSON.parse(await fs.readFile(transcriptPath, "utf8"));
+      const directed = await d.planStory({
         runDirectory,
-        rawMasterVideo,
-        sha256Fn: d.sha256,
-      });
-      qualityReport = verifiedMaster.qualityReport;
-      masterVideoSha256 = verifiedMaster.masterVideoSha256;
-
-      await d.composeVerticalVideo({
-        sourceVideoPath: rawMasterVideo,
-        transcriptPath,
+        kitRoot: root,
         script,
-        headline: script.headline || formatSafeHeadline(script.title, 36),
-        outputPath: verticalVideoPath,
+        story: storyRecord,
+        transcript: transcriptData,
+        totalFrames: validation.totalFrames,
+        config: cfg,
+        askAgentFn: d.askAgentFn,
       });
+      directorAttempts = directed.attempts.length;
+
+      d.execute("node", [runnerPath, "render-story", `--run=${runId}`], { cwd: root });
+      qualityReport = JSON.parse(await fs.readFile(path.join(runDirectory, STORY_REPORT_FILE), "utf8"));
+      if (qualityReport.status !== "pass") {
+        throw new Error(`${STORY_REPORT_FILE} status is '${qualityReport.status}', expected 'pass'`);
+      }
+      // The story video is already 1080x1920 with captions: it is the deliverable (no letterbox step).
+      await fs.copyFile(rawMasterVideo, verticalVideoPath);
+      masterVideoSha256 = await d.sha256(rawMasterVideo);
 
       verticalGate = await d.validateVerticalDeliverable({
         verticalVideoPath,
@@ -1389,13 +1312,13 @@ async function produceGroundedCandidateRun({
         sha256Fn: d.sha256,
       });
     } catch (err) {
-      if (err instanceof CandidateSkipError || err instanceof RunStopError || isJsCodeBug(err)) {
+      if (err instanceof CandidateSkipError || err instanceof RunStopError || isJsCodeBug(err) || err instanceof AgentUnavailableError) {
         throw err;
       }
       throw new CandidateSkipError(err.message, { stage: "render", cause: err });
     }
 
-    usage.setJev(await readKitJevCalls(runDirectory));
+    usage.recordStoryDirector(directorAttempts);
     usage.recordSerper(await readMediaSourcingUsage(runDirectory));
     await writeRunUsage(runDirectory, usage.snapshot(), { writeJsonFn: d.writeJson });
 
@@ -1810,7 +1733,7 @@ async function completeBatchDecisionAndPublish({
     qualityReport: winner.qualityReport ?? null,
     verticalGate: winner.verticalGate ?? null,
     title: winner.script.title,
-    dialogueText: winner.dialogueText,
+    dialogueText: buildPostCaption(winner.script, winner.dialogueText),
     tags: winner.script.hashtags || null,
     story: winner.story,
     mode: decision?.mode || "telegram-pick",
@@ -2219,7 +2142,7 @@ export async function runDailyStudio({
       qualityReport,
       verticalGate,
       title: script.title,
-      dialogueText,
+      dialogueText: buildPostCaption(script, dialogueText),
       tags: script.hashtags || null,
       story,
       mode: autoApprove ? "auto-approve" : "telegram-pick",
@@ -2703,7 +2626,7 @@ export async function resumePublishForRun({
 
     const title = state.title || scriptJson?.title || storyJson?.title || runId;
     const story = state.story || (storyJson ? { topic: storyJson } : { topic: { title } });
-    const dialogueText = scriptJson ? d.compileDialogueText(scriptJson) : (state.dialogueText || title);
+    const dialogueText = scriptJson ? buildPostCaption(scriptJson, d.compileDialogueText(scriptJson)) : (state.dialogueText || title);
     const tags = scriptJson?.hashtags || state.tags || null;
     const verticalVideoPath = path.join(runDirectory, "final-vertical.mp4");
 

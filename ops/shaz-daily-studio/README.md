@@ -19,15 +19,15 @@ Key names read from `secrets.env` (or process environment):
 - `BUFFER_API_KEY` (or `SHAZSKISBUFFER_API_KEY`)
 - `SERPER_API_KEY`
 - `NEWSMCP_API_KEY`
-- `TYPESAFE_API_KEY` (or `JEV_API_KEY`, when `"director": "jev"` in `studio.config.json`)
 - `CARTESIA_API_KEY` (required; zero fallback to Fish in the studio)
 
-## Director Mode & Blind A/B (`studio.config.json`)
+## Story Director & Video Layout
 
-- `"director": "jev"` (default) uses Jev per-beat choices restricted to approved poses in `poses/performance-approvals.json`.
-- `"director": "agent"` plans shots with `agent-director.mjs` (`askActiveAgent`) against approved poses and headline spacing rules (`--director=agent`).
-- Blind side-by-side harness (reuses an existing run's audio/transcript/media with zero Cartesia/Serper calls):
-  `node ops/shaz-daily-studio/tools/director-ab.mjs --run=<runId> [--dry-run]`
+- Shots are planned by the active host agent (`story-director.mjs`, `askActiveAgent`) — no Jev, no TypeSafe key.
+  If the agent is unreachable the run stops loudly (Rule 12); there is no fallback director.
+- The kit renders the vertical layout B video directly (`runner.mjs render-story` -> `story.mp4`, copied to
+  `final-vertical.mp4`). There is no letterbox step. Captions show spoken numbers as digits.
+- The headline is not burned into the video: it leads the post text (headline, blank line, spoken script).
 
 ## Script Room (`scriptFlow` in `studio.config.json`)
 

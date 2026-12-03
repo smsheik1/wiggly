@@ -5,10 +5,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
-import { JevApiError } from "../../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/director-jev.mjs";
 import { SerperApiError } from "../../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/serper-search.mjs";
 import { VoiceSynthesisError } from "../../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/voice.mjs";
+import { AgentUnavailableError } from "../../../v3/lib/agent-bridge.ts";
 import { RunStopError } from "../errors.mjs";
 import { acquireStudioLock, assertFreeDiskSpace } from "../preflight.mjs";
 import { runDailyBatch } from "../studio-daily.mjs";
@@ -56,23 +57,10 @@ function baseBatchDeps(tmpDir, telegramMessages, overrides = {}) {
       const runDir = runArg ? path.join(tmpDir, runArg) : null;
       if (!runDir) return;
       fsSync.mkdirSync(runDir, { recursive: true });
-      if (args.includes("render")) {
-        fsSync.writeFileSync(path.join(runDir, "final.mp4"), Buffer.from("mp4"));
-      }
-      if (args.includes("inspect")) {
-        const sha = crypto.createHash("sha256").update(Buffer.from("mp4")).digest("hex");
-        fsSync.writeFileSync(
-          path.join(runDir, "quality-report.json"),
-          JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: sha }),
-        );
-      }
+      fakeKitStep(runDir, args[1]);
     },
     assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-    composeVerticalVideo: async ({ outputPath }) => {
-      await fs.mkdir(path.dirname(outputPath), { recursive: true });
-      await fs.writeFile(path.join(path.dirname(outputPath), "transcript.json"), JSON.stringify({ words: [] }));
-      await fs.writeFile(outputPath, Buffer.from("vert"));
-    },
+    planStory: fakePlanStory,
     validateVerticalDeliverable: async ({ verticalVideoPath, sha256Fn }) => ({
       file: path.basename(verticalVideoPath),
       sha256: await sha256Fn(verticalVideoPath),
@@ -212,49 +200,34 @@ test("runDailyBatch enforces provider:'cartesia' and stops run with alert on Voi
   }
 });
 
-test("runDailyBatch skips child [JEV_CANDIDATE_SKIP] and render errors, while stopping on Jev billing errors and unknown ReferenceError", async () => {
+test("runDailyBatch skips runner-init and render-story errors, while stopping when the story director agent is down or on a code bug", async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-skip-vs-stop-"));
   const telegramMessages = [];
 
   try {
-    // 1. Candidate 1 hits [JEV_CANDIDATE_SKIP], Candidate 2 hits render error, Candidate 3 succeeds
+    // 1. Candidate 1 fails at runner init, candidate 2 fails at render-story, candidate 3 succeeds
     const res = await runDailyBatch({
       count: 1,
       dryRun: true,
       env: { ...process.env, WIGGLY_STUDIO_HOME: tmpDir },
       deps: baseBatchDeps(tmpDir, telegramMessages, {
         findTopStories: async () => [
-          { source: "newsmcp", topic: { eventId: "e1", title: "Jev Skip Story", sources: ["https://news.example.com/1"] } },
+          { source: "newsmcp", topic: { eventId: "e1", title: "Init Skip Story", sources: ["https://news.example.com/1"] } },
           { source: "newsmcp", topic: { eventId: "e2", title: "Render Skip Story", sources: ["https://news.example.com/2"] } },
           { source: "newsmcp", topic: { eventId: "e3", title: "Healthy Story", sources: ["https://news.example.com/3"] } },
         ],
         execute: (() => {
           let initCount = 0;
           return (_cmd, args) => {
-            if (args.includes("init")) {
+            if (args[1] === "init") {
               initCount += 1;
-              if (initCount === 1) {
-                throw new Error("node failed:\n[JEV_CANDIDATE_SKIP] Jev gave no valid camera_motion for line 2: Test.");
-              }
+              if (initCount === 1) throw new Error("node failed:\nlip-sync could not read the voice file");
             }
-            if (args.includes("render") && initCount === 2) {
+            if (args[1] === "render-story" && initCount === 2) {
               throw new Error("node failed:\nRemotion frame crash");
             }
             const runArg = args.find((a) => a.startsWith("--run="))?.split("=")[1];
-            const runDir = runArg ? path.join(tmpDir, runArg) : null;
-            if (runDir) {
-              fsSync.mkdirSync(runDir, { recursive: true });
-              if (args.includes("render")) {
-                fsSync.writeFileSync(path.join(runDir, "final.mp4"), Buffer.from("mp4"));
-              }
-              if (args.includes("inspect")) {
-                const sha = crypto.createHash("sha256").update(Buffer.from("mp4")).digest("hex");
-                fsSync.writeFileSync(
-                  path.join(runDir, "quality-report.json"),
-                  JSON.stringify({ schemaVersion: 1, status: "pass", outputSha256: sha }),
-                );
-              }
-            }
+            fakeKitStep(runArg ? path.join(tmpDir, runArg) : null, args[1]);
           };
         })(),
       }),
@@ -263,32 +236,29 @@ test("runDailyBatch skips child [JEV_CANDIDATE_SKIP] and render errors, while st
     assert.equal(res.status, "dry-run-success");
     assert.equal(res.candidates.length, 1);
     assert.equal(res.skips.length, 2);
-    assert.equal(res.skips[0].stage, "jev-director");
+    assert.equal(res.skips[0].stage, "runner-init");
     assert.equal(res.skips[1].stage, "render");
     assert.match(telegramMessages[0], /Voice: <code>cartesia<\/code>/);
 
-    // 2. Child Jev account/billing failure stops run immediately
+    // 2. Story director agent down stops the run immediately (no silent fallback)
     telegramMessages.length = 0;
-    let execCalls = 0;
+    let directorCalls = 0;
     await assert.rejects(
       () =>
         runDailyBatch({
           count: 2,
           env: { ...process.env, WIGGLY_STUDIO_HOME: tmpDir },
           deps: baseBatchDeps(tmpDir, telegramMessages, {
-            execute: () => {
-              execCalls += 1;
-              throw new JevApiError("TYPESAFE_API_KEY IS MISSING — check your TypeSafe billing", {
-                isAccountError: true,
-                isMissingKey: true,
-              });
+            planStory: async () => {
+              directorCalls += 1;
+              throw new AgentUnavailableError("host agent bridge is not reachable");
             },
           }),
         }),
-      RunStopError,
+      AgentUnavailableError,
     );
-    assert.equal(execCalls, 1);
-    assert.match(telegramMessages[0], /Jev Director API Failure/);
+    assert.equal(directorCalls, 1);
+    assert.match(telegramMessages[0], /Agent Unavailable/);
 
     // 3. Unknown ReferenceError stops run instead of silently skipping
     telegramMessages.length = 0;
@@ -299,7 +269,7 @@ test("runDailyBatch skips child [JEV_CANDIDATE_SKIP] and render errors, while st
           count: 2,
           env: { ...process.env, WIGGLY_STUDIO_HOME: tmpDir },
           deps: baseBatchDeps(tmpDir, telegramMessages, {
-            composeVerticalVideo: async () => {
+            planStory: async () => {
               bugCalls += 1;
               throw new ReferenceError("undefinedSymbol is not defined");
             },
