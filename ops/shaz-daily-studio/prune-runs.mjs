@@ -32,6 +32,7 @@ async function isPickedOrPublishedRun(runDir) {
         parsed?.mode === "telegram-pick" ||
         parsed?.mode === "auto-approve" ||
         parsed?.mode === "deadline-auto-pick" ||
+        parsed?.mode === "ai-pick" ||
         Boolean(parsed?.publishedMediaSha256)
       ) {
         return true;

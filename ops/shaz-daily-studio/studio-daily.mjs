@@ -134,7 +134,14 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   if (noPickAction !== "skip" && noPickAction !== "post-top") {
     throw new Error(`Invalid studio.config.json noPickAction '${noPickAction}': expected "post-top" or "skip".`);
   }
+  // pickMode "telegram": wait for Shaz to tap Pick & Post (noPickAction decides what happens at 8pm).
+  // pickMode "ai-now": post the top-ranked video right away; Telegram still gets the videos, without buttons.
+  const pickMode = parsed?.pickMode === undefined ? "telegram" : parsed.pickMode;
+  if (pickMode !== "telegram" && pickMode !== "ai-now") {
+    throw new Error(`Invalid studio.config.json pickMode '${pickMode}': expected "telegram" or "ai-now".`);
+  }
   return {
+    pickMode,
     noPickAction,
     writerAgent,
     judgeAgent,
@@ -1776,7 +1783,7 @@ async function completeBatchDecisionAndPublish({
   if (!noTelegram) {
     await sendNotice((a) => d.sendTelegramMessage(a), {
       text:
-        `🎉 <b>DAILY POST LIVE!</b>${decision?.mode === "deadline-auto-pick" ? " (auto-picked: no pick by 8pm)" : ""}\n\n` +
+        `🎉 <b>DAILY POST LIVE!</b>${decision?.mode === "deadline-auto-pick" ? " (auto-picked: no pick by 8pm)" : decision?.mode === "ai-pick" ? " (AI pick)" : ""}\n\n` +
         `Candidate #${winner.candidateNumber} (<b>${escapeTelegramHtml(winner.script.title)}</b>) posted: ${summaryHtml}` +
         `${pendingNote}\n\n` +
         `Run ID: <code>${escapeTelegramHtml(winner.runId)}</code>`,
@@ -2257,13 +2264,15 @@ export async function runDailyBatch({
     }
 
     const cfg = await d.loadStudioConfig();
+    // --auto-approve (CLI) or pickMode "ai-now" (config): no waiting for a Telegram pick.
+    const aiPicksNow = autoApprove || cfg.pickMode === "ai-now";
     lock = await d.acquireStudioLock({ env, mode: "batch" });
     await d.assertFreeDiskSpace({ minFreeDiskMb: cfg.minFreeDiskMb, env, statfsFn: d.statfsFn });
 
-    if (!noTelegram && !dryRun && !autoApprove) {
+    if (!noTelegram && !dryRun && !aiPicksNow) {
       d.getTelegramCredentials?.({ requireOperator: true, env });
     }
-    const baselineUpdateId = (!noTelegram && !dryRun && !autoApprove)
+    const baselineUpdateId = (!noTelegram && !dryRun && !aiPicksNow)
       ? await d.flushTelegramBacklog({ env })
       : 0;
 
@@ -2341,6 +2350,7 @@ export async function runDailyBatch({
           warnings: produced.nameWarnings,
           candidateNumber,
           totalCandidates: targetCount,
+          pickButtons: !aiPicksNow,
           dryRun,
         });
         await sendRunnerUpFeedback({ d, script: produced.script, runId, candidateNumber, dryRun });
@@ -2388,7 +2398,9 @@ export async function runDailyBatch({
         const dryPrefix = dryRun ? "🧪 <b>DRY RUN — won't post</b>\n" : "";
         const actionLine = dryRun
           ? "Preview only (dry-run mode — no buttons attached, ledger &amp; publishing skipped)."
-          : "Watch each cut above and tap <b>🚀 Pick &amp; Post</b> on your favorite, or pass all below.";
+          : aiPicksNow
+            ? `🤖 The AI is posting the top video now: #1 <b>${escapeTelegramHtml(candidates[0].script?.title || "")}</b>. No pick needed.`
+            : "Watch each cut above and tap <b>🚀 Pick &amp; Post</b> on your favorite, or pass all below.";
         await sendNotice((a) => d.sendTelegramMessage(a), {
           text:
             `${dryPrefix}🌅 <b>${candidates.length} DAILY ${countLabel} READY FOR REVIEW</b>\n` +
@@ -2397,7 +2409,7 @@ export async function runDailyBatch({
             actionLine +
             shortfallNote +
             skipNote,
-          ...(!dryRun && !autoApprove
+          ...(!dryRun && !aiPicksNow
             ? {
                 replyMarkup: {
                   inline_keyboard: [
@@ -2420,7 +2432,8 @@ export async function runDailyBatch({
     const pendingBatchPath = getPendingBatchPath(env);
     let decision = {
       status: "approved",
-      mode: "auto-approve",
+      // "ai-pick" keeps the AI's own picks apart from Shaz's picks in the data.
+      mode: autoApprove ? "auto-approve" : "ai-pick",
       runId: candidates[0].runId,
       chosen: candidates[0],
       messageId: candidates[0].approval?.messageId ?? null,
@@ -2428,7 +2441,7 @@ export async function runDailyBatch({
       pickedAt: new Date().toISOString(),
     };
 
-    if (!autoApprove) {
+    if (!aiPicksNow) {
       const deadline = computeChicagoDeadline();
       const pendingPayload = {
         schemaVersion: 1,
