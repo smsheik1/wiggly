@@ -4,6 +4,7 @@
   "judgeModel": "claude-opus-5-5",
   "judgeEffort": "high",
   "scriptFlow": "single",
+  "pickMode": "ai-now",
   "noPickAction": "post-top",
   "agentTimeoutMs": 600000,
   "maxScriptAttempts": 3,

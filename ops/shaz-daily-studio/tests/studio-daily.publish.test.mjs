@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
-import { runDailyBatch } from "../studio-daily.mjs";
+import { loadStudioConfig, runDailyBatch } from "../studio-daily.mjs";
 import { sendApprovalVideo } from "../telegram-approval.mjs";
 
 const SENTINEL_BOT_TOKEN = "123456:TESTTOKEN_GUARDRAIL";
@@ -45,6 +45,8 @@ test("runDailyBatch never leaks Telegram bot token, publishes Convex URL to Buff
 
   try {
     const deps = {
+      // This test covers the Telegram-pick path, whatever pickMode the live config uses.
+      loadStudioConfig: async () => ({ ...(await loadStudioConfig()), pickMode: "telegram" }),
       findTopStories: async () => [
         { source: "mock", topic: { eventId: "evt_gta6", title: "GTA 6 Launches Soon", link: "https://example.com/gta6" } },
       ],

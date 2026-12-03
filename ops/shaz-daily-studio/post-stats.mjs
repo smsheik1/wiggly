@@ -205,7 +205,7 @@ export function matchPublishedPosts(publishedEntries, postsByChannel) {
   return videos;
 }
 
-/** Who chose the video: Shaz in Telegram, the 8pm auto-post, or unknown (older runs). */
+/** Who chose the video: Shaz in Telegram, the 8pm auto-post, the AI right away, or unknown (older runs). */
 export function pickedByFromDelivery(delivery) {
   switch (delivery?.mode) {
     case "telegram-pick":
@@ -214,6 +214,8 @@ export function pickedByFromDelivery(delivery) {
       return "auto-8pm";
     case "auto-approve":
       return "auto-approve";
+    case "ai-pick":
+      return "ai";
     default:
       return "unknown";
   }
