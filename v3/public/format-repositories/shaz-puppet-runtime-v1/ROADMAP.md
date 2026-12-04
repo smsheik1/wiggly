@@ -63,6 +63,16 @@ The map artwork has been removed from the Photo Zone background, but the empty a
 
 Translate a semantic request into inspectable rig controls and drawing substitutions, using the approved action library as the movement vocabulary. Reject any new pose that fails silhouette, compositing, timing, continuity, or complete visual review.
 
+## Backlog (parked on purpose)
+
+### Transcript check should not require the exact same Whisper binary
+
+**Problem it solves:** before a render, the kit re-transcribes the voice and checks it matches the saved transcript (good: keeps mouth and captions true to the audio). It also requires the Whisper helper file to be byte-identical (`engine.binarySha256` in `transcription-receipt.json`). Every kit folder compiles its own helper, and the bytes differ by folder, so a run re-rendered anywhere else is rejected as "transcription receipt is stale" even when the transcript matches word for word. The same would hit production if the helper is ever rebuilt (Xcode/clang update, cleared `.runtime-cache`): every saved run would refuse to re-render or resume.
+
+**Fix (about 15 minutes):** keep the "fresh transcript matches the saved one" check, plus engine version, source archive and model checksums; stop comparing `binarySha256` and `compilerVersion`.
+
+**Why parked (2026-12-04):** no live run is affected today (production always uses the same folder and build). The workaround for one-off re-renders is to copy `.runtime-cache/` from the production kit. Do it when a rebuild breaks a real run, or when re-rendering old runs becomes routine.
+
 ## Build order
 
 Finish the body-language library and transition grammar before automating transcript-to-pose decisions. Keep transcription, lip-sync, background choice, and body performance as separate inputs behind the same renderer. Do not move faster by weakening a gate or adding a second render path.

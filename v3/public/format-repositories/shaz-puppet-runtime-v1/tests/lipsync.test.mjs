@@ -10,13 +10,13 @@ import { loadManifest, renderRigFrame } from "../runtime/rig-v2-renderer.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("Cherry cues map to the five useful registered Shaz mouth drawings", () => {
+test("Cherry cues map to the four talking Shaz mouth drawings (rest, small open, wide open, teeth)", () => {
   const parsed = parseCherryTsv("0.000 X\n0.125 A\n0.250 B\n0.375 C\n0.500 D\n0.625 E\n0.750 F\n0.875 G\n1.000 H\n1.125 I\n1.250 J\n1.375 K\n", {
     fps: 24,
     totalFrames: 48,
   });
-  assert.deepEqual(new Set(Object.values(SHAZ_FIVE_MOUTH_V1)), new Set(["1", "2", "3", "4", "5"]));
-  assert.deepEqual(Object.keys(parsed.histogram).sort(), ["1", "2", "3", "4", "5"]);
+  assert.deepEqual(new Set(Object.values(SHAZ_FIVE_MOUTH_V1)), new Set(["1", "2", "4", "5"]));
+  assert.deepEqual(Object.keys(parsed.histogram).sort(), ["1", "2", "4", "5"]);
   assert.equal(parsed.frameDrawings[0], "1");
   assert.equal(parsed.frameDrawings[9], "5");
   assert.equal(parsed.frameDrawings.at(-1), "1", "a reusable block must finish at the resting mouth");
