@@ -1,3 +1,4 @@
+import { recipeFrameForShot } from "./pose-frames.mjs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -171,12 +172,7 @@ export async function renderMultiShot({ root, runDirectory, validated }) {
             poseFrame = 1;
           } else {
             activePose = pose;
-            // When entering think, avoid initial frames 1-6 which have closed blink eyelids
-            if (poseId === "think" && f < 6) {
-              poseFrame = Math.min(totalRecipeFrames, 7 + f);
-            } else {
-              poseFrame = Math.min(f + 1, totalRecipeFrames);
-            }
+            poseFrame = recipeFrameForShot(poseId, f, totalRecipeFrames);
           }
 
           const activePoseId = activePose.id;

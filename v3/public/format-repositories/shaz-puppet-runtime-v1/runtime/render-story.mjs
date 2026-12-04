@@ -19,6 +19,7 @@ import { assertScriptAligned } from "./script-alignment.mjs";
 import { loadPerformanceApprovalsSync } from "./pose-approvals.mjs";
 import { validateRun, sha256, writeJson, readJson, probeMedia, measuredAudioDuration } from "./run-common.mjs";
 import { FPS, validateStoryPlan } from "./story-plan.mjs";
+import { recipeFrameForShot } from "./pose-frames.mjs";
 
 /**
  * The one place the vertical story framing lives (Rule 11: the rig keeps scale 1 and no offset;
@@ -158,9 +159,7 @@ function captionWords({ transcript, script }) {
 function poseFrameFor(pose, poseId, localFrame) {
   const recipeFrames = pose.recipe.durationFrames || 1;
   if (poseId === "neutral-listening" || recipeFrames <= 1) return { neutral: true, frame: 1 };
-  // think opens on closed-blink frames 1-6; start past them (same rule as the master render).
-  if (poseId === "think" && localFrame < 6) return { neutral: false, frame: Math.min(recipeFrames, 7 + localFrame) };
-  return { neutral: false, frame: Math.min(localFrame + 1, recipeFrames) };
+  return { neutral: false, frame: recipeFrameForShot(poseId, localFrame, recipeFrames) };
 }
 
 /**
