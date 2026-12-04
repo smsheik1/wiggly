@@ -171,7 +171,7 @@ npm run init -- --run=my-talking-sequence \
   --audio=/absolute/path/user-audio.wav
 ```
 
-By default, the bundled Cherry Lip Sync 0.1.0 WebAssembly engine creates the speech cues locally. The renderer maps those cues to five existing mouth drawings: rest/closed, teeth, small-open, wide-open, and rounded O. Only the `Mouth` drawing changes; the selected body recipe, timing, deformations, props, and framing stay untouched.
+By default, the bundled Cherry Lip Sync 0.1.0 WebAssembly engine creates the speech cues locally. The renderer maps those cues to four existing mouth drawings: rest/closed, small-open (most talking), wide-open (AH), and teeth (EE, F/V only). The rig's tiny off-centre "o" is not used for speech. The mouth opens 1 frame before the sound and closes in every pause. Only the `Mouth` drawing changes; the selected body recipe, timing, deformations, props, and framing stay untouched.
 
 There are three cue choices:
 
