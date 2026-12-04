@@ -752,21 +752,22 @@ assert.match(includedAssetsSource, /data\.includedAssets\.showcasePoses\.map/);
 assert.match(includedAssetsSource, /shaz-mouth-shape-kit/);
 assert.match(
   includedAssetsSource,
-  /Five hand-drawn mouths\. Every sound has somewhere to go\./,
+  /Four hand-drawn mouths\. Every sound has somewhere to go\./,
 );
 for (const mouthAsset of [
   "mouth-01.png",
   "mouth-04.png",
   "mouth-05.png",
   "mouth-02.png",
-  "mouth-03.png",
 ]) {
   assert.match(
     includedAssetsSource,
     new RegExp(mouthAsset.replace(".", "\\.")),
   );
 }
-for (const mapping of ["A · X", "B · G · I · J", "C · H", "D", "E · F · K"]) {
+// The "o" drawing (mouth-03) sits off-centre on the rig and is retired from talking (2026-12-04).
+assert.doesNotMatch(includedAssetsSource, /mouth-03\.png/);
+for (const mapping of ["A · X", "G · I", "B · C · E · F · H · J · K", "D"]) {
   assert.match(
     includedAssetsSource,
     new RegExp(mapping.replaceAll(" · ", " \\· ")),
