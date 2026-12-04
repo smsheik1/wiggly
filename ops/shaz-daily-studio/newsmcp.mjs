@@ -280,7 +280,7 @@ export function rankByVirality(events, now = new Date()) {
   return [...events].sort((a, b) => viralityScore(b, now) - viralityScore(a, now));
 }
 
-function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, previousError = null }) {
+export function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, performanceNote, previousError = null }) {
   const candidateBlock = candidates.map((c) => ({
     eventId: c.eventId,
     headline: c.title,
@@ -305,8 +305,11 @@ function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, previous
     `2. A CASUAL VIEWER MUST GET IT IN ONE SENTENCE. Skip stories that need tech terms or niche lore to explain.\n` +
     `3. ONE STORY PER GAME, FRANCHISE OR COMPANY TOPIC. Three stories about the same game or company are three picks of the same thing: keep only the best one. In "franchise", name the game/franchise/company it's about (or "none").\n` +
     `4. MIX THE AREAS. At most ${MAX_PER_AREA} picks from the same area. Areas:\n${areaBlock}\n` +
-    `5. Never pick two headlines about the same real-world event, or a story already covered in RECENTLY PUBLISHED TITLES.\n` +
-    `6. Rank the funniest, most relatable fight first. Use ONLY exact eventId values from CANDIDATES. If nothing has real conflict, return { "picks": [] }.\n\n` +
+    `5. Never pick two headlines about the same real-world event, or a story already covered in RECENTLY PUBLISHED TITLES. ` +
+    `One exception: when WHAT WORKED LATELY marks a video as a HIT, you may pick ONE follow-up on that same story or franchise, but only if the candidate is genuinely new news (a new development, not the same headline again).\n` +
+    `6. Rank the funniest, most relatable fight first. Use ONLY exact eventId values from CANDIDATES. If nothing has real conflict, return { "picks": [] }.\n` +
+    `7. LEARN FROM SHAZ'S OWN VIEWS. Read WHAT WORKED LATELY below: favor stories like the HITS, avoid stories like the FLOPS. Ignore everything in between, it is luck. Never invent view numbers; use only the ones written there.\n\n` +
+    `${performanceNote}\n\n` +
     `RECENTLY PUBLISHED TITLES (avoid repeating these stories):\n${recentBlock}\n\n` +
     `CANDIDATES (ranked most viral first: how fast newsrooms picked it up, how many languages it reached, and a boost when NewsMCP labels it a fight like a lawsuit, layoffs or a CEO exit. Viral is a strong hint, but the best fight for Shaz still wins):\n${JSON.stringify(candidateBlock, null, 2)}\n\n` +
     (previousError ? `PREVIOUS ATTEMPT FAILED VALIDATION — FIX THIS EXACT ERROR:\n${previousError}\n\n` : "") +
@@ -321,6 +324,7 @@ function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, previous
 export async function pickDistinctEvents({
   candidates,
   recentPublishedTitles = [],
+  performanceNote,
   maxPicks = 9,
   writerAgent = "agy",
   timeoutMs = 600_000,
@@ -328,6 +332,11 @@ export async function pickDistinctEvents({
   maxAttempts = 2,
   now = new Date(),
 } = {}) {
+  // The picker must always see the view-numbers note: real numbers, or a plain
+  // "no view numbers today" (see performance-note.mjs). Never pick blind by accident.
+  if (typeof performanceNote !== "string" || !performanceNote.trim()) {
+    throw new TypeError("pickDistinctEvents needs performanceNote text (see performance-note.mjs).");
+  }
   if (!Array.isArray(candidates) || candidates.length === 0) {
     return [];
   }
@@ -347,6 +356,7 @@ export async function pickDistinctEvents({
       candidates,
       recentPublishedTitles,
       maxPicks: cappedMax,
+      performanceNote,
       previousError,
     });
 

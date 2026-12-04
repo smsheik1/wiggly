@@ -414,6 +414,7 @@ test("runDailyBatch --dry-run sends buttonless labeled preview & resumePendingBa
   const testEnv = { ...process.env, WIGGLY_STUDIO_HOME: tmpDir };
   const dispatchedDryFlags = [];
   const messages = [];
+  const pickerNotes = [];
 
   try {
     // 1. dryRun passes dryRun: true to sendApprovalVideo, never polls or writes pending-batch.json
@@ -422,7 +423,15 @@ test("runDailyBatch --dry-run sends buttonless labeled preview & resumePendingBa
       dryRun: true,
       env: testEnv,
       deps: {
-        findTopStories: async () => [{ source: "newsmcp", topic: { eventId: "e_dry", title: "Dry <Title>" } }],
+        loadPerformanceNote: async () => ({
+          status: "ok",
+          promptText: "WHAT WORKED LATELY: marker-note",
+          telegramLine: "📊 Views lately: 1 hit, 0 flops (\"A <b>\" 3.0x on TikTok). The story picker saw this.",
+        }),
+        findTopStories: async (opts) => {
+          pickerNotes.push(opts.performanceNote);
+          return [{ source: "newsmcp", topic: { eventId: "e_dry", title: "Dry <Title>" } }];
+        },
         fetchArticleForTopic: async () => ({
           url: "https://example.com/dry",
           fetchedAt: "2026-11-11T12:00:00Z",
@@ -465,6 +474,9 @@ test("runDailyBatch --dry-run sends buttonless labeled preview & resumePendingBa
     assert.equal(dryRes.status, "dry-run-success");
     assert.deepEqual(dispatchedDryFlags, [true]);
     assert.match(messages[0].text, /🧪 <b>DRY RUN — won't post<\/b>/);
+    // The story picker got the views note, and Shaz sees the same one-line summary (HTML-escaped).
+    assert.deepEqual(pickerNotes, ["WHAT WORKED LATELY: marker-note"]);
+    assert.match(messages[0].text, /📊 Views lately: 1 hit, 0 flops \("A &lt;b&gt;" 3\.0x on TikTok\)/);
     assert.equal(messages[0].replyMarkup, undefined);
     await assert.rejects(() => fs.stat(getPendingBatchPath(testEnv)), { code: "ENOENT" });
 

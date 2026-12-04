@@ -10,6 +10,7 @@ import {
   mergeChannelReading,
   metricsToObject,
   pickedByFromDelivery,
+  readRunFacts,
   refreshPostStats,
   titleSimilarity,
 } from "../post-stats.mjs";
@@ -289,4 +290,42 @@ test("runDailyBatch refreshes audience stats before making videos (and not on dr
   };
   assert.deepEqual(await run(false), ["stats", "stories"]);
   assert.deepEqual(await run(true), ["stories"]);
+});
+
+test("refreshPostStats saves what kind of video it was and keeps it after the run folder is pruned", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "post-stats-facts-"));
+  const statsPath = path.join(dir, "post-stats.json");
+  try {
+    const { deps } = fakeBuffer();
+    await refreshPostStats({
+      statsPath,
+      now: new Date("2026-11-26T21:45:00Z"),
+      deps: { ...deps, readRunFacts: async () => ({ area: "games", franchise: "none", hookStyle: "setup-payoff-tease", lengthSeconds: 29.5 }) },
+    });
+    // A week later the run folder is gone: facts read as unknown, but the saved ones stay.
+    const { stats } = await refreshPostStats({
+      statsPath,
+      now: new Date("2026-12-03T21:45:00Z"),
+      deps: { ...deps, readRunFacts: async () => ({ area: null, franchise: null, hookStyle: null, lengthSeconds: null }) },
+    });
+    const v = stats.videos[0];
+    assert.equal(v.area, "games");
+    assert.equal(v.hookStyle, "setup-payoff-tease");
+    assert.equal(v.lengthSeconds, 29.5);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("readRunFacts reads area, hook style and length from a run folder, and unknown stays null", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "run-facts-"));
+  try {
+    assert.deepEqual(await readRunFacts(dir), { area: null, franchise: null, hookStyle: null, lengthSeconds: null });
+    await fs.writeFile(path.join(dir, "story.json"), JSON.stringify({ area: "tech", franchise: "Valve" }));
+    await fs.writeFile(path.join(dir, "script.json"), JSON.stringify({ hook: { formula: "surprising-stat" } }));
+    await fs.writeFile(path.join(dir, "render-report.json"), JSON.stringify({ durationSeconds: 34.0833 }));
+    assert.deepEqual(await readRunFacts(dir), { area: "tech", franchise: "Valve", hookStyle: "surprising-stat", lengthSeconds: 34.1 });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });
