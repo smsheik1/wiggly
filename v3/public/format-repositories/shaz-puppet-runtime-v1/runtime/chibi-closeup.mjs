@@ -20,7 +20,6 @@ import { escapeXml, getGroboldBase64 } from "./captions.mjs";
 export const CHIBI_CLOSEUP = Object.freeze({
   width: 1080,
   height: 1920,
-  background: "#F4EFD6",
   ink: "#16130F",
   badgeY: 150, // centre of the badge
   headlineY: 250, // top of the headline sticker
@@ -31,11 +30,6 @@ export const CHIBI_CLOSEUP = Object.freeze({
   chibiWidth: 960, // the chibi art (about 330px wide) drawn about 3x
   chibiCenterX: 540,
   floorTopY: 1530,
-  floorColor: "#E4DCB8",
-  badgeColor: "#9FA03A",
-  stickerColor: "#F7CE1B",
-  stickerTilt: -2.5,
-  blobs: { "warm-red": "#F7CE1B", "cold-blue": "#5B8CFF" },
 });
 
 // The reference clips' timing, in drawings held for HOLD frames each.
@@ -123,6 +117,65 @@ const fontFace = () => {
   return font ? `@font-face { font-family: 'Grobold'; src: url(data:font/truetype;base64,${font}) format('truetype'); }` : "";
 };
 
+/**
+ * Designed looks, like the variety in the reference clips: background colour, the shape behind chibi,
+ * the sticker style, its tilt, which way chibi faces and where he stands. One look per close-up,
+ * rotating by day so two days in a row never share a look (no memory needed).
+ */
+export const CLOSEUP_LOOKS = Object.freeze([
+  { id: "sunny-blob", background: "#F4EFD6", floor: "#E4DCB8", shape: { kind: "blob", color: "#F7CE1B" }, sticker: { kind: "bar", color: "#F7CE1B", tilt: -2.5 }, badge: "#9FA03A", flip: false, shiftX: 0 },
+  { id: "olive-burst", background: "#F4EFD6", floor: "#DCD6B4", shape: { kind: "burst", color: "#9FA03A" }, sticker: { kind: "chips", color: "#F7CE1B", tilt: 3 }, badge: "#2E55E8", flip: true, shiftX: -40 },
+  { id: "blue-oval", background: "#DDE6FF", floor: "#C3CFF2", shape: { kind: "oval", color: "#2E55E8" }, sticker: { kind: "ribbon", color: "#F7CE1B", tilt: 2.5 }, badge: "#16130F", flip: false, shiftX: 40 },
+  { id: "coral-rays", background: "#FCE7DD", floor: "#F2D0C2", shape: { kind: "rays", color: "#F48C6B" }, sticker: { kind: "bar", color: "#FFFFFF", tilt: -3.5 }, badge: "#F48C6B", flip: true, shiftX: 20 },
+  { id: "mint-burst", background: "#E4F3E3", floor: "#CCE6CB", shape: { kind: "burst", color: "#F7CE1B" }, sticker: { kind: "ribbon", color: "#2FA36B", ink: "#FFFFFF", tilt: -2 }, badge: "#2FA36B", flip: false, shiftX: -20 },
+  { id: "night-oval", background: "#1F2440", floor: "#161A31", shape: { kind: "oval", color: "#F7CE1B" }, sticker: { kind: "chips", color: "#F7CE1B", tilt: -3 }, badge: "#F48C6B", flip: true, shiftX: 30 },
+]);
+
+const DAY_MS = 86400000;
+/**
+ * The look for one close-up: by the run's date (daily-YYYY-MM-DD-...) so consecutive days differ,
+ * stepping on for a second close-up in the same video. Other run ids hash to a look.
+ */
+export function pickCloseupLook(runId, closeupIndex = 0, looks = CLOSEUP_LOOKS) {
+  const m = /(\d{4})-(\d{2})-(\d{2})/.exec(String(runId));
+  let n;
+  if (m) n = Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS);
+  else n = [...String(runId)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return looks[(n + closeupIndex) % looks.length];
+}
+
+function shapeSvg(kind, color) {
+  const S = 1000; const c = S / 2;
+  if (kind === "burst") {
+    const pts = [];
+    for (let i = 0; i <= 360; i += 2) {
+      const a = (i * Math.PI) / 180; const r = 410 + 45 * Math.cos(14 * a);
+      pts.push(`${(c + r * Math.cos(a)).toFixed(1)},${(c + r * Math.sin(a)).toFixed(1)}`);
+    }
+    return { svg: `<svg width="${S}" height="${S}" xmlns="http://www.w3.org/2000/svg"><polygon points="${pts.join(" ")}" fill="${color}"/></svg>`, w: S, h: S };
+  }
+  if (kind === "oval") {
+    return { svg: `<svg width="${S}" height="${S}" xmlns="http://www.w3.org/2000/svg"><ellipse cx="${c}" cy="${c}" rx="480" ry="330" transform="rotate(-28 ${c} ${c})" fill="${color}"/></svg>`, w: S, h: S };
+  }
+  if (kind === "rays") {
+    const R = 1400; const o = R / 2; const n = 18; let wedges = "";
+    for (let i = 0; i < n; i += 2) {
+      const a1 = (i / n) * 2 * Math.PI; const a2 = ((i + 1) / n) * 2 * Math.PI;
+      wedges += `<polygon points="${o},${o} ${o + o * Math.cos(a1)},${o + o * Math.sin(a1)} ${o + o * Math.cos(a2)},${o + o * Math.sin(a2)}" fill="${color}"/>`;
+    }
+    return { svg: `<svg width="${R}" height="${R}" xmlns="http://www.w3.org/2000/svg">${wedges}<circle cx="${o}" cy="${o}" r="300" fill="${color}"/></svg>`, w: R, h: R };
+  }
+  return { svg: `<svg width="${S}" height="${S}" xmlns="http://www.w3.org/2000/svg"><path d="M 500 80 C 830 30 1000 340 950 640 C 910 920 680 1020 440 980 C 140 930 0 700 50 380 C 90 120 270 110 500 80 Z" fill="${color}"/></svg>`, w: S, h: S };
+}
+
+function stickerSvg(kind, w, h, color) {
+  if (kind === "ribbon") {
+    const n = 34;
+    return `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg"><polygon points="0,0 ${w},0 ${w - n},${h / 2} ${w},${h} 0,${h} ${n},${h / 2}" fill="${color}"/></svg>`;
+  }
+  return `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg"><rect width="${w}" height="${h}" rx="18" fill="${color}"/></svg>`;
+}
+
 async function textPiece(text, size, fill, face) {
   const w = Math.ceil(text.length * size * 0.9 + size);
   const h = Math.ceil(size * 1.6);
@@ -130,60 +183,74 @@ async function textPiece(text, size, fill, face) {
   return sharp(Buffer.from(svg)).png().trim({ threshold: 1 }).toBuffer({ resolveWithObject: true });
 }
 
-/** Static pieces of one shot's close-up: the elements, each with its centre and pop time. */
-async function buildShotPieces(top, wordFrames, placement, layout) {
+/** Static pieces of one shot's close-up in its look: the elements, each with its centre and pop time. */
+async function buildShotPieces(top, wordFrames, placement, layout, look) {
   const { width: W } = layout;
   const face = fontFace();
   const card = top.card;
+  const chips = look.sticker.kind === "chips";
+  const ink = look.sticker.ink ?? layout.ink;
   const words = String(card.headline).trim().split(/\s+/);
   const lines = headlineLines(card.headline, layout.headlineMaxLineChars);
-  const lineH = layout.headlineFontSize * 1.12;
-  const space = layout.headlineFontSize * 0.3;
+  const lineH = layout.headlineFontSize * (chips ? 1.3 : 1.12);
+  const pad = 22;
+  const space = layout.headlineFontSize * 0.3 + (chips ? pad : 0);
 
-  // Headline words, laid out line by line, centred.
+  let pieces = await Promise.all(words.map((w) => textPiece(w, layout.headlineFontSize, ink, face)));
+  if (chips) {
+    // Each word on its own chip, alternating sticker colour and white (like the reference's word stickers).
+    pieces = await Promise.all(pieces.map(async (p, i) => {
+      const cw = p.info.width + pad * 2; const chh = p.info.height + pad * 1.4;
+      const fill = i % 2 === 0 ? look.sticker.color : "#FFFFFF";
+      const data = await sharp(Buffer.from(stickerSvg("bar", cw, Math.round(chh), fill)))
+        .composite([{ input: p.data, left: pad, top: Math.round(pad * 0.7) }]).png().toBuffer();
+      return { data, info: { width: cw, height: Math.round(chh) } };
+    }));
+  }
   const wordPieces = [];
-  let wi = 0;
-  const pieces = await Promise.all(words.map((w) => textPiece(w, layout.headlineFontSize, layout.ink, face)));
-  let widest = 0;
+  let wi = 0; let widest = 0;
   lines.forEach((line, li) => {
     const n = line.split(" ").length;
     const row = pieces.slice(wi, wi + n);
-    const rowW = row.reduce((s, p) => s + p.info.width, 0) + space * (n - 1);
+    const rowW = row.reduce((s2, p) => s2 + p.info.width, 0) + space * (n - 1);
     widest = Math.max(widest, rowW);
     let x = (W - rowW) / 2;
     row.forEach((p, k) => {
-      wordPieces.push({ img: p.data, w: p.info.width, h: p.info.height, cx: x + p.info.width / 2, cy: layout.headlineY + 22 + lineH * (li + 0.5), at: wordFrames[wi + k] });
+      const tilt = chips ? ((wi + k) % 2 === 0 ? look.sticker.tilt : -look.sticker.tilt) : look.sticker.tilt;
+      wordPieces.push({ img: p.data, w: p.info.width, h: p.info.height, cx: x + p.info.width / 2, cy: layout.headlineY + 22 + lineH * (li + 0.5), at: wordFrames[wi + k], tilt });
       x += p.info.width + space;
     });
     wi += n;
   });
 
-  const barW = Math.min(W - 60, Math.round(widest + 90));
-  const barH = Math.round(lines.length * lineH + 44);
-  const bar = await sharp(Buffer.from(`<svg width="${barW}" height="${barH}" xmlns="http://www.w3.org/2000/svg"><rect width="${barW}" height="${barH}" rx="18" fill="${layout.stickerColor}"/></svg>`)).png().toBuffer();
+  let bar = null;
+  if (!chips) {
+    const barW = Math.min(W - 60, Math.round(widest + (look.sticker.kind === "ribbon" ? 150 : 90)));
+    const barH = Math.round(lines.length * lineH + 44);
+    bar = { img: await sharp(Buffer.from(stickerSvg(look.sticker.kind, barW, barH, look.sticker.color))).png().toBuffer(), w: barW, h: barH, cx: W / 2, cy: layout.headlineY + barH / 2, at: Math.min(...wordFrames) - POP.hold };
+  }
 
-  const blobColor = layout.blobs[card.theme] ?? layout.blobs["warm-red"];
-  const blobW = 1000; const blobH = 1000;
-  const blob = await sharp(Buffer.from(`<svg width="${blobW}" height="${blobH}" xmlns="http://www.w3.org/2000/svg"><path d="M 500 80 C 830 30 1000 340 950 640 C 910 920 680 1020 440 980 C 140 930 0 700 50 380 C 90 120 270 110 500 80 Z" fill="${blobColor}"/></svg>`)).png().toBuffer();
+  const sh = shapeSvg(look.shape.kind, look.shape.color);
+  const shape = await sharp(Buffer.from(sh.svg)).png().toBuffer();
 
   let badge = null;
   if (card.badge) {
     const t = await textPiece(card.badge.toUpperCase(), 40, "#fff", face);
     const bw = t.info.width + 70; const bh = 64;
-    badge = await sharp({ create: { width: bw, height: bh, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    const img = await sharp({ create: { width: bw, height: bh, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
       .composite([
-        { input: Buffer.from(`<svg width="${bw}" height="${bh}" xmlns="http://www.w3.org/2000/svg"><rect width="${bw}" height="${bh}" rx="12" fill="${layout.badgeColor}"/></svg>`) },
+        { input: Buffer.from(`<svg width="${bw}" height="${bh}" xmlns="http://www.w3.org/2000/svg"><rect width="${bw}" height="${bh}" rx="12" fill="${look.badge}"/></svg>`) },
         { input: t.data, left: 35, top: Math.round((bh - t.info.height) / 2) },
       ]).png().toBuffer();
-    badge = { img: badge, w: bw, h: bh };
+    badge = { img, w: bw, h: bh, cx: W / 2, cy: layout.badgeY, at: POP.badgeAt };
   }
 
-  const firstWord = Math.min(...wordFrames);
   return {
-    blob: { img: blob, w: blobW, h: blobH, cx: layout.chibiCenterX, cy: placement.top + placement.height * 0.42, at: 0 },
-    badge: badge && { ...badge, cx: W / 2, cy: layout.badgeY, at: POP.badgeAt },
-    bar: { img: bar, w: barW, h: barH, cx: W / 2, cy: layout.headlineY + barH / 2, at: firstWord - POP.hold },
+    shape: { img: shape, w: sh.w, h: sh.h, cx: layout.chibiCenterX + look.shiftX, cy: placement.top + placement.height * 0.42, at: 0 },
+    badge,
+    bar,
     words: wordPieces,
+    stickerCentre: { x: W / 2, y: layout.headlineY + (lines.length * lineH + 44) / 2 },
   };
 }
 
@@ -234,9 +301,9 @@ function turn(x, y, ox, oy, deg) {
 }
 
 /**
- * Prepares the close-up painter. Returns closeupFrame(shot, chibiFile, localFrame, wordFrames) -> 1080x1920 PNG
- * without captions (the story renderer adds captions at layout.captionTopY, the same as other shots).
- * wordFrames = headlinePopFrames(...) for the shot.
+ * Prepares the close-up painter. Returns closeupFrame(shot, chibiFile, localFrame, wordFrames, look) -> 1080x1920
+ * PNG without captions (the story renderer adds captions at layout.captionTopY, the same as other shots).
+ * wordFrames = headlinePopFrames(...) for the shot; look = pickCloseupLook(...).
  */
 export async function prepareChibiCloseup({ root, layout = CHIBI_CLOSEUP }) {
   const chibiDir = path.join(root, "assets", "chibi");
@@ -246,49 +313,60 @@ export async function prepareChibiCloseup({ root, layout = CHIBI_CLOSEUP }) {
     throw new Error(`chibi close-up: the art ends at y=${placement.top + placement.height}, above the floor (y=${layout.floorTopY}); his cut-off chest would show`);
   }
   const { width: W, height: H } = layout;
-  const ground = await sharp(Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="${layout.background}"/></svg>`)).png().toBuffer();
-  const floor = await sharp(Buffer.from(`<svg width="${W}" height="${H - layout.floorTopY}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${layout.floorColor}"/><rect width="100%" height="10" fill="${layout.ink}"/></svg>`)).png().toBuffer();
+  const lookCache = new Map();
   const shotCache = new Map();
   const chibiCache = new Map();
   const drawingCache = new Map();
+  const lookLayers = async (look) => {
+    if (!lookCache.has(look.id)) {
+      lookCache.set(look.id, {
+        ground: await sharp(Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="${look.background}"/></svg>`)).png().toBuffer(),
+        floor: await sharp(Buffer.from(`<svg width="${W}" height="${H - layout.floorTopY}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${look.floor}"/><rect width="100%" height="10" fill="${layout.ink}"/></svg>`)).png().toBuffer(),
+      });
+    }
+    return lookCache.get(look.id);
+  };
 
-  const closeupFrame = async (shot, chibiFile, localFrame, wordFrames) => {
-    if (!shotCache.has(shot.id)) shotCache.set(shot.id, await buildShotPieces(shot.top, wordFrames, placement, layout));
-    const p = shotCache.get(shot.id);
-    if (!chibiCache.has(chibiFile)) {
-      const art = await sharpenUpscaled(await sharp(path.join(chibiDir, chibiFile))
-        .extract({ left: box.left, top: box.top, width: box.width, height: box.height })
-        .resize(placement.width, placement.height, { kernel: "lanczos3" })
-        .png()
-        .toBuffer());
-      const l = Math.max(0, -placement.left);
-      const w = Math.min(placement.width - l, W - Math.max(0, placement.left));
+  const closeupFrame = async (shot, chibiFile, localFrame, wordFrames, look = CLOSEUP_LOOKS[0]) => {
+    const { ground, floor } = await lookLayers(look);
+    const shotKey = `${shot.id}:${look.id}`;
+    if (!shotCache.has(shotKey)) shotCache.set(shotKey, await buildShotPieces(shot.top, wordFrames, placement, layout, look));
+    const p = shotCache.get(shotKey);
+    const left = Math.round(layout.chibiCenterX + look.shiftX - placement.width / 2);
+    const artKey = `${chibiFile}:${look.flip}:${left}`;
+    if (!chibiCache.has(artKey)) {
+      let art = sharp(path.join(chibiDir, chibiFile)).extract({ left: box.left, top: box.top, width: box.width, height: box.height });
+      if (look.flip) art = art.flop();
+      const big = await sharpenUpscaled(await art.resize(placement.width, placement.height, { kernel: "lanczos3" }).png().toBuffer());
+      const l = Math.max(0, -left);
+      const w = Math.min(placement.width - l, W - Math.max(0, left));
       const h = Math.min(placement.height, H - placement.top);
-      chibiCache.set(chibiFile, await sharp(art).extract({ left: l, top: 0, width: w, height: h }).png().toBuffer());
+      chibiCache.set(artKey, await sharp(big).extract({ left: l, top: 0, width: w, height: h }).png().toBuffer());
     }
     // On twos: the stickers only change on even frames, so one drawing serves two frames.
     const drawn = localFrame - (localFrame % POP.hold);
-    const key = `${shot.id}:${drawn}`;
+    const key = `${shotKey}:${drawn}`;
     if (!drawingCache.has(key)) {
-      const tilt = layout.stickerTilt;
-      const barCentre = { x: p.bar.cx, y: p.bar.cy };
       const behind = []; // under chibi
       const layers = []; // over chibi
-      const blobS = popScale(drawn - p.blob.at, [0.5, 1.1, 1]);
-      const blob = await placed(p.blob, blobS, blobS, 0, layout);
-      if (blob) behind.push(blob);
+      const shapeS = popScale(drawn - p.shape.at, [0.5, 1.1, 1]);
+      const shape = await placed(p.shape, shapeS, shapeS, 0, layout);
+      if (shape) behind.push(shape);
       if (p.badge) {
-        const s = popScale(drawn - p.badge.at);
-        const b = await placed(p.badge, s, s, 0, layout);
-        if (b) layers.push(b);
+        const s2 = popScale(drawn - p.badge.at);
+        const b2 = await placed(p.badge, s2, s2, 0, layout);
+        if (b2) layers.push(b2);
       }
-      const barS = popScale(drawn - p.bar.at, POP.barWidths);
-      const bar = await placed(p.bar, barS, barS ? 1 : 0, tilt, layout);
-      if (bar) layers.push(bar);
+      if (p.bar) {
+        const barS = popScale(drawn - p.bar.at, POP.barWidths);
+        const bar = await placed(p.bar, barS, barS ? 1 : 0, look.sticker.tilt, layout);
+        if (bar) layers.push(bar);
+      }
       for (const w of p.words) {
-        const s = popScale(drawn - w.at);
-        const c = turn(w.cx, w.cy, barCentre.x, barCentre.y, tilt); // words sit on the tilted sticker
-        const piece = await placed({ ...w, cx: c.x, cy: c.y }, s, s, tilt, layout);
+        const s2 = popScale(drawn - w.at);
+        // Words on a bar sit on the tilted sticker; chips tilt on their own.
+        const c2 = p.bar ? turn(w.cx, w.cy, p.stickerCentre.x, p.stickerCentre.y, w.tilt) : { x: w.cx, y: w.cy };
+        const piece = await placed({ ...w, cx: c2.x, cy: c2.y }, s2, s2, w.tilt, layout);
         if (piece) layers.push(piece);
       }
       drawingCache.set(key, { behind, layers });
@@ -297,7 +375,7 @@ export async function prepareChibiCloseup({ root, layout = CHIBI_CLOSEUP }) {
     return sharp(ground)
       .composite([
         ...drawingCache.get(key).behind,
-        { input: chibiCache.get(chibiFile), left: Math.max(0, placement.left), top: placement.top },
+        { input: chibiCache.get(artKey), left: Math.max(0, left), top: placement.top },
         { input: floor, left: 0, top: layout.floorTopY },
         ...drawingCache.get(key).layers,
       ])

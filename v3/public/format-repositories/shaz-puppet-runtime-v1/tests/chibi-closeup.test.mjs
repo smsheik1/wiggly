@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { CHIBI_CLOSEUP, POP, sharpenUpscaled, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, POP, pickCloseupLook, sharpenUpscaled, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
 import { STORY_LAYOUT } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -100,4 +100,32 @@ test("chibi close-up hardens the blown-up art's edge: no wide blurry halo around
   let partial = 0;
   for (let x = 0; x < w; x += 1) { const a = data[x * 4 + 3]; if (a > 0 && a < 255) partial += 1; }
   assert.ok(partial <= 20, `edge should be hard, ${partial} of ${w} pixels are half-transparent`);
+});
+
+test("chibi close-up never looks the same two days running", () => {
+  const ids = [];
+  for (let day = 1; day <= 28; day += 1) ids.push(pickCloseupLook(`daily-2026-02-${String(day).padStart(2, "0")}-abcd1234`).id);
+  for (let i = 1; i < ids.length; i += 1) assert.notEqual(ids[i], ids[i - 1], `day ${i + 1} repeats the look ${ids[i]}`);
+  assert.equal(new Set(ids.slice(0, CLOSEUP_LOOKS.length)).size, CLOSEUP_LOOKS.length, "a week shows every look");
+  assert.notEqual(pickCloseupLook("daily-2026-02-01-x", 0).id, pickCloseupLook("daily-2026-02-01-x", 1).id, "a second close-up in one video gets another look");
+});
+
+test("chibi close-up looks are really different from each other", () => {
+  const combos = CLOSEUP_LOOKS.map((l) => `${l.shape.kind}/${l.sticker.kind}/${l.background}/${l.flip}`);
+  assert.equal(new Set(combos).size, CLOSEUP_LOOKS.length, "two looks are the same design");
+  assert.ok(new Set(CLOSEUP_LOOKS.map((l) => l.shape.kind)).size >= 3, "at least 3 shapes behind chibi");
+  assert.ok(new Set(CLOSEUP_LOOKS.map((l) => l.sticker.kind)).size >= 3, "at least 3 sticker styles");
+  assert.ok(CLOSEUP_LOOKS.some((l) => l.flip) && CLOSEUP_LOOKS.some((l) => !l.flip), "chibi faces both ways");
+});
+
+test("every close-up look keeps chibi on screen and paints him", async () => {
+  const { closeupFrame, placement } = await prepareChibiCloseup({ root: KIT_ROOT });
+  for (const look of CLOSEUP_LOOKS) {
+    const left = CHIBI_CLOSEUP.chibiCenterX + look.shiftX - placement.width / 2;
+    assert.ok(left >= 0 && left + placement.width <= CHIBI_CLOSEUP.width, `${look.id}: chibi runs off the side`);
+    const png = await closeupFrame({ ...CARD_SHOT, id: `look-${look.id}` }, "Timeline 1_0013.png", 60, [4, 18, 22, 45], look);
+    const meta = await sharp(png).metadata();
+    assert.equal(meta.width, CHIBI_CLOSEUP.width, look.id);
+    assert.equal(meta.height, CHIBI_CLOSEUP.height, look.id);
+  }
 });

@@ -10,7 +10,7 @@ import { spawn, execFileSync } from "node:child_process";
 import sharp from "./sharp.mjs";
 import { renderRigFrame } from "./rig-v2-renderer.mjs";
 import { renderKenBurnsFrame } from "./broll-renderer.mjs";
-import { CHIBI_CLOSEUP, headlinePopFrames, prepareChibiCloseup } from "./chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, headlinePopFrames, pickCloseupLook, prepareChibiCloseup } from "./chibi-closeup.mjs";
 import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-choreography.mjs";
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
 import { generateStoryDeskSvg } from "./studio-staging.mjs";
@@ -253,6 +253,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
   const shazCache = new Map();
   const capCache = new Map();
   let g = 0;
+  let closeupCount = 0;
   try {
     for (const shot of plan.shots) {
       const durationFrames = shot.endFrameExclusive - shot.startFrame;
@@ -263,6 +264,8 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
       const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
       // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
       const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, fps: FPS }) : null;
+      // Each close-up gets a designed look that rotates by day (and steps on within a video), so chibi never looks the same twice running.
+      const look = schedule ? pickCloseupLook(path.basename(runDirectory), closeupCount++) : null;
       for (let f = 0; f < durationFrames; f += 1, g += 1) {
         if (preview && (g < preview.fromFrame || g >= preview.toFrame)) continue;
         let base = bg;
@@ -270,7 +273,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
         let captionTopY = layout.captionTopY;
         if (schedule) {
           // Different angle: the whole frame is the chibi close-up; big Shaz is off screen for this shot.
-          base = await closeupFrame(shot, schedule[f], f, wordFrames);
+          base = await closeupFrame(shot, schedule[f], f, wordFrames, look);
           captionTopY = closeup.captionTopY;
         } else {
           const mouth = v.lipSync.frameDrawings[g] ?? null;
