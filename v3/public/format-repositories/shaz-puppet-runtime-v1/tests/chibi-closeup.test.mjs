@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { CHIBI_CLOSEUP, POP, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, POP, sharpenUpscaled, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
 import { STORY_LAYOUT } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -86,4 +86,18 @@ test("close-up headline is built word by word: before a word's pop it is not dra
   const late = await ink(60); // every word landed
   assert.ok(early > 500, "first word is drawn");
   assert.ok(late > early * 2.5, `headline should build up word by word (${early} -> ${late} ink pixels)`);
+});
+
+test("chibi close-up hardens the blown-up art's edge: no wide blurry halo around him", async () => {
+  // A blurry upscaled edge: alpha ramps from 0 to 255 over many pixels.
+  const w = 64; const h = 4;
+  const raw = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    const i = (y * w + x) * 4; raw[i] = 20; raw[i + 1] = 20; raw[i + 2] = 20; raw[i + 3] = Math.round((x / (w - 1)) * 255);
+  }
+  const soft = await sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+  const { data } = await sharp(await sharpenUpscaled(soft)).raw().toBuffer({ resolveWithObject: true });
+  let partial = 0;
+  for (let x = 0; x < w; x += 1) { const a = data[x * 4 + 3]; if (a > 0 && a < 255) partial += 1; }
+  assert.ok(partial <= 20, `edge should be hard, ${partial} of ${w} pixels are half-transparent`);
 });

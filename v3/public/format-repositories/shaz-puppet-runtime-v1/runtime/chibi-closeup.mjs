@@ -210,6 +210,23 @@ async function placed(piece, sx, sy, tilt, layout) {
   return { input: img, left, top };
 }
 
+/**
+ * The chibi art is drawn small (about 350px wide, same in the artist's source file), so the close-up
+ * blows it up ~2.7x. Cartoon art (flat colour, thick ink) survives that well if we sharpen the colour
+ * and harden the soft alpha edge the resize leaves, instead of showing a blurry halo.
+ */
+export const CHIBI_SHARPEN = Object.freeze({ sigma: 1.6, m1: 1.5, m2: 3, alphaLow: 90, alphaHigh: 165 });
+export async function sharpenUpscaled(png, opts = CHIBI_SHARPEN) {
+  const sharpened = await sharp(png).sharpen({ sigma: opts.sigma, m1: opts.m1, m2: opts.m2 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = sharpened;
+  const span = opts.alphaHigh - opts.alphaLow;
+  for (let i = 3; i < data.length; i += 4) {
+    const v = data[i];
+    data[i] = v <= opts.alphaLow ? 0 : v >= opts.alphaHigh ? 255 : Math.round(((v - opts.alphaLow) / span) * 255);
+  }
+  return sharp(data, { raw: info }).png().toBuffer();
+}
+
 /** Rotates point (x, y) about (ox, oy) by deg degrees. */
 function turn(x, y, ox, oy, deg) {
   const a = (deg * Math.PI) / 180;
@@ -239,11 +256,11 @@ export async function prepareChibiCloseup({ root, layout = CHIBI_CLOSEUP }) {
     if (!shotCache.has(shot.id)) shotCache.set(shot.id, await buildShotPieces(shot.top, wordFrames, placement, layout));
     const p = shotCache.get(shot.id);
     if (!chibiCache.has(chibiFile)) {
-      const art = await sharp(path.join(chibiDir, chibiFile))
+      const art = await sharpenUpscaled(await sharp(path.join(chibiDir, chibiFile))
         .extract({ left: box.left, top: box.top, width: box.width, height: box.height })
         .resize(placement.width, placement.height, { kernel: "lanczos3" })
         .png()
-        .toBuffer();
+        .toBuffer());
       const l = Math.max(0, -placement.left);
       const w = Math.min(placement.width - l, W - Math.max(0, placement.left));
       const h = Math.min(placement.height, H - placement.top);
