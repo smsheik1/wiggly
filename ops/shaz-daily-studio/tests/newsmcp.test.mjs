@@ -5,7 +5,10 @@ import path from "node:path";
 import test from "node:test";
 
 import { enforceStoryMix, fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents, STORY_AREAS } from "../newsmcp.mjs";
+
 import { AgentOutputError, AgentUnavailableError } from "../../../v3/lib/agent-bridge.ts";
+
+const NOTE = "WHAT WORKED LATELY: (test note)";
 
 test("fetchNewsMcpEvents throws loud Rule 12 error when NEWSMCP_API_KEY is missing", async () => {
   await assert.rejects(
@@ -95,6 +98,7 @@ test("pickDistinctEvents enforces valid unique eventIds, retries bad output, and
   const prompts = [];
   const picked = await pickDistinctEvents({
     candidates,
+    performanceNote: NOTE,
     recentPublishedTitles: ["Xbox Series X Refresh Announced"],
     maxPicks: 2,
     askAgentFn: async (prompt) => {
@@ -119,6 +123,7 @@ test("pickDistinctEvents enforces valid unique eventIds, retries bad output, and
     () =>
       pickDistinctEvents({
         candidates,
+        performanceNote: NOTE,
         askAgentFn: async () => ({ picks: [{ eventId: "evt_999", reason: "made up" }] }),
       }),
     (err) => err instanceof AgentOutputError && /Unknown eventId 'evt_999'/.test(err.message),
@@ -130,6 +135,7 @@ test("pickDistinctEvents enforces valid unique eventIds, retries bad output, and
     () =>
       pickDistinctEvents({
         candidates,
+        performanceNote: NOTE,
         askAgentFn: async () => {
           calls += 1;
           throw new AgentUnavailableError("CLI missing");
@@ -216,6 +222,7 @@ test("pickDistinctEvents rejects picks with no conflict and its prompt asks for 
     () =>
       pickDistinctEvents({
         candidates,
+        performanceNote: NOTE,
         askAgentFn: async (prompt) => {
           prompts.push(prompt);
           return { picks: [{ eventId: "evt_1", reason: "big milestone", conflict: "" }] };
@@ -271,7 +278,7 @@ test("picker guardrail: stories ranked by virality (speed x reach x fight), neve
   assert.equal(Math.round(hoursOld({ firstSeen: at(8) }, now)), 8, "zone-less NewsMCP times are read as UTC");
 
   let prompt = "";
-  await pickDistinctEvents({ candidates: pool, now, askAgentFn: async (p) => { prompt = p; return { picks: [] }; } });
+  await pickDistinctEvents({ candidates: pool, now, performanceNote: NOTE, askAgentFn: async (p) => { prompt = p; return { picks: [] }; } });
   assert.doesNotMatch(prompt, /rankHint/);
   assert.doesNotMatch(prompt, /\bGTA\b/);
   assert.match(prompt, /ranked most viral first/);

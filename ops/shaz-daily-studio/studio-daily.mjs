@@ -66,6 +66,7 @@ import {
 } from "./run-usage.mjs";
 import sharp from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/sharp.mjs";
 import { formatScoreboard, getDefaultPostStatsPath, refreshPostStats } from "./post-stats.mjs";
+import { PerformanceStatsError, loadPerformanceNote, noNumbersPromptText } from "./performance-note.mjs";
 
 export const STUDIO_ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const KIT_ROOT = path.resolve(STUDIO_ROOT, "../../v3/public/format-repositories/shaz-puppet-runtime-v1");
@@ -167,6 +168,7 @@ export async function findTopStories({
   env = process.env,
   configPath = DEFAULT_CONFIG_PATH,
   config = null,
+  performanceNote,
   deps = {},
 } = {}) {
   const cfg = config || await loadStudioConfig(configPath);
@@ -189,6 +191,7 @@ export async function findTopStories({
   return pickEventsFn({
     candidates: eligible,
     recentPublishedTitles: getRecentPublishedTitles(ledger, 30),
+    performanceNote,
     maxPicks: Math.min(eligible.length, count * 3),
     writerAgent: cfg.writerAgent,
     timeoutMs: cfg.agentTimeoutMs,
@@ -1064,6 +1067,10 @@ function resolveStudioDeps(deps = {}) {
     refreshPostStats: typeof deps.resolveRunDirectory === "function" || hasMockTelegram
       ? async () => null
       : refreshPostStats,
+    // Isolated mock suites never read the real post-stats.json; they get a labelled test note.
+    loadPerformanceNote: typeof deps.resolveRunDirectory === "function" || hasMockTelegram
+      ? async () => ({ status: "test", promptText: "WHAT WORKED LATELY: (test run, real view numbers not read)", telegramLine: "" })
+      : loadPerformanceNote,
     sha256,
     writeJson,
     assertScriptAligned,
@@ -1153,6 +1160,10 @@ async function produceGroundedCandidateRun({
       sources: Array.isArray(story.topic?.sources) ? story.topic.sources : [],
       source: story.source || null,
       pickReason: story.pickReason ?? null,
+      // Kept so post-stats.json can tell which kinds of stories get views (run folders are pruned).
+      area: story.area ?? story.topic?.area ?? null,
+      franchise: story.franchise ?? null,
+      conflict: story.conflict ?? null,
       writerAgent: cfg.writerAgent,
       runId,
     };
@@ -2009,10 +2020,12 @@ export async function runDailyStudio({
     if (isCustomTopic) {
       candidatePool = [{ topic: { title: customTopic, snippet: customTopic }, source: "manual-override" }];
     } else if (deps.findNextStory && !deps.findTopStories) {
-      const next = await d.findNextStory({ ledgerPath, env });
+      const note = await readPerformanceNote(d, { env });
+      const next = await d.findNextStory({ ledgerPath, env, performanceNote: note.promptText });
       candidatePool = next ? [next] : [];
     } else {
-      candidatePool = await d.findTopStories({ count: 3, ledgerPath, env, config: cfg });
+      const note = await readPerformanceNote(d, { env });
+      candidatePool = await d.findTopStories({ count: 3, ledgerPath, env, config: cfg, performanceNote: note.promptText });
     }
 
     if (candidatePool.length === 0) {
@@ -2240,6 +2253,40 @@ export async function refreshAudienceStats(d) {
   }
 }
 
+/**
+ * "What worked lately" for the story picker, from post-stats.json.
+ * Missing, broken or stale numbers are shouted with fix steps (Rule 12) and the picker
+ * is told plainly "no view numbers today". No number is ever made up.
+ */
+export async function readPerformanceNote(d, { env = process.env } = {}) {
+  try {
+    const note = await d.loadPerformanceNote({ env });
+    console.log("\n📊 What worked lately (sent to the story picker):\n" + note.promptText + "\n");
+    return note;
+  } catch (err) {
+    if (!(err instanceof PerformanceStatsError)) throw err;
+    console.error(redactSecrets(
+      "\n================================================================================\n" +
+      "❌ NO VIEW NUMBERS FOR THE STORY PICKER TODAY\n" +
+      "================================================================================\n" +
+      `${err.message}\n\n` +
+      "Today's stories will be picked on the news alone; the picker is told there are no numbers.\n" +
+      "Baby steps to fix:\n" +
+      "1. Run by hand: node ops/shaz-daily-studio/post-stats.mjs\n" +
+      "2. If it prints a Buffer error, follow the steps it prints (https://publish.buffer.com → Channels).\n" +
+      `3. If it says the file is broken, open ${getDefaultPostStatsPath(env)} and check it is valid JSON;\n` +
+      "   moving it away and running step 1 again rebuilds it from Buffer.\n" +
+      "================================================================================\n",
+    ));
+    return {
+      status: "missing",
+      reason: err.message,
+      promptText: noNumbersPromptText(err.message),
+      telegramLine: `⚠️ NO VIEW NUMBERS TODAY: ${err.message} Stories were picked on the news alone. Fix: run node ops/shaz-daily-studio/post-stats.mjs and follow its steps.`,
+    };
+  }
+}
+
 export async function runDailyBatch({
   count,
   dryRun = false,
@@ -2292,9 +2339,10 @@ export async function runDailyBatch({
     console.log("================================================================================\n");
 
     const isCustomTopics = Array.isArray(customTopics) && customTopics.length > 0;
+    const performanceNote = isCustomTopics ? null : await readPerformanceNote(d, { env });
     const candidatePool = isCustomTopics
       ? customTopics.map((t) => ({ topic: typeof t === "string" ? { title: t } : t, source: "custom" }))
-      : await d.findTopStories({ count: targetCount, ledgerPath, env, config: cfg });
+      : await d.findTopStories({ count: targetCount, ledgerPath, env, config: cfg, performanceNote: performanceNote.promptText });
 
     if (candidatePool.length === 0) {
       throw new RunStopError("No fresh stories available from NewsMCP today.", {
@@ -2407,6 +2455,7 @@ export async function runDailyBatch({
             `Writer: <code>${escapeTelegramHtml(cfg.writerAgent)}</code> · Voice: <code>cartesia</code>\n\n` +
             `Hey Shaz! Above are your ${candidates.length} daily candidate videos for today.\n\n` +
             actionLine +
+            (performanceNote?.telegramLine ? `\n\n${escapeTelegramHtml(performanceNote.telegramLine)}` : "") +
             shortfallNote +
             skipNote,
           ...(!dryRun && !aiPicksNow

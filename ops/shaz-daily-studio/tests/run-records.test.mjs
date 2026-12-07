@@ -139,6 +139,9 @@ test("runDailyBatch never touches runDirectory before runner.mjs init and persis
           {
             source: "newsmcp (4 newsrooms)",
             pickReason: "Fresh hardware firmware update",
+            area: "games",
+            franchise: "Nintendo Switch",
+            conflict: "Nintendo vs owners of old storage cards",
             topic: {
               eventId: "evt_fw_test",
               title: "Nintendo Announced Firmware Update 2.0",
@@ -206,6 +209,10 @@ test("runDailyBatch never touches runDirectory before runner.mjs init and persis
     assert.equal(storyJson.eventId, "evt_fw_test");
     assert.equal(storyJson.sourceUrl, article.url);
     assert.equal(storyJson.writerAgent, "agy");
+    // Saved so post-stats.json can learn which kinds of stories get views after the run folder is pruned.
+    assert.equal(storyJson.area, "games");
+    assert.equal(storyJson.franchise, "Nintendo Switch");
+    assert.equal(storyJson.conflict, "Nintendo vs owners of old storage cards");
     assert.equal(articleJson.url, article.url);
     assert.equal(articleJson.sha256, article.sha256);
     assert.equal(scriptJson.claims.length, 2);
