@@ -21,6 +21,13 @@ Key names read from `secrets.env` (or process environment):
 - `NEWSMCP_API_KEY`
 - `CARTESIA_API_KEY` (required; zero fallback to Fish in the studio)
 
+## Missed-Run Alarm
+
+The 8am batch is started by the Antigravity app and only fires while that app is open. `missed-run-alarm.mjs`
+runs from macOS launchd at 9:30am Central (`launchd/com.wiggly.shaz-studio-alarm.plist`). If no
+`daily-<today>-*` run exists, it sends a Telegram message with the likely cause and the fix. If Telegram fails,
+it shows a Mac notification instead. It does not re-run the batch. Check by hand with `--dry-run`.
+
 ## Story Director & Video Layout
 
 - Shots are planned by the active host agent (`story-director.mjs`, `askActiveAgent`) — no Jev, no TypeSafe key.
