@@ -1,19 +1,23 @@
 const CHERRY_SYMBOLS = new Set("ABCDEFGHIJKX".split(""));
 
-// The rig contains ten authored mouth drawings, but five cover the useful
-// speech silhouettes without importing expression-specific frowns or side mouths.
+// Talking set (limited-animation style): 1 rest, 5 small open, 2 wide open, 4 teeth.
+// - D/T/K and CH/SH ride the small open mouth: drawing them as the toothy grin made Shaz talk through a
+//   clenched smile about half the time.
+// - The rig's "o" (drawing 3) is a tiny surprised oval drawn off to one side; every OH/OO read as a gasp
+//   and made the mouth jump. Rounded sounds use the small open mouth instead.
+// - The toothy grin is kept only for sounds that really show teeth (EE, F/V). (2026-12-04)
 const SHAZ_FIVE_MOUTH_V1 = Object.freeze({
   A: "1", // closed: M/B/P
-  B: "4", // teeth: D/K/T
-  C: "5", // small/medium open: EH
+  B: "5", // D/K/T
+  C: "5", // EH
   D: "2", // wide open: AH
-  E: "3", // rounded: OH
-  F: "3", // rounded: W/OO
+  E: "5", // OH
+  F: "5", // W/OO
   G: "4", // teeth: F/V
-  H: "5", // open: L
+  H: "5", // L
   I: "4", // teeth: EE
-  J: "4", // teeth: CH/J/SH
-  K: "3", // rounded: R
+  J: "5", // CH/J/SH
+  K: "5", // R
   X: "1", // rest
 });
 
@@ -57,8 +61,9 @@ function parseCherryTsv(text, { fps = 24, totalFrames }) {
   }
 
   // ─── PRO ANIMATION RULES (Cherry Lipsync Studio) ───────────────────────────
-  // Rule 0: Anticipation Offset (2 frames early so mouth opens as speech begins)
-  const anticipationOffset = 2 / fps;
+  // Rule 0: Anticipation (1 frame early). Measured against voice loudness, Cherry's raw cues run ~1 frame
+  // late; 2 frames early overshot. (2026-12-04)
+  const anticipationOffset = 1 / fps;
   const rawSymbols = [];
 
   for (let frame = 0; frame < totalFrames; frame += 1) {
@@ -77,7 +82,7 @@ function parseCherryTsv(text, { fps = 24, totalFrames }) {
 
   const processedSymbols = [...rawSymbols];
 
-  // Rule 2: Minimum Hold (Ensure no shape holds for fewer than 2 frames)
+  // Rule 2: Minimum Hold (no talking shape shorter than 2 frames)
   const minHoldFrames = 2;
   let i = 0;
   while (i < totalFrames) {
@@ -90,24 +95,6 @@ function parseCherryTsv(text, { fps = 24, totalFrames }) {
       for (let j = start; j < i; j += 1) {
         processedSymbols[j] = prevShape;
       }
-    }
-  }
-
-  // Rule 6: Suppress Short Silences (Avoid clamping shut on quick gaps between words)
-  const minSilenceFrames = 4;
-  i = 0;
-  while (i < totalFrames) {
-    if (processedSymbols[i] === "X") {
-      const startX = i;
-      while (i < totalFrames && processedSymbols[i] === "X") i += 1;
-      if (i - startX < minSilenceFrames && startX > 0) {
-        const prevShape = processedSymbols[startX - 1];
-        for (let j = startX; j < i; j += 1) {
-          processedSymbols[j] = prevShape;
-        }
-      }
-    } else {
-      i += 1;
     }
   }
 
@@ -130,26 +117,13 @@ function parseCherryTsv(text, { fps = 24, totalFrames }) {
     }
   }
 
-  // Rule 1: Tail Hold (Hold mouth open 2 frames into silence before closing)
-  const tailHoldFrames = 2;
-  i = 0;
-  while (i < totalFrames - 1) {
-    if (processedSymbols[i] !== "X" && processedSymbols[i] !== "A" && processedSymbols[i + 1] === "X") {
-      const prev = processedSymbols[i];
-      const maxJ = Math.min(tailHoldFrames + 1, totalFrames - i);
-      for (let j = 1; j < maxJ; j += 1) {
-        if (processedSymbols[i + j] === "X") {
-          processedSymbols[i + j] = prev;
-        }
-      }
-      i += tailHoldFrames;
-    } else {
-      i += 1;
-    }
-  }
+  // No "tail hold" and no gap filling: the old tail-hold loop re-triggered on its own output and held the
+  // mouth open through every pause, and gap filling hid real pauses. Together they dropped mouth/voice sync
+  // from 0.41 to 0.02 (correlation of mouth-open with voice loudness, 2026-12-04 run). The mouth now closes
+  // when Shaz stops talking.
 
   const frameSymbols = processedSymbols;
-  const frameDrawings = frameSymbols.map((sym) => SHAZ_FIVE_MOUTH_V1[sym] ?? "1");
+  const frameDrawings = frameSymbols.map((sym) => SHAZ_FIVE_MOUTH_V1[sym] ?? SHAZ_FIVE_MOUTH_V1.X);
 
   // End every reusable block on the canonical resting mouth. This changes only
   // the final video frame and prevents an open-mouth freeze at the cut.

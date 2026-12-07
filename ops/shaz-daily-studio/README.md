@@ -19,15 +19,28 @@ Key names read from `secrets.env` (or process environment):
 - `BUFFER_API_KEY` (or `SHAZSKISBUFFER_API_KEY`)
 - `SERPER_API_KEY`
 - `NEWSMCP_API_KEY`
-- `TYPESAFE_API_KEY` (or `JEV_API_KEY`, when `"director": "jev"` in `studio.config.json`)
 - `CARTESIA_API_KEY` (required; zero fallback to Fish in the studio)
 
-## Director Mode & Blind A/B (`studio.config.json`)
+## Missed-Run Alarm
 
-- `"director": "jev"` (default) uses Jev per-beat choices restricted to approved poses in `poses/performance-approvals.json`.
-- `"director": "agent"` plans shots with `agent-director.mjs` (`askActiveAgent`) against approved poses and headline spacing rules (`--director=agent`).
-- Blind side-by-side harness (reuses an existing run's audio/transcript/media with zero Cartesia/Serper calls):
-  `node ops/shaz-daily-studio/tools/director-ab.mjs --run=<runId> [--dry-run]`
+The 8am batch is started by the Antigravity app and only fires while that app is open. `missed-run-alarm.mjs`
+runs from macOS launchd at 9:30am Central (`launchd/com.wiggly.shaz-studio-alarm.plist`). If no
+`daily-<today>-*` run exists, it sends a Telegram message with the likely cause and the fix. If Telegram fails,
+it shows a Mac notification instead. It does not re-run the batch. Check by hand with `--dry-run`.
+
+## Story Director & Video Layout
+
+- Shots are planned by the active host agent (`story-director.mjs`, `askActiveAgent`) — no Jev, no TypeSafe key.
+  If the agent is unreachable the run stops loudly (Rule 12); there is no fallback director.
+- The kit renders the vertical layout B video directly (`runner.mjs render-story` -> `story.mp4`, copied to
+  `final-vertical.mp4`). There is no letterbox step. Captions show spoken numbers as digits.
+- The headline is not burned into the video: it leads the post text (headline, blank line, spoken script).
+
+## Who Picks the Video (`pickMode` in `studio.config.json`)
+
+- `"pickMode": "ai-now"`: the top-ranked video is posted right away. Telegram still gets every video (no buttons)
+  and a note saying which one is going live. Recorded as `mode: "ai-pick"` so the AI's picks stay apart from Shaz's.
+- `"pickMode": "telegram"` (default): wait for Shaz to tap Pick & Post; `noPickAction` decides what happens at 8pm.
 
 ## Script Room (`scriptFlow` in `studio.config.json`)
 

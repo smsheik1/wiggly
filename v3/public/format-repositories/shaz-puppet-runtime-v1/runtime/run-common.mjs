@@ -570,7 +570,6 @@ async function validateRun({ root, runDirectory }) {
         directorState = savedState.director;
       }
     } catch {}
-    const jevCalls = Number(directorState?.jevCalls) || 0;
 
     const receipt = {
       schemaVersion: 2,
@@ -594,10 +593,8 @@ async function validateRun({ root, runDirectory }) {
       ...(lipSync ? { lipSync: lipSync.receipt } : {}),
       shots: timeline.shots,
       ...(directorState ? { director: directorState } : {}),
-      providerCalls: jevCalls,
-      ...(jevCalls > 0
-        ? { providerBreakdown: { jev: jevCalls } }
-        : { estimatedCost: "$0" }),
+      providerCalls: 0,
+      estimatedCost: "$0",
     };
     await writeJson(path.join(runDirectory, "validation-receipt.json"), receipt);
     return {

@@ -21,18 +21,18 @@ const mouthShapes = [
   },
   {
     asset: "mouth-04.png",
-    cues: "B · G · I · J",
+    cues: "G · I",
     height: 217,
     label: "Teeth / EE",
-    sounds: "teeth, EE, F/V + CH/J/SH",
+    sounds: "EE + F/V only",
     width: 354,
   },
   {
     asset: "mouth-05.png",
-    cues: "C · H",
+    cues: "B · C · E · F · H · J · K",
     height: 230,
     label: "Small open",
-    sounds: "EH + tongue-forward L",
+    sounds: "most talking: EH, L, OH, OO, D/T/K, CH/SH, R",
     width: 296,
   },
   {
@@ -42,14 +42,6 @@ const mouthShapes = [
     label: "Wide open",
     sounds: "wide AH",
     width: 390,
-  },
-  {
-    asset: "mouth-03.png",
-    cues: "E · F · K",
-    height: 166,
-    label: "Rounded O",
-    sounds: "OH, OO/W + R",
-    width: 134,
   },
 ] as const;
 
@@ -97,7 +89,7 @@ export function ShazPuppetRuntimeIncludedAssets({
           calm body behind Talk to Camera; the remaining{" "}
           {needsReviewActionCount} are engineering reference material and need a
           fresh creative review before a finished video uses them. The kit
-          reads the spoken words locally, then Cherry maps the audio to five
+          reads the spoken words locally, then Cherry maps the audio to four
           hand-drawn mouth shapes.
         </p>
         <div className="mt-7 grid gap-4 min-[700px]:grid-cols-2">
@@ -608,13 +600,13 @@ export function ShazPuppetRuntimeIncludedAssets({
             The talking kit
           </p>
           <h3 className="mt-2 text-2xl font-black tracking-[-0.025em]">
-            Five hand-drawn mouths. Every sound has somewhere to go.
+            Four hand-drawn mouths. Every sound has somewhere to go.
           </h3>
           <p className="mt-2 max-w-[760px] text-sm font-bold leading-6 text-[#596176]">
-            Cherry listens to the audio; Shaz swaps between five mouth drawings
+            Cherry listens to the audio; Shaz swaps between four mouth drawings
             while the body, hands, timing, and room stay untouched.
           </p>
-          <div className="mt-5 grid grid-cols-2 gap-3 min-[760px]:grid-cols-5">
+          <div className="mt-5 grid grid-cols-2 gap-3 min-[760px]:grid-cols-4">
             {mouthShapes.map((mouth, index) => (
               <article
                 key={mouth.asset}

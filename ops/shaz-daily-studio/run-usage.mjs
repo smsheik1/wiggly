@@ -11,7 +11,7 @@ export function createRunUsageTracker({ runId, writerAgent = null, startedAt = n
     articleFetch: { calls: 0 },
     agentWriter: { calls: 0, attempts: 0, ...(writerAgent ? { agent: writerAgent } : {}) },
     cartesia: { calls: 0, characters: 0 },
-    jev: { calls: 0 },
+    storyDirector: { calls: 0 },
     serper: { queries: 0, downloads: 0 },
     telegram: { calls: 0 },
     convex: { uploads: 0, deletes: 0 },
@@ -34,11 +34,8 @@ export function createRunUsageTracker({ runId, writerAgent = null, startedAt = n
       providers.cartesia.calls += Math.max(0, Number(calls) || 0);
       providers.cartesia.characters += Math.max(0, Number(characters) || 0);
     },
-    recordJev(calls = 0) {
-      providers.jev.calls += Math.max(0, Number(calls) || 0);
-    },
-    setJev(calls = 0) {
-      providers.jev.calls = Math.max(0, Number(calls) || 0);
+    recordStoryDirector(calls = 0) {
+      providers.storyDirector.calls += Math.max(0, Number(calls) || 0);
     },
     recordSerper({ queries = 0, downloads = 0 } = {}) {
       providers.serper.queries += Math.max(0, Number(queries) || 0);
@@ -61,7 +58,7 @@ export function createRunUsageTracker({ runId, writerAgent = null, startedAt = n
         providers.articleFetch.calls +
         providers.agentWriter.calls +
         providers.cartesia.calls +
-        providers.jev.calls +
+        providers.storyDirector.calls +
         providers.serper.queries +
         providers.serper.downloads +
         providers.telegram.calls +
@@ -80,27 +77,6 @@ export function createRunUsageTracker({ runId, writerAgent = null, startedAt = n
       };
     },
   };
-}
-
-/**
- * Reads recorded Jev call count from the kit's validation-receipt.json, state.json, or render-report.json.
- */
-export async function readKitJevCalls(runDirectory) {
-  for (const name of ["validation-receipt.json", "render-report.json", "state.json"]) {
-    try {
-      const data = JSON.parse(await fs.readFile(path.join(runDirectory, name), "utf8"));
-      if (Number.isFinite(Number(data?.director?.jevCalls))) {
-        return Number(data.director.jevCalls);
-      }
-      if (Number.isFinite(Number(data?.providerBreakdown?.jev))) {
-        return Number(data.providerBreakdown.jev);
-      }
-      if (Number.isFinite(Number(data?.providerCalls))) {
-        return Number(data.providerCalls);
-      }
-    } catch {}
-  }
-  return 0;
 }
 
 /**
@@ -160,7 +136,8 @@ export async function updateRunUsage(runDirectory, updater, { writeJsonFn } = {}
     (p.articleFetch?.calls || 0) +
     (p.agentWriter?.calls || 0) +
     (p.cartesia?.calls || 0) +
-    (p.jev?.calls || 0) +
+    (p.storyDirector?.calls || 0) +
+    (p.jev?.calls || 0) + // runs made before the Jev director was removed
     (p.serper?.queries || 0) +
     (p.serper?.downloads || 0) +
     (p.telegram?.calls || 0) +

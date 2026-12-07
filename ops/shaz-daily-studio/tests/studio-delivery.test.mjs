@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
 import { RunStopError } from "../errors.mjs";
 import { runDailyBatch } from "../studio-daily.mjs";
@@ -53,7 +54,7 @@ test("buildStudioDeliveryRecord & verifyUploadedMediaChecksum bind delivery to v
   );
 });
 
-test("runDailyBatch skips candidates failing inspect or vertical gate before Telegram dispatch", async () => {
+test("runDailyBatch skips candidates whose story render report fails before Telegram dispatch", async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-gate-skip-"));
   const dispatchedTitles = [];
   const telegramMessages = [];
@@ -66,7 +67,7 @@ test("runDailyBatch skips candidates failing inspect or vertical gate before Tel
       env: { ...process.env, WIGGLY_STUDIO_HOME: tmpDir },
       deps: {
         findTopStories: async () => [
-          { source: "newsmcp", topic: { eventId: "e1", title: "Failed Inspect Story", sources: ["https://news.example.com/1"] } },
+          { source: "newsmcp", topic: { eventId: "e1", title: "Failed Render Story", sources: ["https://news.example.com/1"] } },
           { source: "newsmcp", topic: { eventId: "e2", title: "Valid Story", sources: ["https://news.example.com/2"] } },
         ],
         fetchArticleForTopic: async (topic) => ({
@@ -93,27 +94,10 @@ test("runDailyBatch skips candidates failing inspect or vertical gate before Tel
           const runDir = path.join(tmpDir, runArg);
           fsSync.mkdirSync(runDir, { recursive: true });
           if (sub === "init") execRun += 1;
-          if (sub === "render") {
-            fsSync.writeFileSync(path.join(runDir, "final.mp4"), Buffer.from(`mp4-${execRun}`));
-          }
-          if (sub === "inspect") {
-            const sha = crypto.createHash("sha256").update(Buffer.from(`mp4-${execRun}`)).digest("hex");
-            fsSync.writeFileSync(
-              path.join(runDir, "quality-report.json"),
-              JSON.stringify({
-                schemaVersion: 1,
-                status: execRun === 1 ? "fail" : "pass",
-                outputSha256: sha,
-              }),
-            );
-          }
+          fakeKitStep(runDir, sub, { reportStatus: execRun === 1 ? "fail" : "pass" });
         },
         assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
-        composeVerticalVideo: async ({ outputPath }) => {
-          await fs.mkdir(path.dirname(outputPath), { recursive: true });
-          await fs.writeFile(path.join(path.dirname(outputPath), "transcript.json"), JSON.stringify({ words: [] }));
-          await fs.writeFile(outputPath, Buffer.from("vert"));
-        },
+        planStory: fakePlanStory,
         validateVerticalDeliverable: async ({ verticalVideoPath, sha256Fn }) => ({
           file: path.basename(verticalVideoPath),
           sha256: await sha256Fn(verticalVideoPath),
@@ -136,7 +120,8 @@ test("runDailyBatch skips candidates failing inspect or vertical gate before Tel
     assert.equal(res.status, "dry-run-success");
     assert.deepEqual(dispatchedTitles, ["Valid Story"]);
     assert.equal(res.skips.length, 1);
-    assert.equal(res.skips[0].stage, "inspect");
+    assert.equal(res.skips[0].stage, "render");
+    assert.match(res.skips[0].reason ?? res.skips[0].message ?? JSON.stringify(res.skips[0]), /story-render-report\.json status is 'fail'/);
     assert.match(telegramMessages[0], /Skipped 1 candidate/);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });

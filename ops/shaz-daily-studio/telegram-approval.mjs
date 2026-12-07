@@ -253,6 +253,7 @@ export async function sendApprovalVideo({
   candidateNumber,
   totalCandidates,
   buttonLabel,
+  pickButtons = true,
   dryRun = false,
   token: explicitToken,
   chatId: explicitChatId,
@@ -285,7 +286,9 @@ export async function sendApprovalVideo({
 
   const footer = dryRun
     ? "Preview only (dry-run mode — publishing, polling, and ledger writes are disabled)."
-    : candidateNumber && totalCandidates
+    : !pickButtons
+      ? "For your eyes only: the AI picks and posts today's video, no tap needed."
+      : candidateNumber && totalCandidates
       ? "Tap below if you want this candidate posted across configured social channels!"
       : "Review the video above. Tap below to finalize and push live to social channels!";
 
@@ -324,7 +327,7 @@ export async function sendApprovalVideo({
     }
   } catch {}
 
-  if (!dryRun) {
+  if (!dryRun && pickButtons) {
     const approveText = buttonLabel || (candidateNumber ? `🚀 Pick & Post Candidate #${candidateNumber}` : "🚀 Approve & Post to All Channels");
     const inlineKeyboard = {
       inline_keyboard: [

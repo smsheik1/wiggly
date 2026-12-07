@@ -1,7 +1,6 @@
 import { AgentUnavailableError } from "../../v3/lib/agent-bridge.ts";
 import { ArticleFetchError } from "./article-fetch.mjs";
 import { NewsMcpError } from "./newsmcp.mjs";
-import { JevApiError, JevDirectorSkipError } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/director-jev.mjs";
 import { SerperApiError } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/serper-search.mjs";
 import { VoiceSynthesisError } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/voice.mjs";
 
@@ -70,26 +69,6 @@ export function isVoiceAccountError(err) {
   return err instanceof VoiceSynthesisError || err?.name === "VoiceSynthesisError";
 }
 
-export function isJevAccountError(err) {
-  const msg = String(err?.message || "");
-  if (/\[JEV_CANDIDATE_SKIP\]|Jev gave no valid /i.test(msg)) {
-    return false;
-  }
-  if (err instanceof JevApiError || err?.name === "JevApiError") {
-    return err.isAccountError !== false;
-  }
-  return /TYPESAFE_API_KEY|JEV_API_KEY|TypeSafe.*billing|Jev Director API.*HTTP\s*(401|402|403|429)/i.test(msg);
-}
-
-export function isJevCandidateSkipError(err) {
-  const msg = String(err?.message || "");
-  return (
-    err instanceof JevDirectorSkipError ||
-    err?.name === "JevDirectorSkipError" ||
-    /\[JEV_CANDIDATE_SKIP\]|Jev gave no valid /i.test(msg)
-  );
-}
-
 /**
  * Classifies any error thrown inside a studio run into either:
  * - `{ kind: "skip", stage, error }` (candidate-scoped failure)
@@ -101,13 +80,6 @@ export function classifyRunError(err) {
   }
   if (err instanceof ArticleFetchError || err?.name === "ArticleFetchError") {
     return { kind: "skip", stage: "article-fetch", error: err };
-  }
-  if (isJevCandidateSkipError(err)) {
-    const skipErr =
-      err instanceof CandidateSkipError
-        ? err
-        : new CandidateSkipError(err.message, { stage: "jev-director", cause: err });
-    return { kind: "skip", stage: "jev-director", error: skipErr };
   }
   if (err instanceof CandidateSkipError) {
     return { kind: "skip", stage: err.stage || "candidate", error: err };
@@ -132,9 +104,6 @@ export function classifyRunError(err) {
   }
   if (isSerperAccountError(err)) {
     return { kind: "stop", headline: "Serper Image Search Failure", canAlert: true, error: err };
-  }
-  if (isJevAccountError(err)) {
-    return { kind: "stop", headline: "Jev Director API Failure", canAlert: true, error: err };
   }
   if (err?.name === "BufferApiError" && err?.isAccountError) {
     return { kind: "stop", headline: "Buffer API Failure", canAlert: true, error: err };
