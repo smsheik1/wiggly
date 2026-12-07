@@ -1,4 +1,5 @@
 // Layout B "story" video: the story photo full-width on top, Shaz centered below, captions on the seam.
+// A card shot cuts to a different angle instead: a full-screen chibi close-up (runtime/chibi-closeup.mjs).
 // 1080x1920, 24 fps, voice length. Reads <run>/story-plan.json (written by the director agent) and
 // paints it. Passive: it never chooses shots, photos or poses. Shaz is drawn only by renderRigFrame.
 import fs from "node:fs/promises";
@@ -9,7 +10,7 @@ import { spawn, execFileSync } from "node:child_process";
 import sharp from "./sharp.mjs";
 import { renderRigFrame } from "./rig-v2-renderer.mjs";
 import { renderKenBurnsFrame } from "./broll-renderer.mjs";
-import { renderTopicCard } from "./topic-card-renderer.mjs";
+import { CHIBI_CLOSEUP, prepareChibiCloseup } from "./chibi-closeup.mjs";
 import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-choreography.mjs";
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
 import { generateStoryDeskSvg } from "./studio-staging.mjs";
@@ -39,7 +40,6 @@ export const STORY_LAYOUT = Object.freeze({
   captionHeight: 200,
   deskTopY: 1720, // studio desk across the bottom; Shaz's waist-up crop ends behind it
   backgroundId: "living-room",
-  cardWindow: { left: 290, top: 0, width: 904, height: 720 }, // part of the 1280x720 card shown on top
   backgroundCrop: { left: 1312, top: 0, width: 1215, height: 2160 },
   rigWidth: 2560,
   rigHeight: 1440,
@@ -171,7 +171,11 @@ export function storyCaptionCues(words) {
   return groupWordsIntoCues(numeralizeCaptionWords(words));
 }
 
-export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT }) {
+/**
+ * preview = { fromFrame, toFrame, out }: draw only that span (plus its slice of the voice) into <run>/<out>,
+ * through this same render path, so one shot can be checked without re-rendering the whole video.
+ */
+export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, closeup = CHIBI_CLOSEUP, preview = null }) {
   const planPath = path.join(runDirectory, STORY_PLAN_FILE);
   if (!fsSync.existsSync(planPath)) throw new Error(`missing ${STORY_PLAN_FILE} in ${runDirectory}; the director must write it first`);
   const rawPlan = await readJson(planPath);
@@ -222,22 +226,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT })
     return photoCache.get(key);
   };
 
-  const cardCache = new Map();
-  const cardTop = async (shot, localFrame, schedule) => {
-    const card = shot.top.card;
-    if (!cardCache.has(shot.id)) {
-      cardCache.set(shot.id, await renderTopicCard({
-        badge: card.badge ?? "", headline: card.headline, quote: card.quote ?? "",
-        theme: card.theme, icon: card.icon, innerImageBuffer: null, width: 1280, height: 720,
-      }));
-    }
-    const base = cardCache.get(shot.id);
-    const chibiFile = schedule[localFrame];
-    const frame = await sharp(base).composite([{ input: path.join(root, "assets", "chibi", chibiFile) }]).png().toBuffer();
-    // The card (x ~308-972) and chibi (x ~972-1114) fill this window of the 1280x720 card,
-    // which has the top slot's shape, so the card's text is as big as it can be.
-    return sharp(frame).extract(layout.cardWindow).resize(W, SEAM, { fit: "fill" }).png().toBuffer();
-  };
+  const { closeupFrame } = await prepareChibiCloseup({ root, layout: closeup });
 
   // Encode straight from memory (no frame files on disk).
   const silentPath = path.join(runDirectory, ".story-video.mp4");
@@ -271,25 +260,31 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT })
         : null;
       const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
       for (let f = 0; f < durationFrames; f += 1, g += 1) {
-        const mouth = v.lipSync.frameDrawings[g] ?? null;
-        const pf = poseFrameFor(pose, shot.pose, f);
-        const activePose = pf.neutral ? neutralPose : pose;
-        const key = `${activePose.id}:${pf.frame}:${mouth ?? "src"}`;
-        if (!shazCache.has(key)) shazCache.set(key, await placeShaz(await drawRig(activePose, pf.frame, mouth)));
-
-        const top = photo
-          ? await renderKenBurnsFrame({
+        if (preview && (g < preview.fromFrame || g >= preview.toFrame)) continue;
+        let base = bg;
+        let layers = [];
+        let captionTopY = layout.captionTopY;
+        if (schedule) {
+          // Different angle: the whole frame is the chibi close-up; big Shaz is off screen for this shot.
+          base = await closeupFrame(shot, schedule[f]);
+          captionTopY = closeup.captionTopY;
+        } else {
+          const mouth = v.lipSync.frameDrawings[g] ?? null;
+          const pf = poseFrameFor(pose, shot.pose, f);
+          const activePose = pf.neutral ? neutralPose : pose;
+          const key = `${activePose.id}:${pf.frame}:${mouth ?? "src"}`;
+          if (!shazCache.has(key)) shazCache.set(key, await placeShaz(await drawRig(activePose, pf.frame, mouth)));
+          const top = await renderKenBurnsFrame({
             sourceBuffer: photo, sourceWidth: srcW, sourceHeight: srcH, targetWidth: W, targetHeight: SEAM,
             motion: shot.top.motion, localFrame: f, durationFrames,
-          })
-          : await cardTop(shot, f, schedule);
-
-        const layers = [
-          shazCache.get(key),
-          { input: desk, left: 0, top: layout.deskTopY },
-          { input: top, left: 0, top: 0 },
-          { input: seam, left: 0, top: SEAM - layout.seamHeight },
-        ];
+          });
+          layers = [
+            shazCache.get(key),
+            { input: desk, left: 0, top: layout.deskTopY },
+            { input: top, left: 0, top: 0 },
+            { input: seam, left: 0, top: SEAM - layout.seamHeight },
+          ];
+        }
         const ms = (g / FPS) * 1000;
         const cueIndex = cues.findIndex((c) => ms >= c.startMs && ms < c.endMs);
         if (cueIndex >= 0) {
@@ -298,15 +293,29 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT })
           cue.words.forEach((w, i) => { if (ms >= w.startMs) wi = i; });
           const ck = `${cueIndex}:${wi}`;
           if (!capCache.has(ck)) capCache.set(ck, await renderSubtitlePhrase({ phraseWords: cue.words, activeWordIndex: wi }));
-          layers.push({ input: capCache.get(ck), left: 0, top: layout.captionTopY });
+          layers.push({ input: capCache.get(ck), left: 0, top: captionTopY });
         }
-        await writeFrame(await sharp(bg).composite(layers).raw().toBuffer());
+        await writeFrame(await sharp(base).composite(layers).raw().toBuffer());
       }
     }
   } finally {
     ffmpeg.stdin.end();
   }
   await ffmpegDone;
+  if (preview) {
+    const out = path.join(runDirectory, preview.out);
+    const from = preview.fromFrame / FPS;
+    try {
+      execFileSync("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y", "-i", silentPath, "-ss", from.toFixed(4),
+        "-t", ((preview.toFrame - preview.fromFrame) / FPS).toFixed(4), "-i", v.audioPath,
+        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", out,
+      ]);
+    } finally {
+      await fs.rm(silentPath, { force: true });
+    }
+    return { outputPath: out, report: { status: "preview", ...preview }, plan };
+  }
   if (g !== totalFrames) throw new Error(`story render wrote ${g} frames, expected ${totalFrames}`);
 
   // Voice + a soft pop on every cut.
