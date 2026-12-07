@@ -206,3 +206,18 @@ test("the story picker always sees the note and may follow up a hit once", async
   assert.match(prompt, /you may pick ONE follow-up on that same story or franchise/);
   assert.match(buildPickPrompt({ candidates, recentPublishedTitles: [], maxPicks: 1, performanceNote: "N" }), /Never invent view numbers/);
 });
+
+// Bug class (2026-12-04 stats): Instagram showed 0 views at 12h while TikTok showed 144 for the same video, and
+// the note called it a FLOP. A near-zero first-day count is the platform still counting, not a flop.
+test("a near-zero count in the first day is too new to judge, not a flop", () => {
+  const vids = [
+    ...normalVideos(),
+    video("lagging", 0.5, { tiktok: channel([[12, 255]]), instagram: channel([[12, 0]]) }),
+  ];
+  const note = buildPerformanceNote(stats(vids), { now: NOW });
+  assert.deepEqual(note.flops.map((f) => f.video.runId), []);
+  assert.equal(judgeChannel(vids[4], "instagram", vids).label, "too-new");
+  // A real low count after the first day still counts.
+  const late = [...normalVideos(), video("realflop", 2, { tiktok: channel([[12, 3], [36, 100]]) })];
+  assert.equal(judgeChannel(late[4], "tiktok", late).label, "flop");
+});

@@ -92,12 +92,18 @@ function looksBroken(reading) {
   return reading.ageHours >= BROKEN_MIN_AGE_HOURS && reading.metrics.views <= BROKEN_VIEWS_MAX;
 }
 
+// A near-zero count in the first day is the platform's stats lagging, not a flop (2026-12-04: Instagram
+// showed 0 views at 12h while TikTok showed 144 for the same video). Treat it as too new to judge.
+function stillCounting(reading) {
+  return reading.ageHours < BROKEN_MIN_AGE_HOURS && reading.metrics.views <= BROKEN_VIEWS_MAX;
+}
+
 /** Another video's views closest to `ageHours` (within AGE_MATCH_HOURS), or null. */
 export function viewsNearAge(channelRecord, ageHours, service) {
   let best = null;
   for (const r of readingsOf(channelRecord)) {
     if (r.ageHours < (MIN_AGE_HOURS[service] ?? 0)) continue;
-    if (looksBroken(r)) continue;
+    if (looksBroken(r) || stillCounting(r)) continue;
     const gap = Math.abs(r.ageHours - ageHours);
     if (gap > AGE_MATCH_HOURS) continue;
     if (!best || gap < best.gap) best = { gap, views: r.metrics.views };
@@ -115,7 +121,7 @@ export function judgeChannel(video, service, allVideos) {
     return { service, label: "missing" };
   }
   const latestBase = { service, views: latest.metrics.views, ageHours: latest.ageHours };
-  if (latest.ageHours < (MIN_AGE_HOURS[service] ?? 0)) return { ...latestBase, label: "too-new" };
+  if (latest.ageHours < (MIN_AGE_HOURS[service] ?? 0) || stillCounting(latest)) return { ...latestBase, label: "too-new" };
   if (looksBroken(latest)) return { ...latestBase, label: "broken" };
 
   // Snapshots of different videos were taken at different ages, and early counts lag
@@ -124,7 +130,7 @@ export function judgeChannel(video, service, allVideos) {
   // compare with at the same age.
   let chosen = null;
   for (const reading of readingsOf(video.channels[service])) {
-    if (reading.ageHours < (MIN_AGE_HOURS[service] ?? 0) || looksBroken(reading)) continue;
+    if (reading.ageHours < (MIN_AGE_HOURS[service] ?? 0) || looksBroken(reading) || stillCounting(reading)) continue;
     const peers = [];
     for (const other of allVideos) {
       if (other === video || other.runId === video.runId) continue;
