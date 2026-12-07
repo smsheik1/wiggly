@@ -10,7 +10,7 @@ import { spawn, execFileSync } from "node:child_process";
 import sharp from "./sharp.mjs";
 import { renderRigFrame } from "./rig-v2-renderer.mjs";
 import { renderKenBurnsFrame } from "./broll-renderer.mjs";
-import { CHIBI_CLOSEUP, prepareChibiCloseup } from "./chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, headlinePopFrames, prepareChibiCloseup } from "./chibi-closeup.mjs";
 import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-choreography.mjs";
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
 import { generateStoryDeskSvg } from "./studio-staging.mjs";
@@ -207,7 +207,9 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
   if (shazBottom < layout.deskTopY + 8) {
     throw new Error(`Shaz's waist-up crop ends at y=${shazBottom.toFixed(0)}, above the desk (y=${layout.deskTopY}); it would show`);
   }
-  const cues = storyCaptionCues(captionWords({ transcript, script }));
+  const spokenWords = captionWords({ transcript, script });
+  const cues = storyCaptionCues(spokenWords);
+  const spokenDigits = numeralizeCaptionWords(spokenWords);
 
   // Prepare each photo once: crop to the slot shape at the planned focus/zoom, a bit oversized.
   const srcW = Math.round(W * layout.photoOversample);
@@ -259,6 +261,8 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
         ? buildChibiSchedule({ routine: deriveChibiRoutine(shot.top.chibiPose, durationFrames), durationFrames })
         : null;
       const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
+      // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
+      const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, fps: FPS }) : null;
       for (let f = 0; f < durationFrames; f += 1, g += 1) {
         if (preview && (g < preview.fromFrame || g >= preview.toFrame)) continue;
         let base = bg;
@@ -266,7 +270,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
         let captionTopY = layout.captionTopY;
         if (schedule) {
           // Different angle: the whole frame is the chibi close-up; big Shaz is off screen for this shot.
-          base = await closeupFrame(shot, schedule[f]);
+          base = await closeupFrame(shot, schedule[f], f, wordFrames);
           captionTopY = closeup.captionTopY;
         } else {
           const mouth = v.lipSync.frameDrawings[g] ?? null;

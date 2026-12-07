@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { CHIBI_CLOSEUP, chibiArtBox, chibiCloseupPlacement, headlineLines, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, POP, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
 import { STORY_LAYOUT } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,7 +38,7 @@ test("chibi close-up headlines wrap to at most two short lines", () => {
 
 test("chibi close-up paints a full 1080x1920 frame with chibi on it", async () => {
   const { closeupFrame, placement } = await prepareChibiCloseup({ root: KIT_ROOT });
-  const png = await closeupFrame(CARD_SHOT, "Timeline 1_0013.png");
+  const png = await closeupFrame(CARD_SHOT, "Timeline 1_0013.png", 60, [4, 18, 22, 45]);
   const meta = await sharp(png).metadata();
   assert.equal(meta.width, CHIBI_CLOSEUP.width);
   assert.equal(meta.height, CHIBI_CLOSEUP.height);
@@ -52,4 +52,38 @@ test("chibi close-up paints a full 1080x1920 frame with chibi on it", async () =
     if (r > 230 && g > 170 && g < 215 && b > 120 && b < 175) skin += 1;
   }
   assert.ok(skin > 20000, `expected chibi's face in the close-up, found ${skin} skin pixels`);
+});
+
+test("close-up stickers pop like the hand-animated reference: on twos, small -> overshoot -> settle", () => {
+  assert.equal(POP.hold, 2, "animated on twos");
+  const steps = [0, 1, 2, 3, 4, 5, 6, 20].map((f) => popScale(f));
+  assert.deepEqual(steps, [0.45, 0.45, 1.15, 1.15, 1, 1, 1, 1]);
+  assert.equal(popScale(-1), 0, "not on screen before its pop");
+});
+
+test("close-up headline words land on the frame Shaz says them, in reading order", () => {
+  const fps = 24;
+  const at = (text, frame) => ({ text, startMs: (frame / fps) * 1000 });
+  const spoken = [at("and", 289), at("Tesla's", 290), at("stock", 305), at("dropped", 314), at("8%", 332), at("Monday.", 336)];
+  const frames = headlinePopFrames("Tesla stock fell 8%", spoken, { shotStartFrame: 287, fps });
+  assert.equal(frames[1], 305 - 287, "'stock' pops when it is said");
+  assert.equal(frames[3], 332 - 287, "'8%' pops when it is said");
+  assert.ok(frames[2] > frames[1] && frames[2] < frames[3], "unspoken 'fell' pops a beat after 'stock'");
+  for (let i = 1; i < frames.length; i += 1) assert.ok(frames[i] > frames[i - 1], "words appear in reading order");
+});
+
+test("close-up headline is built word by word: before a word's pop it is not drawn", async () => {
+  const { closeupFrame } = await prepareChibiCloseup({ root: KIT_ROOT });
+  const shot = { ...CARD_SHOT, id: "shot-build" };
+  const crop = { left: 60, top: CHIBI_CLOSEUP.headlineY, width: 960, height: 240 };
+  const ink = async (f) => {
+    const { data, info } = await sharp(await closeupFrame(shot, "Timeline 1_0013.png", f, [4, 18, 22, 45])).extract(crop).raw().toBuffer({ resolveWithObject: true });
+    let n = 0;
+    for (let i = 0; i < data.length; i += info.channels) if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) n += 1;
+    return n;
+  };
+  const early = await ink(10); // only "Tesla" landed
+  const late = await ink(60); // every word landed
+  assert.ok(early > 500, "first word is drawn");
+  assert.ok(late > early * 2.5, `headline should build up word by word (${early} -> ${late} ink pixels)`);
 });
