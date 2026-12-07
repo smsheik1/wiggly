@@ -156,7 +156,7 @@ function captionWords({ transcript, script }) {
   return assertScriptAligned({ script, transcript }).words;
 }
 
-function poseFrameFor(pose, poseId, localFrame) {
+export function poseFrameFor(pose, poseId, localFrame) {
   const recipeFrames = pose.recipe.durationFrames || 1;
   if (poseId === "neutral-listening" || recipeFrames <= 1) return { neutral: true, frame: 1 };
   return { neutral: false, frame: recipeFrameForShot(poseId, localFrame, recipeFrames) };
