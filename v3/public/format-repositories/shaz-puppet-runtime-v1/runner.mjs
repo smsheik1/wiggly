@@ -49,6 +49,7 @@ function usage() {
   node runner.mjs transcribe --audio=/absolute/path/audio --output=/absolute/path/transcript.json
   node runner.mjs render-story --run=<id>   (layout B vertical video from <run>/story-plan.json)
   node runner.mjs render-story --run=<id> --from-frame=N --to-frame=M --out=preview.mp4   (just that span)
+  node runner.mjs render-story --run=<id> --look=<look-id>   (try a chibi close-up look other than the date's)
   node runner.mjs init --run=<id> --input=/absolute/path/input.json [--audio=/absolute/path/audio] [--lipsync=off] [--lipsync-cues=/absolute/path/cherry.tsv]
   node runner.mjs validate --run=<id>
   node runner.mjs render --run=<id>
@@ -580,7 +581,7 @@ async function main() {
     const span = args["from-frame"] !== undefined || args["to-frame"] !== undefined;
     if (span && !(args["from-frame"] && args["to-frame"] && args.out)) throw new Error("preview needs --from-frame, --to-frame and --out");
     const preview = span ? { fromFrame: Number(args["from-frame"]), toFrame: Number(args["to-frame"]), out: String(args.out) } : null;
-    const result = await renderStory({ root, runDirectory: await runDirectoryFromArgs(args), preview });
+    const result = await renderStory({ root, runDirectory: await runDirectoryFromArgs(args), preview, closeupLook: args.look ? String(args.look) : null });
     console.log(JSON.stringify(result.report, null, 2));
     return result.report;
   }

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, POP, pickCloseupLook, sharpenUpscaled, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
-import { STORY_LAYOUT } from "../runtime/render-story.mjs";
+import { STORY_LAYOUT, renderStory } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const YT_CHANNEL_NAME_TOP = 1340;
@@ -128,4 +128,8 @@ test("every close-up look keeps chibi on screen and paints him", async () => {
     assert.equal(meta.width, CHIBI_CLOSEUP.width, look.id);
     assert.equal(meta.height, CHIBI_CLOSEUP.height, look.id);
   }
+});
+
+test("asking for a close-up look that does not exist fails loudly (no quiet fallback)", async () => {
+  await assert.rejects(renderStory({ root: KIT_ROOT, runDirectory: "/nonexistent-run", closeupLook: "not-a-look" }), /unknown close-up look 'not-a-look'/);
 });

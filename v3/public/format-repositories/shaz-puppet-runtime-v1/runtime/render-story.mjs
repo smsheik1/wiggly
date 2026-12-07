@@ -10,7 +10,7 @@ import { spawn, execFileSync } from "node:child_process";
 import sharp from "./sharp.mjs";
 import { renderRigFrame } from "./rig-v2-renderer.mjs";
 import { renderKenBurnsFrame } from "./broll-renderer.mjs";
-import { CHIBI_CLOSEUP, headlinePopFrames, pickCloseupLook, prepareChibiCloseup } from "./chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, headlinePopFrames, pickCloseupLook, prepareChibiCloseup } from "./chibi-closeup.mjs";
 import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-choreography.mjs";
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
 import { generateStoryDeskSvg } from "./studio-staging.mjs";
@@ -175,7 +175,10 @@ export function storyCaptionCues(words) {
  * preview = { fromFrame, toFrame, out }: draw only that span (plus its slice of the voice) into <run>/<out>,
  * through this same render path, so one shot can be checked without re-rendering the whole video.
  */
-export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, closeup = CHIBI_CLOSEUP, preview = null }) {
+export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, closeup = CHIBI_CLOSEUP, preview = null, closeupLook = null }) {
+  // closeupLook: show a chosen look instead of the date's (for trying looks out); unknown ids fail loudly.
+  const forcedLook = closeupLook ? CLOSEUP_LOOKS.find((l) => l.id === closeupLook) : null;
+  if (closeupLook && !forcedLook) throw new Error(`unknown close-up look '${closeupLook}'; one of ${CLOSEUP_LOOKS.map((l) => l.id).join(", ")}`);
   const planPath = path.join(runDirectory, STORY_PLAN_FILE);
   if (!fsSync.existsSync(planPath)) throw new Error(`missing ${STORY_PLAN_FILE} in ${runDirectory}; the director must write it first`);
   const rawPlan = await readJson(planPath);
@@ -265,7 +268,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
       // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
       const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, fps: FPS }) : null;
       // Each close-up gets a designed look that rotates by day (and steps on within a video), so chibi never looks the same twice running.
-      const look = schedule ? pickCloseupLook(path.basename(runDirectory), closeupCount++) : null;
+      const look = schedule ? (forcedLook ?? pickCloseupLook(path.basename(runDirectory), closeupCount++)) : null;
       for (let f = 0; f < durationFrames; f += 1, g += 1) {
         if (preview && (g < preview.fromFrame || g >= preview.toFrame)) continue;
         let base = bg;
