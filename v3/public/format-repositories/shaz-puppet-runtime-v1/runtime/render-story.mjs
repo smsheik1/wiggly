@@ -167,6 +167,14 @@ export function poseFrameFor(pose, poseId, localFrame) {
  * Renders <run>/story.mp4 from <run>/story-plan.json. Throws loudly on any broken rule,
  * any missing photo, or a finished video whose length does not match the voice.
  */
+/**
+ * Whether a shot shows the running captions. Chibi close-ups do not: their headline already pops in word by word
+ * as Shaz says it, and two blocks of moving text fight for the eye (2026-12-08).
+ */
+export function shotShowsCaptions(shot) {
+  return shot.top?.type !== "card";
+}
+
 /** On-screen caption cues: spoken numbers as digits ("twenty-seven percent" -> "27%"). */
 export function storyCaptionCues(words) {
   return groupWordsIntoCues(numeralizeCaptionWords(words));
@@ -290,11 +298,9 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
         if (preview && (g < preview.fromFrame || g >= preview.toFrame)) continue;
         let base = bg;
         let layers = [];
-        let captionTopY = layout.captionTopY;
         if (schedule) {
           // Different angle: the whole frame is the chibi close-up; big Shaz is off screen for this shot.
           base = await painter.closeupFrame(shot, schedule[f], f, wordFrames, closeupChoice.look);
-          captionTopY = closeupChoice.layout.captionTopY;
         } else {
           const mouth = v.lipSync.frameDrawings[g] ?? null;
           const pf = poseFrameFor(pose, shot.pose, f);
@@ -316,13 +322,13 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
         }
         const ms = (g / FPS) * 1000;
         const cueIndex = cues.findIndex((c) => ms >= c.startMs && ms < c.endMs);
-        if (cueIndex >= 0) {
+        if (cueIndex >= 0 && shotShowsCaptions(shot)) {
           const cue = cues[cueIndex];
           let wi = -1;
           cue.words.forEach((w, i) => { if (ms >= w.startMs) wi = i; });
           const ck = `${cueIndex}:${wi}`;
           if (!capCache.has(ck)) capCache.set(ck, await renderSubtitlePhrase({ phraseWords: cue.words, activeWordIndex: wi }));
-          layers.push({ input: capCache.get(ck), left: 0, top: captionTopY });
+          layers.push({ input: capCache.get(ck), left: 0, top: layout.captionTopY });
         }
         await writeFrame(await sharp(base).composite(layers).raw().toBuffer());
       }

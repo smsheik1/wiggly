@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import { CHIBI_CLOSEUP, CLOSEUP_LAYOUTS, CLOSEUP_LOOKS, resolveCloseup, POP, pickCloseupLook, loadChibiHd, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
-import { STORY_LAYOUT, renderStory } from "../runtime/render-story.mjs";
+import { renderStory, shotShowsCaptions } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const YT_CHANNEL_NAME_TOP = 1340;
@@ -27,7 +27,13 @@ test("chibi close-up fills the frame: chibi is drawn big, his face clears the Yo
   assert.ok(p.top + p.height * 0.55 < YT_CHANNEL_NAME_TOP, `chibi face reaches y=${Math.round(p.top + p.height * 0.55)}`);
   // The art is cut off at the chest: that edge must be hidden behind the floor band.
   assert.ok(p.top + p.height >= CHIBI_CLOSEUP.floorTopY, "chibi's cut-off chest would show above the floor");
-  assert.ok(CHIBI_CLOSEUP.captionTopY + STORY_LAYOUT.captionHeight <= p.top + 40, "captions must not cover chibi's face");
+});
+
+test("chibi close-ups show no running captions; every other shot does", () => {
+  assert.equal(shotShowsCaptions({ top: { type: "card" } }), false);
+  assert.equal(shotShowsCaptions({ top: { type: "photo" } }), true);
+  const src = fs.readFileSync(path.join(KIT_ROOT, "runtime", "render-story.mjs"), "utf8");
+  assert.match(src, /cueIndex >= 0 && shotShowsCaptions\(shot\)/, "render-story must ask shotShowsCaptions before drawing captions");
 });
 
 test("every close-up layout keeps chibi's face clear of the YouTube overlays and hides his cut-off chest", async () => {
@@ -36,7 +42,6 @@ test("every close-up layout keeps chibi's face clear of the YouTube overlays and
     const p = chibiCloseupPlacement(box, layout);
     assert.ok(p.top + p.height * 0.55 < YT_CHANNEL_NAME_TOP, `${layout.id}: chibi face reaches y=${Math.round(p.top + p.height * 0.55)}`);
     assert.ok(p.top + p.height >= layout.floorTopY, `${layout.id}: chibi's cut-off chest would show above the floor`);
-    assert.ok(layout.captionTopY + STORY_LAYOUT.captionHeight <= p.top + 40, `${layout.id}: captions would cover chibi's face`);
   }
   const classic = chibiCloseupPlacement(box, CLOSEUP_LAYOUTS.classic);
   const punch = chibiCloseupPlacement(box, CLOSEUP_LAYOUTS["punch-in"]);
