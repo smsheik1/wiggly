@@ -1,0 +1,135 @@
+// Guardrails for the chibi close-up (the full-screen "different angle" cut on card shots).
+import assert from "node:assert/strict";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import sharp from "sharp";
+
+import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, POP, pickCloseupLook, sharpenUpscaled, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
+import { STORY_LAYOUT, renderStory } from "../runtime/render-story.mjs";
+
+const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const YT_CHANNEL_NAME_TOP = 1340;
+const CARD_SHOT = {
+  id: "shot-test",
+  top: { type: "card", chibiPose: "point-emphasis", card: { badge: "TSLA MONDAY", headline: "Tesla stock fell 8%", theme: "warm-red", icon: "trophy" } },
+};
+
+test("chibi close-up fills the frame: chibi is drawn big, his face clears the YouTube channel name", async () => {
+  const box = await chibiArtBox(path.join(KIT_ROOT, "assets", "chibi"));
+  const p = chibiCloseupPlacement(box);
+  assert.ok(p.scale >= 2.5, `chibi should be a close-up (>= 2.5x his art), got ${p.scale.toFixed(2)}x`);
+  assert.ok(p.left >= 0 && p.left + p.width <= CHIBI_CLOSEUP.width, "chibi fits across the frame");
+  // His head is the top ~55% of the art; it must sit above the channel-name overlay.
+  assert.ok(p.top + p.height * 0.55 < YT_CHANNEL_NAME_TOP, `chibi face reaches y=${Math.round(p.top + p.height * 0.55)}`);
+  // The art is cut off at the chest: that edge must be hidden behind the floor band.
+  assert.ok(p.top + p.height >= CHIBI_CLOSEUP.floorTopY, "chibi's cut-off chest would show above the floor");
+  assert.ok(CHIBI_CLOSEUP.captionTopY + STORY_LAYOUT.captionHeight <= p.top + 40, "captions must not cover chibi's face");
+});
+
+test("chibi close-up headlines wrap to at most two short lines", () => {
+  for (const h of ["Tesla stock fell 8%", "SpaceX merger talks are off", "Wow"]) {
+    const lines = headlineLines(h);
+    assert.ok(lines.length <= 2, `${h} -> ${lines.length} lines`);
+    assert.equal(lines.join(" "), h);
+  }
+});
+
+test("chibi close-up paints a full 1080x1920 frame with chibi on it", async () => {
+  const { closeupFrame, placement } = await prepareChibiCloseup({ root: KIT_ROOT });
+  const png = await closeupFrame(CARD_SHOT, "Timeline 1_0013.png", 60, [4, 18, 22, 45]);
+  const meta = await sharp(png).metadata();
+  assert.equal(meta.width, CHIBI_CLOSEUP.width);
+  assert.equal(meta.height, CHIBI_CLOSEUP.height);
+  // Chibi's skin tone must be present in his face area (proves the art was drawn, not just the background).
+  const { data, info } = await sharp(png)
+    .extract({ left: placement.left, top: placement.top, width: placement.width, height: Math.round(placement.height * 0.6) })
+    .raw().toBuffer({ resolveWithObject: true });
+  let skin = 0;
+  for (let i = 0; i < data.length; i += info.channels) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    if (r > 230 && g > 170 && g < 215 && b > 120 && b < 175) skin += 1;
+  }
+  assert.ok(skin > 20000, `expected chibi's face in the close-up, found ${skin} skin pixels`);
+});
+
+test("close-up stickers pop like the hand-animated reference: on twos, small -> overshoot -> settle", () => {
+  assert.equal(POP.hold, 2, "animated on twos");
+  const steps = [0, 1, 2, 3, 4, 5, 6, 20].map((f) => popScale(f));
+  assert.deepEqual(steps, [0.45, 0.45, 1.15, 1.15, 1, 1, 1, 1]);
+  assert.equal(popScale(-1), 0, "not on screen before its pop");
+});
+
+test("close-up headline words land on the frame Shaz says them, in reading order", () => {
+  const fps = 24;
+  const at = (text, frame) => ({ text, startMs: (frame / fps) * 1000 });
+  const spoken = [at("and", 289), at("Tesla's", 290), at("stock", 305), at("dropped", 314), at("8%", 332), at("Monday.", 336)];
+  const frames = headlinePopFrames("Tesla stock fell 8%", spoken, { shotStartFrame: 287, fps });
+  assert.equal(frames[1], 305 - 287, "'stock' pops when it is said");
+  assert.equal(frames[3], 332 - 287, "'8%' pops when it is said");
+  assert.ok(frames[2] > frames[1] && frames[2] < frames[3], "unspoken 'fell' pops a beat after 'stock'");
+  for (let i = 1; i < frames.length; i += 1) assert.ok(frames[i] > frames[i - 1], "words appear in reading order");
+});
+
+test("close-up headline is built word by word: before a word's pop it is not drawn", async () => {
+  const { closeupFrame } = await prepareChibiCloseup({ root: KIT_ROOT });
+  const shot = { ...CARD_SHOT, id: "shot-build" };
+  const crop = { left: 60, top: CHIBI_CLOSEUP.headlineY, width: 960, height: 240 };
+  const ink = async (f) => {
+    const { data, info } = await sharp(await closeupFrame(shot, "Timeline 1_0013.png", f, [4, 18, 22, 45])).extract(crop).raw().toBuffer({ resolveWithObject: true });
+    let n = 0;
+    for (let i = 0; i < data.length; i += info.channels) if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) n += 1;
+    return n;
+  };
+  const early = await ink(10); // only "Tesla" landed
+  const late = await ink(60); // every word landed
+  assert.ok(early > 500, "first word is drawn");
+  assert.ok(late > early * 2.5, `headline should build up word by word (${early} -> ${late} ink pixels)`);
+});
+
+test("chibi close-up hardens the blown-up art's edge: no wide blurry halo around him", async () => {
+  // A blurry upscaled edge: alpha ramps from 0 to 255 over many pixels.
+  const w = 64; const h = 4;
+  const raw = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    const i = (y * w + x) * 4; raw[i] = 20; raw[i + 1] = 20; raw[i + 2] = 20; raw[i + 3] = Math.round((x / (w - 1)) * 255);
+  }
+  const soft = await sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+  const { data } = await sharp(await sharpenUpscaled(soft)).raw().toBuffer({ resolveWithObject: true });
+  let partial = 0;
+  for (let x = 0; x < w; x += 1) { const a = data[x * 4 + 3]; if (a > 0 && a < 255) partial += 1; }
+  assert.ok(partial <= 20, `edge should be hard, ${partial} of ${w} pixels are half-transparent`);
+});
+
+test("chibi close-up never looks the same two days running", () => {
+  const ids = [];
+  for (let day = 1; day <= 28; day += 1) ids.push(pickCloseupLook(`daily-2026-02-${String(day).padStart(2, "0")}-abcd1234`).id);
+  for (let i = 1; i < ids.length; i += 1) assert.notEqual(ids[i], ids[i - 1], `day ${i + 1} repeats the look ${ids[i]}`);
+  assert.equal(new Set(ids.slice(0, CLOSEUP_LOOKS.length)).size, CLOSEUP_LOOKS.length, "a week shows every look");
+  assert.notEqual(pickCloseupLook("daily-2026-02-01-x", 0).id, pickCloseupLook("daily-2026-02-01-x", 1).id, "a second close-up in one video gets another look");
+});
+
+test("chibi close-up looks are really different from each other", () => {
+  const combos = CLOSEUP_LOOKS.map((l) => `${l.shape.kind}/${l.sticker.kind}/${l.background}/${l.flip}`);
+  assert.equal(new Set(combos).size, CLOSEUP_LOOKS.length, "two looks are the same design");
+  assert.ok(new Set(CLOSEUP_LOOKS.map((l) => l.shape.kind)).size >= 3, "at least 3 shapes behind chibi");
+  assert.ok(new Set(CLOSEUP_LOOKS.map((l) => l.sticker.kind)).size >= 3, "at least 3 sticker styles");
+  assert.ok(CLOSEUP_LOOKS.some((l) => l.flip) && CLOSEUP_LOOKS.some((l) => !l.flip), "chibi faces both ways");
+});
+
+test("every close-up look keeps chibi on screen and paints him", async () => {
+  const { closeupFrame, placement } = await prepareChibiCloseup({ root: KIT_ROOT });
+  for (const look of CLOSEUP_LOOKS) {
+    const left = CHIBI_CLOSEUP.chibiCenterX + look.shiftX - placement.width / 2;
+    assert.ok(left >= 0 && left + placement.width <= CHIBI_CLOSEUP.width, `${look.id}: chibi runs off the side`);
+    const png = await closeupFrame({ ...CARD_SHOT, id: `look-${look.id}` }, "Timeline 1_0013.png", 60, [4, 18, 22, 45], look);
+    const meta = await sharp(png).metadata();
+    assert.equal(meta.width, CHIBI_CLOSEUP.width, look.id);
+    assert.equal(meta.height, CHIBI_CLOSEUP.height, look.id);
+  }
+});
+
+test("asking for a close-up look that does not exist fails loudly (no quiet fallback)", async () => {
+  await assert.rejects(renderStory({ root: KIT_ROOT, runDirectory: "/nonexistent-run", closeupLook: "not-a-look" }), /unknown close-up look 'not-a-look'/);
+});
