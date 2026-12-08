@@ -1,12 +1,14 @@
 // Guardrails for the chibi close-up (the full-screen "different angle" cut on card shots).
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, POP, pickCloseupLook, sharpenUpscaled, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, POP, pickCloseupLook, loadChibiHd, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
 import { STORY_LAYOUT, renderStory } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -88,18 +90,29 @@ test("close-up headline is built word by word: before a word's pop it is not dra
   assert.ok(late > early * 2.5, `headline should build up word by word (${early} -> ${late} ink pixels)`);
 });
 
-test("chibi close-up hardens the blown-up art's edge: no wide blurry halo around him", async () => {
-  // A blurry upscaled edge: alpha ramps from 0 to 255 over many pixels.
-  const w = 64; const h = 4;
-  const raw = Buffer.alloc(w * h * 4);
-  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
-    const i = (y * w + x) * 4; raw[i] = 20; raw[i + 1] = 20; raw[i + 2] = 20; raw[i + 3] = Math.round((x / (w - 1)) * 255);
+test("chibi close-up uses the upscaled art, big enough that it is only ever shrunk (no fuzzy blow-up)", async () => {
+  const box = await chibiArtBox(path.join(KIT_ROOT, "assets", "chibi"));
+  const hd = loadChibiHd({ root: KIT_ROOT, box });
+  const placement = chibiCloseupPlacement(box);
+  assert.ok(hd.width >= placement.width && hd.height >= placement.height, `HD art ${hd.width}x${hd.height} is smaller than the ${placement.width}x${placement.height} it is shown at`);
+  for (const f of fs.readdirSync(path.join(KIT_ROOT, "assets", "chibi")).filter((x) => x.endsWith(".png"))) {
+    const meta = await sharp(path.join(hd.dir, f)).metadata();
+    assert.deepEqual([meta.width, meta.height, meta.hasAlpha], [hd.width, hd.height, true], `${f} has the wrong size or no transparency`);
   }
-  const soft = await sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
-  const { data } = await sharp(await sharpenUpscaled(soft)).raw().toBuffer({ resolveWithObject: true });
-  let partial = 0;
-  for (let x = 0; x < w; x += 1) { const a = data[x * 4 + 3]; if (a > 0 && a < 255) partial += 1; }
-  assert.ok(partial <= 20, `edge should be hard, ${partial} of ${w} pixels are half-transparent`);
+});
+
+test("chibi close-up fails loudly when the upscaled art is missing or made from another crop", async () => {
+  const box = await chibiArtBox(path.join(KIT_ROOT, "assets", "chibi"));
+  assert.throws(() => loadChibiHd({ root: KIT_ROOT, box: { ...box, left: box.left - 1 } }), /re-upscale/);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "chibi-hd-"));
+  fs.mkdirSync(path.join(tmp, "assets", "chibi"), { recursive: true });
+  fs.mkdirSync(path.join(tmp, "assets", "chibi-hd"), { recursive: true });
+  fs.copyFileSync(path.join(KIT_ROOT, "assets", "chibi-hd", "source.json"), path.join(tmp, "assets", "chibi-hd", "source.json"));
+  fs.writeFileSync(path.join(tmp, "assets", "chibi", "new-frame.png"), "");
+  assert.throws(() => loadChibiHd({ root: tmp, box }), /missing new-frame\.png/);
+  fs.rmSync(path.join(tmp, "assets", "chibi-hd", "source.json"));
+  assert.throws(() => loadChibiHd({ root: tmp, box }), /source\.json missing/);
+  fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 test("chibi close-up never looks the same two days running", () => {

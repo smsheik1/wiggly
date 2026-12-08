@@ -1,0 +1,12 @@
+{
+  "note": "AI-upscaled crops of assets/chibi (Real-ESRGAN anime6B x4 on Replicate, colour and alpha upscaled separately). Each file is the shared chibi box of the matching assets/chibi frame, 4x.",
+  "model": "xinntao/realesrgan@1b976a4d (Anime - anime6B)",
+  "scale": 4,
+  "box": {
+    "left": 930,
+    "top": 431,
+    "width": 350,
+    "height": 289
+  },
+  "created": "2026-12-08"
+}
