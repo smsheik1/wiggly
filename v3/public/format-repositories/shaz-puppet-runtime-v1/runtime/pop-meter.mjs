@@ -1,0 +1,113 @@
+// Pop meter: measures how much Shaz's picture jumps at each pose change in a story plan.
+//
+// It redraws only Shaz (no photos, captions or desk) for a few frames either side of every shot change,
+// using the same pose-frame rule as render-story, with the mouth held on the rest drawing so lip-sync does
+// not count as movement. For each pair of neighbouring frames it reports the mean pixel change (0-100).
+// A pop is a cut whose change is far bigger than the frames right around it (a one-frame jump).
+//
+// Usage: node runtime/pop-meter.mjs --run=<runId> [--window=2] [--json]
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+
+import { validateRun, readJson } from "./run-common.mjs";
+import { poseFrameFor, prepareShazStage, STORY_PLAN_FILE } from "./render-story.mjs";
+
+const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SAMPLE_WIDTH = 480;
+const REST_MOUTH = "1";
+// A pop is a big change in ONE frame coming out of (or going into) stillness. A smooth change moves on both
+// sides of the cut, so the jump is compared with the calmer side: a still hold followed by an arm that is
+// suddenly out and still moving is a pop.
+export const POP_MIN_CHANGE = 1.5; // smaller changes are too small to see as a jump
+export const POP_SPIKE = 3; // the cut changes at least this many times more than the frames around it
+export const NEIGHBOURS = 2; // frames each side used as "around it"
+// Frames that change less than this are holds (frozen or the still resting pose), not movement.
+export const STILL_BELOW = 0.05;
+
+export function frameChange(a, b) {
+  if (a.length !== b.length) throw new Error(`frame sizes differ (${a.length} vs ${b.length})`);
+  let sum = 0;
+  for (let i = 0; i < a.length; i += 1) sum += Math.abs(a[i] - b[i]);
+  return (sum / a.length / 255) * 100;
+}
+
+/**
+ * Pure summary step, kept separate so it can be tested without drawing anything.
+ * Each cut carries `change` (the jump at the cut) and `before` / `after` (changes of the NEIGHBOURS frames
+ * each side).
+ */
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+export function summarizePops({ cuts }) {
+  const labelled = cuts.map((c) => {
+    const around = Math.min(mean(c.before), mean(c.after));
+    const spike = c.change / Math.max(around, STILL_BELOW);
+    return { ...c, aroundMean: around, spike, pop: c.change >= POP_MIN_CHANGE && spike >= POP_SPIKE };
+  });
+  return {
+    pops: labelled.filter((c) => c.pop).length,
+    worstCut: labelled.reduce((w, c) => (!w || c.change > w.change ? c : w), null),
+    cuts: labelled,
+  };
+}
+
+export async function measurePops({ root = KIT_ROOT, runDirectory, window = NEIGHBOURS }) {
+  const plan = await readJson(path.join(runDirectory, STORY_PLAN_FILE));
+  const v = await validateRun({ root, runDirectory });
+  const neutralPose = v.registry.byId.get("neutral-listening");
+  const { drawRig } = await prepareShazStage({ root, manifest: v.manifest, neutralPose });
+
+  // Which pose and recipe frame Shaz shows on every frame of the video.
+  const frames = [];
+  for (const shot of plan.shots) {
+    const pose = v.registry.byId.get(shot.pose) ?? neutralPose;
+    for (let f = 0; f < shot.endFrameExclusive - shot.startFrame; f += 1) {
+      const pf = poseFrameFor(pose, shot.pose, f);
+      frames.push({ pose: pf.neutral ? neutralPose : pose, recipeFrame: pf.frame, shotPose: shot.pose });
+    }
+  }
+
+  const cache = new Map();
+  const sample = async (g) => {
+    const { pose, recipeFrame } = frames[g];
+    const key = `${pose.id}:${recipeFrame}`;
+    if (!cache.has(key)) {
+      const png = await drawRig(pose, recipeFrame, REST_MOUTH);
+      cache.set(key, await sharp(png).flatten({ background: "#808080" }).resize(SAMPLE_WIDTH).greyscale().raw().toBuffer());
+    }
+    return cache.get(key);
+  };
+
+  const change = async (g) => frameChange(await sample(g - 1), await sample(g));
+  const cuts = [];
+  for (let i = 1; i < plan.shots.length; i += 1) {
+    const at = plan.shots[i].startFrame;
+    const before = [];
+    const after = [];
+    for (let d = 1; d <= window; d += 1) {
+      if (at - d >= 1) before.push(await change(at - d));
+      if (at + d < frames.length) after.push(await change(at + d));
+    }
+    cuts.push({ frame: at, from: plan.shots[i - 1].pose, to: plan.shots[i].pose, change: await change(at), before, after });
+  }
+  return summarizePops({ cuts });
+}
+
+export function formatPopReport(report) {
+  return [
+    `Pops: ${report.pops} of ${report.cuts.length} pose changes (jump >= ${POP_MIN_CHANGE} and >= ${POP_SPIKE}x the calmer side of the cut)`,
+    "",
+    ...report.cuts.map((c) => `${c.pop ? "POP " : "ok  "} frame ${String(c.frame).padStart(4)}  ${c.from} -> ${c.to}: jump ${c.change.toFixed(2)}, calmer side ${c.aroundMean.toFixed(2)} (${c.spike.toFixed(1)}x)`),
+  ].join("\n");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
+  const runId = arg("run");
+  if (!runId) {
+    console.error("Usage: node runtime/pop-meter.mjs --run=<runId> [--window=2] [--json]");
+    process.exit(2);
+  }
+  const report = await measurePops({ runDirectory: path.join(KIT_ROOT, "agent-runs", runId), window: Number(arg("window") ?? NEIGHBOURS) });
+  console.log(process.argv.includes("--json") ? JSON.stringify(report, null, 2) : formatPopReport(report));
+}

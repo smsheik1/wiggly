@@ -31,3 +31,28 @@ test("every renderer uses the shared pose-frame rule (no private think offsets)"
     assert.doesNotMatch(src, /poseId === "think"/, `${file} must not special-case think on its own`);
   }
 });
+
+// Bug class (2026-12-07): shrug and excited-celebration open on closed-eye frames, so Shaz's eyes flashed
+// shut at every pose change. Every pose recipe must start a shot with its eyes open.
+test("every pose starts a shot with its eyes open (no blink on the first frame)", () => {
+  const dir = new URL("../poses/", import.meta.url);
+  const files = ["authored", "generated"].flatMap((sub) =>
+    fs.readdirSync(new URL(`${sub}/`, dir)).filter((f) => f.endsWith(".json")).map((f) => new URL(`${sub}/${f}`, dir)));
+  assert.ok(files.length >= 9, "expected the pose recipes on disk");
+  const drawingAt = (keys = [], frame) => {
+    let cur = "rig";
+    for (const k of keys) if (k.frame <= frame) cur = k.drawing;
+    return cur;
+  };
+  for (const file of files) {
+    const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!recipe.drawings) continue;
+    const start = recipeFrameForShot(recipe.id, 0, recipe.durationFrames || 1);
+    for (const layer of ["Left_Pupil", "Right_Pupil"]) {
+      assert.notEqual(
+        drawingAt(recipe.drawings[layer], start), null,
+        `${recipe.id} starts a shot on frame ${start} with ${layer} hidden (eyes closed); add it to POSE_START_FRAME`,
+      );
+    }
+  }
+});
