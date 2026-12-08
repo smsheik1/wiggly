@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { access, lstat, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -95,9 +96,33 @@ export async function releasePreflight(input: {
 export function missingStudioError(formatId: string, directory: string) {
   return [
     `The ${formatId} studio is not in this release at ${directory}.`,
-    `1. The release must include ${directory}/scripts/run-customer.mjs.`,
-    "2. On this Mac, set WIGGLY_FORMAT_STUDIOS to the parent of that studio folder and restart wiggly-v3-mcp-draft.",
+    `1. The release must include ${directory}/scripts/run-customer.mjs and ${directory}/graph/graph.mjs.`,
+    "2. The studio is committed in the Wiggly repo under studios/. Restore it with: git checkout -- studios/",
+    `3. Install its packages with: npm ci --prefix ${directory}`,
+    "4. On this Mac, you may instead set WIGGLY_FORMAT_STUDIOS to the parent of another studio folder and restart wiggly-v3-mcp-draft.",
   ].join("\n");
+}
+
+const REQUIRED_STUDIO_FILES = ["scripts/run-customer.mjs", "graph/graph.mjs", "package-lock.json"];
+
+/**
+ * Fails loudly when a format's studio folder (or its installed packages) is not on disk,
+ * instead of letting a deep ERR_MODULE_NOT_FOUND surface from graph.mjs later.
+ */
+export function assertStudioInstalled(formatId: string, root = studiosRoot()) {
+  const studio = studioForFormat(formatId, root);
+  const missing = REQUIRED_STUDIO_FILES.filter((file) => !existsSync(path.join(studio.directory, file)));
+  if (missing.length > 0) {
+    throw new Error([`Missing studio files: ${missing.join(", ")}.`, missingStudioError(formatId, studio.directory)].join("\n"));
+  }
+  if (!existsSync(path.join(studio.directory, "node_modules", "@langchain", "langgraph"))) {
+    throw new Error([
+      `The ${formatId} studio at ${studio.directory} has no installed packages.`,
+      `1. Run: npm ci --prefix ${studio.directory}`,
+      "2. Restart wiggly-v3-mcp-draft.",
+    ].join("\n"));
+  }
+  return studio;
 }
 
 export type CrewPhoto = { label: string; path: string; url?: string };

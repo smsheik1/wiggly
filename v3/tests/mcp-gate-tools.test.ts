@@ -5,19 +5,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { approveDraft, runDraftTick } from "../features/mcp/draft-worker";
+import { approveDraft, assertStudioInstalled, bundledStudiosRoot, runDraftTick } from "../features/mcp/draft-worker";
 import { runWritingJob } from "../features/mcp/gate-tools";
 import { signRender } from "../features/mcp/photo-store";
 import { publicOrigin } from "../features/mcp/public-origin";
 import { draftMedia, rerollPanel } from "../features/mcp/render-stage";
 import { MemoryFilmLedger, type Storyboard } from "../features/mcp/film-ledger";
 
-const defaultStudioParent = "/Users/shaz/Projects/wiggly-my-pixar-story-studio/public/format-repositories";
-const studioParent = process.env.WIGGLY_FORMAT_STUDIOS || (existsSync(defaultStudioParent) ? defaultStudioParent : path.resolve(process.cwd(), "../studios"));
-const studioRoot = path.join(studioParent, "my-pixar-story-v2");
-if (existsSync(studioRoot)) {
-  process.env.WIGGLY_FORMAT_STUDIOS = studioParent;
-}
+// The studio ships inside the repo at studios/. WIGGLY_FORMAT_STUDIOS may point at another copy.
+const studioParent = process.env.WIGGLY_FORMAT_STUDIOS || bundledStudiosRoot();
+process.env.WIGGLY_FORMAT_STUDIOS = studioParent;
+const studioRoot = assertStudioInstalled("my-pixar-story", studioParent).directory;
 
 const storyboard: Storyboard = {
   format: "my-pixar-story",
