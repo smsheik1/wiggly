@@ -10,7 +10,7 @@ import { spawn, execFileSync } from "node:child_process";
 import sharp from "./sharp.mjs";
 import { renderRigFrame } from "./rig-v2-renderer.mjs";
 import { renderKenBurnsFrame } from "./broll-renderer.mjs";
-import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, headlinePopFrames, pickCloseupLook, prepareChibiCloseup } from "./chibi-closeup.mjs";
+import { CLOSEUP_LAYOUTS, CLOSEUP_LOOKS, headlinePopFrames, prepareChibiCloseup, resolveCloseup } from "./chibi-closeup.mjs";
 import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-choreography.mjs";
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
 import { generateStoryDeskSvg } from "./studio-staging.mjs";
@@ -176,7 +176,7 @@ export function storyCaptionCues(words) {
  * preview = { fromFrame, toFrame, out }: draw only that span (plus its slice of the voice) into <run>/<out>,
  * through this same render path, so one shot can be checked without re-rendering the whole video.
  */
-export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, closeup = CHIBI_CLOSEUP, preview = null, closeupLook = null, life = true }) {
+export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, preview = null, closeupLook = null, life = true }) {
   // life: small voice-driven head nods, tilts, eyebrow lifts and blinks on top of every pose (runtime/life-layer.mjs),
   // so Shaz is never frozen between gestures. Poses themselves are never mixed (2026-12-07: mixing looked terrible).
   // closeupLook: show a chosen look instead of the date's (for trying looks out); unknown ids fail loudly.
@@ -199,6 +199,8 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
     media,
     approvedPoses: approvals.approvedPoseIds,
     chibiPoses: Object.keys(CHIBI_HOLDS),
+    closeupLooks: CLOSEUP_LOOKS.map((l) => l.id),
+    closeupLayouts: Object.keys(CLOSEUP_LAYOUTS),
   });
 
   const { width: W, height: H, seamY: SEAM } = layout;
@@ -234,7 +236,12 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
     return photoCache.get(key);
   };
 
-  const { closeupFrame } = await prepareChibiCloseup({ root, layout: closeup });
+  // One close-up painter per layout the plan uses (the director picks the layout per card shot).
+  const closeupPainters = new Map();
+  const closeupPainter = async (closeupLayout) => {
+    if (!closeupPainters.has(closeupLayout.id)) closeupPainters.set(closeupLayout.id, await prepareChibiCloseup({ root, layout: closeupLayout }));
+    return closeupPainters.get(closeupLayout.id);
+  };
 
   // Encode straight from memory (no frame files on disk).
   const silentPath = path.join(runDirectory, ".story-video.mp4");
@@ -273,8 +280,12 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
       const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
       // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
       const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, fps: FPS }) : null;
-      // Each close-up gets a designed look that rotates by day (and steps on within a video), so chibi never looks the same twice running.
-      const look = schedule ? (forcedLook ?? pickCloseupLook(path.basename(runDirectory), closeupCount++)) : null;
+      // Each close-up gets a designed look and layout: the director's choice (top.closeup), else a look that
+      // rotates by day (and steps on within a video), so chibi never looks the same twice running.
+      const closeupChoice = schedule
+        ? resolveCloseup({ top: shot.top, runId: path.basename(runDirectory), closeupIndex: closeupCount++, forcedLook })
+        : null;
+      const painter = closeupChoice ? await closeupPainter(closeupChoice.layout) : null;
       for (let f = 0; f < durationFrames; f += 1, g += 1) {
         if (preview && (g < preview.fromFrame || g >= preview.toFrame)) continue;
         let base = bg;
@@ -282,8 +293,8 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
         let captionTopY = layout.captionTopY;
         if (schedule) {
           // Different angle: the whole frame is the chibi close-up; big Shaz is off screen for this shot.
-          base = await closeupFrame(shot, schedule[f], f, wordFrames, look);
-          captionTopY = closeup.captionTopY;
+          base = await painter.closeupFrame(shot, schedule[f], f, wordFrames, closeupChoice.look);
+          captionTopY = closeupChoice.layout.captionTopY;
         } else {
           const mouth = v.lipSync.frameDrawings[g] ?? null;
           const pf = poseFrameFor(pose, shot.pose, f);

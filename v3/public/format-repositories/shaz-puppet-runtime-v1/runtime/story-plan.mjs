@@ -93,6 +93,8 @@ export function validateStoryPlan(plan, {
   media,
   approvedPoses,
   chibiPoses,
+  closeupLooks = [],
+  closeupLayouts = [],
 }) {
   const problems = [];
   if (!isObject(plan)) throw new StoryPlanError(["plan must be a JSON object with a 'shots' array"]);
@@ -186,6 +188,14 @@ export function validateStoryPlan(plan, {
     if (!CARD_THEMES.includes(card.theme)) problems.push(`${label}.top.card.theme must be one of ${CARD_THEMES.join(", ")}`);
     if (!CARD_ICONS.includes(card.icon)) problems.push(`${label}.top.card.icon must be one of ${CARD_ICONS.join(", ")}`);
     if (!chibiPoses.includes(top.chibiPose)) problems.push(`${label}.top.chibiPose must be one of ${chibiPoses.join(", ")}`);
+    // Optional: the director picks the chibi close-up's look and layout to fit the story.
+    if (top.closeup !== undefined) {
+      if (!isObject(top.closeup)) problems.push(`${label}.top.closeup must be {"look":"<id>","layout":"<id>"}`);
+      else {
+        if (top.closeup.look !== undefined && !closeupLooks.includes(top.closeup.look)) problems.push(`${label}.top.closeup.look must be one of ${closeupLooks.join(", ")}`);
+        if (top.closeup.layout !== undefined && !closeupLayouts.includes(top.closeup.layout)) problems.push(`${label}.top.closeup.layout must be one of ${closeupLayouts.join(", ")}`);
+      }
+    }
     return shot;
   });
 
