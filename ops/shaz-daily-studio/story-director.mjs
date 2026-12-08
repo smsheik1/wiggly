@@ -10,6 +10,7 @@ import { AgentOutputError, AgentUnavailableError, askActiveAgent } from "../../v
 import { CandidateSkipError } from "./errors.mjs";
 import sharp from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/sharp.mjs";
 import { CHIBI_HOLDS } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/chibi-choreography.mjs";
+import { CLOSEUP_LAYOUTS, CLOSEUP_LOOKS } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/chibi-closeup.mjs";
 import { loadPerformanceApprovalsSync } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/pose-approvals.mjs";
 import {
   CARD_ICONS,
@@ -153,7 +154,11 @@ export function buildStoryDirectorPrompt({
     `10. The last shot's pose must be one of: ${QUESTION_POSES.join(", ")} (Shaz asks the viewer the question).`,
     "11. Optional, at most ONE card shot (never first or last): a cartoon explainer card instead of a photo, for a key number or rule",
     "    that no photo shows. Card text must be clean, readable English, not chopped keywords.",
-    `    top = {"type":"card","card":{"badge":"<=16 chars","headline":"<=28 chars","quote":"<=140 chars","theme":"${CARD_THEMES.join('"|"')}","icon":"${CARD_ICONS.join('"|"')}"},"chibiPose":"${Object.keys(CHIBI_HOLDS).join('"|"')}"}`,
+    `    top = {"type":"card","card":{"badge":"<=16 chars","headline":"<=28 chars","quote":"<=140 chars","theme":"${CARD_THEMES.join('"|"')}","icon":"${CARD_ICONS.join('"|"')}"},"chibiPose":"${Object.keys(CHIBI_HOLDS).join('"|"')}","closeup":{"look":"<look id>","layout":"<layout id>"}}`,
+    "    The card shot cuts to a full-screen chibi close-up. Pick the look whose mood fits the story:",
+    ...CLOSEUP_LOOKS.map((l) => `      ${l.id}: ${l.mood}`),
+    "    and the layout: classic (chibi's whole gesture, arms in frame; the usual choice) or punch-in (his face fills",
+    "    the frame, arms off screen; only for a big shocked or excited reaction).",
     "",
     "Return ONLY this JSON object, no markdown fences, no commentary:",
     "{",
@@ -251,7 +256,10 @@ export async function planStoryWithAgent({
     }
     lastPayload = raw;
     try {
-      const plan = validateStoryPlan(raw, { totalFrames, words: transcript.words, media, approvedPoses, chibiPoses });
+      const plan = validateStoryPlan(raw, {
+        totalFrames, words: transcript.words, media, approvedPoses, chibiPoses,
+        closeupLooks: CLOSEUP_LOOKS.map((l) => l.id), closeupLayouts: Object.keys(CLOSEUP_LAYOUTS),
+      });
       attempts.push({ attempt, ok: true, durationMs: Date.now() - startedAt });
       await fs.writeFile(path.join(runDirectory, STORY_PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
       await fs.writeFile(path.join(runDirectory, STORY_DIRECTOR_RECEIPT), `${JSON.stringify({

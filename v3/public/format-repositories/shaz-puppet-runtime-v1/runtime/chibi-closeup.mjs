@@ -32,6 +32,15 @@ export const CHIBI_CLOSEUP = Object.freeze({
   floorTopY: 1530,
 });
 
+/**
+ * Close-up layouts the story director can pick per video. classic shows chibi's whole gesture (arms in frame);
+ * punch-in fills the frame with his face for a big reaction (his arms go off screen).
+ */
+export const CLOSEUP_LAYOUTS = Object.freeze({
+  classic: Object.freeze({ ...CHIBI_CLOSEUP, id: "classic" }),
+  "punch-in": Object.freeze({ ...CHIBI_CLOSEUP, id: "punch-in", chibiWidth: 1320, chibiTopY: 720 }),
+});
+
 // The reference clips' timing, in drawings held for HOLD frames each.
 export const POP = Object.freeze({
   hold: 2, // on twos
@@ -123,13 +132,27 @@ const fontFace = () => {
  * rotating by day so two days in a row never share a look (no memory needed).
  */
 export const CLOSEUP_LOOKS = Object.freeze([
-  { id: "sunny-blob", background: "#F4EFD6", floor: "#E4DCB8", shape: { kind: "blob", color: "#F7CE1B" }, sticker: { kind: "bar", color: "#F7CE1B", tilt: -2.5 }, badge: "#9FA03A", flip: false, shiftX: 0 },
-  { id: "olive-burst", background: "#F4EFD6", floor: "#DCD6B4", shape: { kind: "burst", color: "#9FA03A" }, sticker: { kind: "chips", color: "#F7CE1B", tilt: 3 }, badge: "#2E55E8", flip: true, shiftX: -40 },
-  { id: "blue-oval", background: "#DDE6FF", floor: "#C3CFF2", shape: { kind: "oval", color: "#2E55E8" }, sticker: { kind: "ribbon", color: "#F7CE1B", tilt: 2.5 }, badge: "#16130F", flip: false, shiftX: 40 },
-  { id: "coral-rays", background: "#FCE7DD", floor: "#F2D0C2", shape: { kind: "rays", color: "#F48C6B" }, sticker: { kind: "bar", color: "#FFFFFF", tilt: -3.5 }, badge: "#F48C6B", flip: true, shiftX: 20 },
-  { id: "mint-burst", background: "#E4F3E3", floor: "#CCE6CB", shape: { kind: "burst", color: "#F7CE1B" }, sticker: { kind: "ribbon", color: "#2FA36B", ink: "#FFFFFF", tilt: -2 }, badge: "#2FA36B", flip: false, shiftX: -20 },
-  { id: "night-oval", background: "#1F2440", floor: "#161A31", shape: { kind: "oval", color: "#F7CE1B" }, sticker: { kind: "chips", color: "#F7CE1B", tilt: -3 }, badge: "#F48C6B", flip: true, shiftX: 30 },
+  { id: "sunny-blob", mood: "cheerful, upbeat good news", background: "#F4EFD6", floor: "#E4DCB8", shape: { kind: "blob", color: "#F7CE1B" }, sticker: { kind: "bar", color: "#F7CE1B", tilt: -2.5 }, badge: "#9FA03A", flip: false, shiftX: 0 },
+  { id: "olive-burst", mood: "quirky, surprising, odd", background: "#F4EFD6", floor: "#DCD6B4", shape: { kind: "burst", color: "#9FA03A" }, sticker: { kind: "chips", color: "#F7CE1B", tilt: 3 }, badge: "#2E55E8", flip: true, shiftX: -40 },
+  { id: "blue-oval", mood: "calm, explainer, matter-of-fact", background: "#DDE6FF", floor: "#C3CFF2", shape: { kind: "oval", color: "#2E55E8" }, sticker: { kind: "ribbon", color: "#F7CE1B", tilt: 2.5 }, badge: "#16130F", flip: false, shiftX: 40 },
+  { id: "coral-rays", mood: "exciting, big hype, celebration", background: "#FCE7DD", floor: "#F2D0C2", shape: { kind: "rays", color: "#F48C6B" }, sticker: { kind: "bar", color: "#FFFFFF", tilt: -3.5 }, badge: "#F48C6B", flip: true, shiftX: 20 },
+  { id: "mint-burst", mood: "money, growth, fresh start", background: "#E4F3E3", floor: "#CCE6CB", shape: { kind: "burst", color: "#F7CE1B" }, sticker: { kind: "ribbon", color: "#2FA36B", ink: "#FFFFFF", tilt: -2 }, badge: "#2FA36B", flip: false, shiftX: -20 },
+  { id: "night-oval", mood: "serious, dark, worrying, late-night drama", background: "#1F2440", floor: "#161A31", shape: { kind: "oval", color: "#F7CE1B" }, sticker: { kind: "chips", color: "#F7CE1B", tilt: -3 }, badge: "#F48C6B", flip: true, shiftX: 30 },
 ]);
+
+/**
+ * The look and layout for one close-up. The story director may choose them in the plan
+ * (top.closeup = {look, layout}); a look forced from the command line wins; otherwise the look rotates by date
+ * and the layout is classic. Unknown ids throw (story-plan validation should already have caught them).
+ */
+export function resolveCloseup({ top, runId, closeupIndex = 0, forcedLook = null }) {
+  const chosen = top?.closeup ?? {};
+  const look = forcedLook ?? (chosen.look ? CLOSEUP_LOOKS.find((l) => l.id === chosen.look) : pickCloseupLook(runId, closeupIndex));
+  if (!look) throw new Error(`unknown close-up look '${chosen.look}'; one of ${CLOSEUP_LOOKS.map((l) => l.id).join(", ")}`);
+  const layout = CLOSEUP_LAYOUTS[chosen.layout ?? "classic"];
+  if (!layout) throw new Error(`unknown close-up layout '${chosen.layout}'; one of ${Object.keys(CLOSEUP_LAYOUTS).join(", ")}`);
+  return { look, layout };
+}
 
 const DAY_MS = 86400000;
 /**

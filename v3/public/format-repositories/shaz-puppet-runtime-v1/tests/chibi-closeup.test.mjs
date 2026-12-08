@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { CHIBI_CLOSEUP, CLOSEUP_LOOKS, POP, pickCloseupLook, loadChibiHd, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
+import { CHIBI_CLOSEUP, CLOSEUP_LAYOUTS, CLOSEUP_LOOKS, resolveCloseup, POP, pickCloseupLook, loadChibiHd, chibiArtBox, chibiCloseupPlacement, headlineLines, headlinePopFrames, popScale, prepareChibiCloseup } from "../runtime/chibi-closeup.mjs";
 import { STORY_LAYOUT, renderStory } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,6 +28,34 @@ test("chibi close-up fills the frame: chibi is drawn big, his face clears the Yo
   // The art is cut off at the chest: that edge must be hidden behind the floor band.
   assert.ok(p.top + p.height >= CHIBI_CLOSEUP.floorTopY, "chibi's cut-off chest would show above the floor");
   assert.ok(CHIBI_CLOSEUP.captionTopY + STORY_LAYOUT.captionHeight <= p.top + 40, "captions must not cover chibi's face");
+});
+
+test("every close-up layout keeps chibi's face clear of the YouTube overlays and hides his cut-off chest", async () => {
+  const box = await chibiArtBox(path.join(KIT_ROOT, "assets", "chibi"));
+  for (const layout of Object.values(CLOSEUP_LAYOUTS)) {
+    const p = chibiCloseupPlacement(box, layout);
+    assert.ok(p.top + p.height * 0.55 < YT_CHANNEL_NAME_TOP, `${layout.id}: chibi face reaches y=${Math.round(p.top + p.height * 0.55)}`);
+    assert.ok(p.top + p.height >= layout.floorTopY, `${layout.id}: chibi's cut-off chest would show above the floor`);
+    assert.ok(layout.captionTopY + STORY_LAYOUT.captionHeight <= p.top + 40, `${layout.id}: captions would cover chibi's face`);
+  }
+  const classic = chibiCloseupPlacement(box, CLOSEUP_LAYOUTS.classic);
+  const punch = chibiCloseupPlacement(box, CLOSEUP_LAYOUTS["punch-in"]);
+  assert.ok(punch.scale >= classic.scale * 1.3, "punch-in must be a clearly closer shot than classic");
+});
+
+test("the director's look and layout choice is used; --look still wins; otherwise the look rotates by date", () => {
+  const card = { type: "card", closeup: { look: "night-oval", layout: "punch-in" } };
+  const chosen = resolveCloseup({ top: card, runId: "daily-2026-12-08-abc" });
+  assert.equal(chosen.look.id, "night-oval");
+  assert.equal(chosen.layout.id, "punch-in");
+  const forced = resolveCloseup({ top: card, runId: "daily-2026-12-08-abc", forcedLook: CLOSEUP_LOOKS[0] });
+  assert.equal(forced.look.id, CLOSEUP_LOOKS[0].id);
+  const auto = resolveCloseup({ top: { type: "card" }, runId: "daily-2026-12-08-abc" });
+  assert.equal(auto.look.id, pickCloseupLook("daily-2026-12-08-abc").id);
+  assert.equal(auto.layout.id, "classic");
+  assert.throws(() => resolveCloseup({ top: { closeup: { layout: "sideways" } }, runId: "x" }), /unknown close-up layout/);
+  assert.throws(() => resolveCloseup({ top: { closeup: { look: "disco" } }, runId: "x" }), /unknown close-up look/);
+  for (const l of CLOSEUP_LOOKS) assert.ok(l.mood && l.mood.length > 5, `${l.id} needs a mood so the director can pick it`);
 });
 
 test("chibi close-up headlines wrap to at most two short lines", () => {

@@ -24,7 +24,7 @@ const TOTAL = 576;
 const MEDIA = Array.from({ length: 7 }, (_, i) => `media/broll-0${i + 1}.png`);
 const POSES = ["neutral-listening", "present", "think", "aha", "point", "confident", "shrug", "excited-celebration", "point-at-screen"];
 const CHIBI = ["talk-gesture", "present-card", "think-chin", "shrug-open", "point-emphasis"];
-const CTX = { totalFrames: TOTAL, words: WORDS, media: MEDIA, approvedPoses: POSES, chibiPoses: CHIBI };
+const CTX = { totalFrames: TOTAL, words: WORDS, media: MEDIA, approvedPoses: POSES, chibiPoses: CHIBI, closeupLooks: ["sunny-blob", "night-oval"], closeupLayouts: ["classic", "punch-in"] };
 
 // Phrase ends fall at frames 66, 133, 200, 268, 335, 402, 469, 536.
 const CUTS = [0, 66, 133, 200, 268, 335, 402, 469, 536, TOTAL];
@@ -184,6 +184,26 @@ test("cards: at most one, never first or last, with clean short text", () => {
   const long = validPlan();
   long.shots[4].top = { ...card, card: { ...card.card, headline: "THIS HEADLINE IS FAR TOO LONG TO READ" } };
   assertRejects(long, /headline must be 1-28 characters/);
+});
+
+test("the director may pick the chibi close-up's look and layout, but only real ones", () => {
+  const card = { type: "card", card: { headline: "17 NDAS SIGNED", badge: "SECRET", theme: "warm-red", icon: "star" }, chibiPose: "present-card" };
+  const ok = validPlan();
+  ok.shots[4].top = { ...card, closeup: { look: "night-oval", layout: "punch-in" } };
+  delete ok.shots[4].why;
+  assert.deepEqual(problemsOf(ok), []);
+
+  const badLook = validPlan();
+  badLook.shots[4].top = { ...card, closeup: { look: "disco-ball" } };
+  assertRejects(badLook, /closeup.look must be one of sunny-blob, night-oval/);
+
+  const badLayout = validPlan();
+  badLayout.shots[4].top = { ...card, closeup: { layout: "sideways" } };
+  assertRejects(badLayout, /closeup.layout must be one of classic, punch-in/);
+
+  const notObject = validPlan();
+  notObject.shots[4].top = { ...card, closeup: "night-oval" };
+  assertRejects(notObject, /closeup must be/);
 });
 
 test("lists every broken rule at once so the agent can fix them all", () => {
