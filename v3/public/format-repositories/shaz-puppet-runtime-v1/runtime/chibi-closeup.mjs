@@ -25,7 +25,6 @@ export const CHIBI_CLOSEUP = Object.freeze({
   headlineY: 250, // top of the headline sticker
   headlineFontSize: 92,
   headlineMaxLineChars: 14,
-  captionTopY: 560,
   chibiTopY: 760,
   chibiWidth: 960, // the chibi art (about 330px wide) drawn about 3x
   chibiCenterX: 540,
@@ -328,7 +327,7 @@ function turn(x, y, ox, oy, deg) {
 
 /**
  * Prepares the close-up painter. Returns closeupFrame(shot, chibiFile, localFrame, wordFrames, look) -> 1080x1920
- * PNG without captions (the story renderer adds captions at layout.captionTopY, the same as other shots).
+ * PNG. Close-ups show no running captions (see shotShowsCaptions in render-story.mjs).
  * wordFrames = headlinePopFrames(...) for the shot; look = pickCloseupLook(...).
  */
 export async function prepareChibiCloseup({ root, layout = CHIBI_CLOSEUP }) {
