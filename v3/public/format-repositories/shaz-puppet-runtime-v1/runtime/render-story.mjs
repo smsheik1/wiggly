@@ -21,6 +21,7 @@ import { loadPerformanceApprovalsSync } from "./pose-approvals.mjs";
 import { validateRun, sha256, writeJson, readJson, probeMedia, measuredAudioDuration } from "./run-common.mjs";
 import { FPS, validateStoryPlan } from "./story-plan.mjs";
 import { recipeFrameForShot } from "./pose-frames.mjs";
+import { buildLifeTrack, lifeKey, voiceLoudness, withLife } from "./life-layer.mjs";
 
 /**
  * The one place the vertical story framing lives (Rule 11: the rig keeps scale 1 and no offset;
@@ -175,7 +176,9 @@ export function storyCaptionCues(words) {
  * preview = { fromFrame, toFrame, out }: draw only that span (plus its slice of the voice) into <run>/<out>,
  * through this same render path, so one shot can be checked without re-rendering the whole video.
  */
-export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, closeup = CHIBI_CLOSEUP, preview = null, closeupLook = null }) {
+export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, closeup = CHIBI_CLOSEUP, preview = null, closeupLook = null, life = true }) {
+  // life: small voice-driven head nods, tilts, eyebrow lifts and blinks on top of every pose (runtime/life-layer.mjs),
+  // so Shaz is never frozen between gestures. Poses themselves are never mixed (2026-12-07: mixing looked terrible).
   // closeupLook: show a chosen look instead of the date's (for trying looks out); unknown ids fail loudly.
   const forcedLook = closeupLook ? CLOSEUP_LOOKS.find((l) => l.id === closeupLook) : null;
   if (closeupLook && !forcedLook) throw new Error(`unknown close-up look '${closeupLook}'; one of ${CLOSEUP_LOOKS.map((l) => l.id).join(", ")}`);
@@ -253,6 +256,9 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
     if (!ffmpeg.stdin.write(buf)) await new Promise((resolve) => ffmpeg.stdin.once("drain", resolve));
   };
 
+  const lifeTrack = life
+    ? buildLifeTrack({ words: transcript.words, loudness: voiceLoudness(v.audioPath, totalFrames), totalFrames })
+    : null;
   const shazCache = new Map();
   const capCache = new Map();
   let g = 0;
@@ -281,8 +287,10 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, c
         } else {
           const mouth = v.lipSync.frameDrawings[g] ?? null;
           const pf = poseFrameFor(pose, shot.pose, f);
-          const activePose = pf.neutral ? neutralPose : pose;
-          const key = `${activePose.id}:${pf.frame}:${mouth ?? "src"}`;
+          const basePose = pf.neutral ? neutralPose : pose;
+          const lifeNow = lifeTrack?.[g] ?? null;
+          const activePose = lifeNow ? { ...basePose, poseRuntime: withLife(basePose.poseRuntime, lifeNow) } : basePose;
+          const key = `${basePose.id}:${pf.frame}:${mouth ?? "src"}${lifeKey(lifeNow)}`;
           if (!shazCache.has(key)) shazCache.set(key, await placeShaz(await drawRig(activePose, pf.frame, mouth)));
           const top = await renderKenBurnsFrame({
             sourceBuffer: photo, sourceWidth: srcW, sourceHeight: srcH, targetWidth: W, targetHeight: SEAM,
