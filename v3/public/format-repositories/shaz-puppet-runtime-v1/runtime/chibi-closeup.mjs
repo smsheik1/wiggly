@@ -278,20 +278,23 @@ async function placed(piece, sx, sy, tilt, layout) {
 }
 
 /**
- * The chibi art is drawn small (about 350px wide, same in the artist's source file), so the close-up
- * blows it up ~2.7x. Cartoon art (flat colour, thick ink) survives that well if we sharpen the colour
- * and harden the soft alpha edge the resize leaves, instead of showing a blurry halo.
+ * The chibi art is drawn small (about 350px wide, same in the artist's source file) and the close-up shows it
+ * ~2.7x bigger, which looked fuzzy. assets/chibi-hd holds every frame's shared chibi box upscaled 4x by an
+ * anime upscaler (see assets/chibi-hd/source.json), so the close-up only ever shrinks art, never blows it up.
+ * Fails loudly if the HD art is missing or was made from a different crop than today's assets/chibi.
  */
-export const CHIBI_SHARPEN = Object.freeze({ sigma: 1.6, m1: 1.5, m2: 3, alphaLow: 90, alphaHigh: 165 });
-export async function sharpenUpscaled(png, opts = CHIBI_SHARPEN) {
-  const sharpened = await sharp(png).sharpen({ sigma: opts.sigma, m1: opts.m1, m2: opts.m2 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { data, info } = sharpened;
-  const span = opts.alphaHigh - opts.alphaLow;
-  for (let i = 3; i < data.length; i += 4) {
-    const v = data[i];
-    data[i] = v <= opts.alphaLow ? 0 : v >= opts.alphaHigh ? 255 : Math.round(((v - opts.alphaLow) / span) * 255);
-  }
-  return sharp(data, { raw: info }).png().toBuffer();
+export const CHIBI_HD_DIR = path.join("assets", "chibi-hd");
+export function loadChibiHd({ root, box }) {
+  const dir = path.join(root, CHIBI_HD_DIR);
+  const sourcePath = path.join(dir, "source.json");
+  if (!fsSync.existsSync(sourcePath)) throw new Error(`chibi close-up needs the upscaled art in ${dir} (source.json missing)`);
+  const source = JSON.parse(fsSync.readFileSync(sourcePath, "utf8"));
+  const same = ["left", "top", "width", "height"].every((k) => source.box?.[k] === box[k]);
+  if (!same) throw new Error(`chibi-hd was made from box ${JSON.stringify(source.box)} but assets/chibi now spans ${JSON.stringify(box)}; re-upscale the chibi art`);
+  const files = fsSync.readdirSync(path.join(root, "assets", "chibi")).filter((f) => f.endsWith(".png"));
+  const missing = files.filter((f) => !fsSync.existsSync(path.join(dir, f)));
+  if (missing.length) throw new Error(`chibi-hd is missing ${missing.join(", ")}; re-upscale the chibi art`);
+  return { dir, scale: source.scale, width: box.width * source.scale, height: box.height * source.scale };
 }
 
 /** Rotates point (x, y) about (ox, oy) by deg degrees. */
@@ -308,6 +311,7 @@ function turn(x, y, ox, oy, deg) {
 export async function prepareChibiCloseup({ root, layout = CHIBI_CLOSEUP }) {
   const chibiDir = path.join(root, "assets", "chibi");
   const box = await chibiArtBox(chibiDir);
+  const hd = loadChibiHd({ root, box });
   const placement = chibiCloseupPlacement(box, layout);
   if (placement.top + placement.height < layout.floorTopY) {
     throw new Error(`chibi close-up: the art ends at y=${placement.top + placement.height}, above the floor (y=${layout.floorTopY}); his cut-off chest would show`);
@@ -335,9 +339,9 @@ export async function prepareChibiCloseup({ root, layout = CHIBI_CLOSEUP }) {
     const left = Math.round(layout.chibiCenterX + look.shiftX - placement.width / 2);
     const artKey = `${chibiFile}:${look.flip}:${left}`;
     if (!chibiCache.has(artKey)) {
-      let art = sharp(path.join(chibiDir, chibiFile)).extract({ left: box.left, top: box.top, width: box.width, height: box.height });
+      let art = sharp(path.join(hd.dir, chibiFile));
       if (look.flip) art = art.flop();
-      const big = await sharpenUpscaled(await art.resize(placement.width, placement.height, { kernel: "lanczos3" }).png().toBuffer());
+      const big = await art.resize(placement.width, placement.height, { kernel: "lanczos3" }).png().toBuffer();
       const l = Math.max(0, -left);
       const w = Math.min(placement.width - l, W - Math.max(0, left));
       const h = Math.min(placement.height, H - placement.top);
