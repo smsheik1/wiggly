@@ -1,0 +1,286 @@
+{
+  "segments": [
+    {
+      "segmentId": 1,
+      "title": "Part 1: Original",
+      "totalDurationSec": 30,
+      "shotCount": 6,
+      "attachedElements": [
+        "@Shaz",
+        "@Mom",
+        "@Sister",
+        "@kitchen"
+      ],
+      "tenBlocks": {
+        "block1_referenceMaterials": "@Shaz = an eight-year-old boy, warm medium brown skin, short black hair, red plastic sunglasses, plain red t-shirt.\n@Mom = a kind round-faced woman, warm medium brown skin, soft blue hijab, long modest dress.\n@Sister = a young woman of eighteen, light warm brown skin, grey hijab, oversized yellow-stringed hoodie.\n@kitchen = the empty family kitchen plate: wooden table centred, two chairs facing across it, window light from the right.\nEach reference is one person or one object and appears once. No duplicates.",
+        "block2_voices": "@Shaz VOICE: \"Eight-year-old boy, flat declarative delivery, total conviction, quick pace.\"\n@Mom VOICE: \"Warm adult woman, gentle teasing tone, slow pace, quiet laugh.\"\n@Sister VOICE: \"Eighteen-year-old, dry deadpan delivery, unimpressed, clipped lines.\"",
+        "block3_goal": "A six-shot, thirty-second segment inside a short family animated comedy. Ordinary afternoon card battle; Shaz declares himself a scientist twice, the third time Mom believes him. Six shots. It ends the instant @Mom's line finishes — do not continue, do not resolve anything, do not add an ending. The comedy is played completely straight. Nobody in frame knows anything is funny.",
+        "block4_continuity": "Location: the room in @kitchen, late afternoon, throughout. Never leave it.\n@Shaz is eight, warm medium brown skin, red plastic sunglasses, plain red t-shirt.\n@Mom has warm medium brown skin and wears a soft blue hijab with no visible hair, hairline or dark band.\n@Sister is eighteen, light warm brown skin, and wears a grey hijab with no visible hair, hairline or dark band.\nShaz screen-left, Sister screen-right at the kitchen table\n180-degree line along the table edge\nCostume is fixed for the whole segment and never changes.",
+        "block5_shots": "SHOT 1 | 0–5s\nCamera: wide, eye level, static.\nOn screen: @Shaz, @Sister.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\nIn @kitchen: @Shaz slaps a card down across the kitchen table from @Sister.\nHard cut.\n\nSHOT 2 | 5–9s\nCamera: medium, eye level, slow push in.\nOn screen: @Shaz.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Shaz lowers his chin very slowly.\n@Shaz: {I am a scientist.}\nHard cut.\n\nSHOT 3 | 9–14s\nCamera: close-up, eye level, static.\nOn screen: @Sister.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Sister stays unimpressed, one slow blink.\n@Sister: {You are eight.}\nHard cut.\n\nSHOT 4 | 14–20s\nCamera: medium, eye level, static.\nOn screen: @Shaz.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Shaz slaps a second card down.\n@Shaz: {A scientist. Not even kidding.}\nHard cut.\n\nSHOT 5 | 20–24s\nCamera: wide, eye level, static.\nOn screen: @Mom.\nLook @Mom: soft blue hijab fully covering the hair and hairline; long cream cotton tunic.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Mom appears in the doorway holding a tea towel, watching.\nHard cut.\n\nSHOT 6 | 24–30s\nCamera: close-up, eye level, static.\nOn screen: @Mom.\nLook @Mom: soft blue hijab fully covering the hair and hairline; long cream cotton tunic.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Mom nods seriously, holding back a smile.\n@Mom: {Then go do science, habibi.}\nHard cut.",
+        "block6_visualStyle": "Feature-quality 3D animated film, production CG, not photorealistic and not flat cartoon. Warm late-afternoon window light, soft subsurface glow through ears and skin, tactile materials. Depth of field as a natural in-camera optical artifact.",
+        "block7_cameraAndPerformance": "Six shots separated by five hard cuts. The body plays broad. The face stays honest. No mugging, no pulled faces, no comic reactions. Anticipation: every move winds the opposite way first. Snap and settle with overshoot on arrival. Moving holds: held poses breathe and micro-shift. Overlap and secondary action: hijab fabric and sleeves arrive a beat late. Eye life: micro-saccades, live catchlights, realistic blinks.",
+        "block8_audio": "<card slap> <fridge hum> <kettle starts to whistle> Quiet kitchen room tone; a soft comedic pizzicato accent on the final hold.",
+        "block9_exclusions": "The only spoken words in the entire segment are the lines in braces. Nothing else written anywhere in this prompt is dialogue, and nobody speaks who is not named on a line. No extra cuts anywhere. No unison movement. No subtitles, no watermark, no logo.",
+        "block10_maintainConsistency": "3 characters: @Shaz, @Mom, @Sister. @Shaz is 4.5 heads tall (long torso, short legs); adults are 7 heads tall. @Shaz screen-left, @Sister screen-right; this never flips."
+      },
+      "compiledPrompt": "[REFERENCE MATERIALS]\n@Shaz = an eight-year-old boy, warm medium brown skin, short black hair, red plastic sunglasses, plain red t-shirt.\n@Mom = a kind round-faced woman, warm medium brown skin, soft blue hijab, long modest dress.\n@Sister = a young woman of eighteen, light warm brown skin, grey hijab, oversized yellow-stringed hoodie.\n@kitchen = the empty family kitchen plate: wooden table centred, two chairs facing across it, window light from the right.\nEach reference is one person or one object and appears once. No duplicates.\n\n[VOICES]\n@Shaz VOICE: \"Eight-year-old boy, flat declarative delivery, total conviction, quick pace.\"\n@Mom VOICE: \"Warm adult woman, gentle teasing tone, slow pace, quiet laugh.\"\n@Sister VOICE: \"Eighteen-year-old, dry deadpan delivery, unimpressed, clipped lines.\"\n\n[GOAL]\nA six-shot, thirty-second segment inside a short family animated comedy. Ordinary afternoon card battle; Shaz declares himself a scientist twice, the third time Mom believes him. Six shots. It ends the instant @Mom's line finishes — do not continue, do not resolve anything, do not add an ending. The comedy is played completely straight. Nobody in frame knows anything is funny.\n\n[CONTINUITY]\nLocation: the room in @kitchen, late afternoon, throughout. Never leave it.\n@Shaz is eight, warm medium brown skin, red plastic sunglasses, plain red t-shirt.\n@Mom has warm medium brown skin and wears a soft blue hijab with no visible hair, hairline or dark band.\n@Sister is eighteen, light warm brown skin, and wears a grey hijab with no visible hair, hairline or dark band.\nShaz screen-left, Sister screen-right at the kitchen table\n180-degree line along the table edge\nCostume is fixed for the whole segment and never changes.\n\n[SHOTS]\nSHOT 1 | 0–5s\nCamera: wide, eye level, static.\nOn screen: @Shaz, @Sister.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\nIn @kitchen: @Shaz slaps a card down across the kitchen table from @Sister.\nHard cut.\n\nSHOT 2 | 5–9s\nCamera: medium, eye level, slow push in.\nOn screen: @Shaz.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Shaz lowers his chin very slowly.\n@Shaz: {I am a scientist.}\nHard cut.\n\nSHOT 3 | 9–14s\nCamera: close-up, eye level, static.\nOn screen: @Sister.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Sister stays unimpressed, one slow blink.\n@Sister: {You are eight.}\nHard cut.\n\nSHOT 4 | 14–20s\nCamera: medium, eye level, static.\nOn screen: @Shaz.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Shaz slaps a second card down.\n@Shaz: {A scientist. Not even kidding.}\nHard cut.\n\nSHOT 5 | 20–24s\nCamera: wide, eye level, static.\nOn screen: @Mom.\nLook @Mom: soft blue hijab fully covering the hair and hairline; long cream cotton tunic.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Mom appears in the doorway holding a tea towel, watching.\nHard cut.\n\nSHOT 6 | 24–30s\nCamera: close-up, eye level, static.\nOn screen: @Mom.\nLook @Mom: soft blue hijab fully covering the hair and hairline; long cream cotton tunic.\nProps: a short stack of playing cards face up in the middle of the kitchen table.\n@Mom nods seriously, holding back a smile.\n@Mom: {Then go do science, habibi.}\nHard cut.\n\n[VISUAL STYLE]\nFeature-quality 3D animated film, production CG, not photorealistic and not flat cartoon. Warm late-afternoon window light, soft subsurface glow through ears and skin, tactile materials. Depth of field as a natural in-camera optical artifact.\n\n[CAMERA AND PERFORMANCE]\nSix shots separated by five hard cuts. The body plays broad. The face stays honest. No mugging, no pulled faces, no comic reactions. Anticipation: every move winds the opposite way first. Snap and settle with overshoot on arrival. Moving holds: held poses breathe and micro-shift. Overlap and secondary action: hijab fabric and sleeves arrive a beat late. Eye life: micro-saccades, live catchlights, realistic blinks.\n\n[AUDIO]\n<card slap> <fridge hum> <kettle starts to whistle> Quiet kitchen room tone; a soft comedic pizzicato accent on the final hold.\n\n[EXCLUSIONS]\nThe only spoken words in the entire segment are the lines in braces. Nothing else written anywhere in this prompt is dialogue, and nobody speaks who is not named on a line. No extra cuts anywhere. No unison movement. No subtitles, no watermark, no logo.\n\n[MAINTAIN CONSISTENCY]\n3 characters: @Shaz, @Mom, @Sister. @Shaz is 4.5 heads tall (long torso, short legs); adults are 7 heads tall. @Shaz screen-left, @Sister screen-right; this never flips.",
+      "generationPayload": {
+        "engine": "seedance-2.5",
+        "durationSec": 30,
+        "resolution": "480p",
+        "aspectRatio": "16:9",
+        "fps": 24
+      },
+      "segmentIndex": 1,
+      "extendsFrom": null,
+      "references": [
+        {
+          "tag": "@Shaz",
+          "kind": "character",
+          "sourceTag": "@Image 1",
+          "assetKey": "asset:master-render:shaz-v1"
+        },
+        {
+          "tag": "@Mom",
+          "kind": "character",
+          "sourceTag": "@Image 2",
+          "assetKey": "asset:master-render:mom-v1"
+        },
+        {
+          "tag": "@Sister",
+          "kind": "character",
+          "sourceTag": "@Image 3",
+          "assetKey": "asset:master-render:sister-v1"
+        },
+        {
+          "tag": "@kitchen",
+          "kind": "location",
+          "sourceTag": "@Loc 1",
+          "assetKey": "asset:location-plate:kitchen-v1"
+        }
+      ],
+      "shots": [
+        {
+          "shotNumber": 1,
+          "startSec": 0,
+          "endSec": 5,
+          "sceneId": "1.1",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Shaz",
+            "@Sister"
+          ],
+          "action": "@Shaz slaps a card down across the kitchen table from @Sister.",
+          "sfx": [
+            "card slap",
+            "fridge hum"
+          ],
+          "cut": "Hard cut."
+        },
+        {
+          "shotNumber": 2,
+          "startSec": 5,
+          "endSec": 9,
+          "sceneId": "1.2",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Shaz"
+          ],
+          "action": "@Shaz lowers his chin very slowly.",
+          "sfx": [],
+          "cut": "Hard cut.",
+          "dialogue": {
+            "speaker": "@Shaz",
+            "line": "{I am a scientist.}",
+            "mode": "on-camera"
+          }
+        },
+        {
+          "shotNumber": 3,
+          "startSec": 9,
+          "endSec": 14,
+          "sceneId": "1.3",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Sister"
+          ],
+          "action": "@Sister stays unimpressed, one slow blink.",
+          "sfx": [],
+          "cut": "Hard cut.",
+          "dialogue": {
+            "speaker": "@Sister",
+            "line": "{You are eight.}",
+            "mode": "on-camera"
+          }
+        },
+        {
+          "shotNumber": 4,
+          "startSec": 14,
+          "endSec": 20,
+          "sceneId": "1.4",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Shaz"
+          ],
+          "action": "@Shaz slaps a second card down.",
+          "sfx": [],
+          "cut": "Hard cut.",
+          "dialogue": {
+            "speaker": "@Shaz",
+            "line": "{A scientist. Not even kidding.}",
+            "mode": "on-camera"
+          }
+        },
+        {
+          "shotNumber": 5,
+          "startSec": 20,
+          "endSec": 24,
+          "sceneId": "1.5",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Mom"
+          ],
+          "action": "@Mom appears in the doorway holding a tea towel, watching.",
+          "sfx": [
+            "kettle starts to whistle"
+          ],
+          "cut": "Hard cut."
+        },
+        {
+          "shotNumber": 6,
+          "startSec": 24,
+          "endSec": 30,
+          "sceneId": "1.6",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Mom"
+          ],
+          "action": "@Mom nods seriously, holding back a smile.",
+          "sfx": [],
+          "cut": "Hard cut.",
+          "dialogue": {
+            "speaker": "@Mom",
+            "line": "{Then go do science, habibi.}",
+            "mode": "on-camera"
+          }
+        }
+      ]
+    },
+    {
+      "segmentId": 2,
+      "title": "Part 2: Sequel",
+      "totalDurationSec": 16,
+      "shotCount": 3,
+      "attachedElements": [
+        "@Shaz",
+        "@Sister",
+        "@kitchen"
+      ],
+      "tenBlocks": {
+        "block1_referenceMaterials": "@Shaz = an eight-year-old boy, warm medium brown skin, short black hair, red plastic sunglasses, plain red t-shirt.\n@Sister = a young woman of eighteen, light warm brown skin, grey hijab, oversized yellow-stringed hoodie.\n@kitchen = the empty family kitchen plate: wooden table centred, two chairs facing across it, window light from the right.\nEach reference is one person or one object and appears once. No duplicates.",
+        "block2_voices": "@Shaz VOICE: \"An off-screen narrator voice; @Shaz on screen never speaks these lines. Eight-year-old boy, flat declarative delivery, total conviction, quick pace.\"",
+        "block3_goal": "A three-shot, sixteen-second segment inside a short family animated comedy. Payoff: the sunglasses stay on; the narrator lands the memory. Three shots. It ends the instant the held wide finishes — do not continue, do not resolve anything, do not add an ending. The comedy is played completely straight. Nobody in frame knows anything is funny. This segment stands on its own; same screen direction, wardrobe and light.",
+        "block4_continuity": "Location: the room in @kitchen, late afternoon, throughout. Never leave it.\n@Shaz is eight, warm medium brown skin, red plastic sunglasses, plain red t-shirt.\n@Sister is eighteen, light warm brown skin, and wears a grey hijab with no visible hair, hairline or dark band.\nSame kitchen, same screen sides\nCostume is fixed for the whole segment and never changes.",
+        "block5_shots": "SHOT 1 | 0–6s\nCamera: wide, eye level, pan right to follow.\nOn screen: @Shaz.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nProps: a clear glass of water held like a beaker in @Shaz's right hand.\nIn @kitchen: @Shaz marches to the window, the glass held out in front of him. One continuous move — the camera never stops and never cuts.\n@Shaz, voiceover: {She never once laughed at me.}\nNo one on screen speaks; every on-screen mouth stays closed.\nHard cut.SHOT 2 | 6–10s\nCamera: close-up, eye level, static.\nOn screen: @Sister.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a clear glass of water held like a beaker in @Shaz's right hand.\n@Sister copies his pose at the window.\n@Shaz, voiceover: {Good people can still do bad things.}\nNo one on screen speaks; every on-screen mouth stays closed.\nHard cut.SHOT 3 | 10–16s\nCamera: wide, slightly high angle, slow pull back.\nOn screen: @Shaz, @Sister.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a clear glass of water held like a beaker in @Shaz's right hand.\n@Shaz and @Sister stand still together at the window in afternoon light.\n@Shaz, voiceover: {You are what you think about, sunglasses kid.}\nNo one on screen speaks; every on-screen mouth stays closed.\nHard cut.",
+        "block6_visualStyle": "Feature-quality 3D animated film, production CG, not photorealistic and not flat cartoon. Warm late-afternoon window light, soft subsurface glow through ears and skin, tactile materials. Depth of field as a natural in-camera optical artifact.",
+        "block7_cameraAndPerformance": "Three shots separated by two hard cuts. The body plays broad. The face stays honest. No mugging, no pulled faces, no comic reactions. Anticipation: every move winds the opposite way first. Snap and settle with overshoot on arrival. Moving holds: held poses breathe and micro-shift. Overlap and secondary action: hijab fabric and sleeves arrive a beat late. Eye life: micro-saccades, live catchlights, realistic blinks.",
+        "block8_audio": "<chair creak> Quiet kitchen room tone; a soft comedic pizzicato accent on the final hold.",
+        "block9_exclusions": "The only spoken words in the entire segment are the lines in braces. Nothing else written anywhere in this prompt is dialogue, and nobody speaks who is not named on a line. No extra cuts anywhere. No unison movement. No subtitles, no watermark, no logo. No humming, mumbling, breaths-as-words or partial words from anyone on screen.",
+        "block10_maintainConsistency": "2 characters: @Shaz, @Sister. @Shaz is 4.5 heads tall (long torso, short legs); adults are 7 heads tall. @Shaz screen-left, @Sister screen-right; this never flips."
+      },
+      "compiledPrompt": "[REFERENCE MATERIALS]\n@Shaz = an eight-year-old boy, warm medium brown skin, short black hair, red plastic sunglasses, plain red t-shirt.\n@Sister = a young woman of eighteen, light warm brown skin, grey hijab, oversized yellow-stringed hoodie.\n@kitchen = the empty family kitchen plate: wooden table centred, two chairs facing across it, window light from the right.\nEach reference is one person or one object and appears once. No duplicates.\n\n[VOICES]\n@Shaz VOICE: \"An off-screen narrator voice; @Shaz on screen never speaks these lines. Eight-year-old boy, flat declarative delivery, total conviction, quick pace.\"\n\n[GOAL]\nA three-shot, sixteen-second segment inside a short family animated comedy. Payoff: the sunglasses stay on; the narrator lands the memory. Three shots. It ends the instant the held wide finishes — do not continue, do not resolve anything, do not add an ending. The comedy is played completely straight. Nobody in frame knows anything is funny. This segment stands on its own; same screen direction, wardrobe and light.\n\n[CONTINUITY]\nLocation: the room in @kitchen, late afternoon, throughout. Never leave it.\n@Shaz is eight, warm medium brown skin, red plastic sunglasses, plain red t-shirt.\n@Sister is eighteen, light warm brown skin, and wears a grey hijab with no visible hair, hairline or dark band.\nSame kitchen, same screen sides\nCostume is fixed for the whole segment and never changes.\n\n[SHOTS]\nSHOT 1 | 0–6s\nCamera: wide, eye level, pan right to follow.\nOn screen: @Shaz.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nProps: a clear glass of water held like a beaker in @Shaz's right hand.\nIn @kitchen: @Shaz marches to the window, the glass held out in front of him. One continuous move — the camera never stops and never cuts.\n@Shaz, voiceover: {She never once laughed at me.}\nNo one on screen speaks; every on-screen mouth stays closed.\nHard cut.SHOT 2 | 6–10s\nCamera: close-up, eye level, static.\nOn screen: @Sister.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a clear glass of water held like a beaker in @Shaz's right hand.\n@Sister copies his pose at the window.\n@Shaz, voiceover: {Good people can still do bad things.}\nNo one on screen speaks; every on-screen mouth stays closed.\nHard cut.SHOT 3 | 10–16s\nCamera: wide, slightly high angle, slow pull back.\nOn screen: @Shaz, @Sister.\nLook @Shaz: red plastic sunglasses pushed up on his forehead; crisp bright red cotton t-shirt.\nLook @Sister: yellow hoodie strings; grey hijab fully covering the hair and hairline; crisp white oversized hoodie with yellow drawstrings.\nProps: a clear glass of water held like a beaker in @Shaz's right hand.\n@Shaz and @Sister stand still together at the window in afternoon light.\n@Shaz, voiceover: {You are what you think about, sunglasses kid.}\nNo one on screen speaks; every on-screen mouth stays closed.\nHard cut.\n\n[VISUAL STYLE]\nFeature-quality 3D animated film, production CG, not photorealistic and not flat cartoon. Warm late-afternoon window light, soft subsurface glow through ears and skin, tactile materials. Depth of field as a natural in-camera optical artifact.\n\n[CAMERA AND PERFORMANCE]\nThree shots separated by two hard cuts. The body plays broad. The face stays honest. No mugging, no pulled faces, no comic reactions. Anticipation: every move winds the opposite way first. Snap and settle with overshoot on arrival. Moving holds: held poses breathe and micro-shift. Overlap and secondary action: hijab fabric and sleeves arrive a beat late. Eye life: micro-saccades, live catchlights, realistic blinks.\n\n[AUDIO]\n<chair creak> Quiet kitchen room tone; a soft comedic pizzicato accent on the final hold.\n\n[EXCLUSIONS]\nThe only spoken words in the entire segment are the lines in braces. Nothing else written anywhere in this prompt is dialogue, and nobody speaks who is not named on a line. No extra cuts anywhere. No unison movement. No subtitles, no watermark, no logo. No humming, mumbling, breaths-as-words or partial words from anyone on screen.\n\n[MAINTAIN CONSISTENCY]\n2 characters: @Shaz, @Sister. @Shaz is 4.5 heads tall (long torso, short legs); adults are 7 heads tall. @Shaz screen-left, @Sister screen-right; this never flips.",
+      "generationPayload": {
+        "engine": "seedance-2.5",
+        "durationSec": 16,
+        "resolution": "480p",
+        "aspectRatio": "16:9",
+        "fps": 24
+      },
+      "segmentIndex": 2,
+      "extendsFrom": 1,
+      "references": [
+        {
+          "tag": "@Shaz",
+          "kind": "character",
+          "sourceTag": "@Image 1",
+          "assetKey": "asset:master-render:shaz-v1"
+        },
+        {
+          "tag": "@Sister",
+          "kind": "character",
+          "sourceTag": "@Image 3",
+          "assetKey": "asset:master-render:sister-v1"
+        },
+        {
+          "tag": "@kitchen",
+          "kind": "location",
+          "sourceTag": "@Loc 1",
+          "assetKey": "asset:location-plate:kitchen-v1"
+        }
+      ],
+      "shots": [
+        {
+          "shotNumber": 1,
+          "startSec": 0,
+          "endSec": 6,
+          "sceneId": "2.1",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Shaz"
+          ],
+          "action": "@Shaz marches to the window, the glass held out in front of him.",
+          "sfx": [],
+          "cut": "Hard cut.",
+          "dialogue": {
+            "speaker": "@Shaz",
+            "line": "{She never once laughed at me.}",
+            "mode": "voiceover"
+          }
+        },
+        {
+          "shotNumber": 2,
+          "startSec": 6,
+          "endSec": 10,
+          "sceneId": "2.2",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Sister"
+          ],
+          "action": "@Sister copies his pose at the window.",
+          "sfx": [
+            "chair creak"
+          ],
+          "cut": "Hard cut.",
+          "dialogue": {
+            "speaker": "@Shaz",
+            "line": "{Good people can still do bad things.}",
+            "mode": "voiceover"
+          }
+        },
+        {
+          "shotNumber": 3,
+          "startSec": 10,
+          "endSec": 16,
+          "sceneId": "2.3",
+          "locationTag": "@kitchen",
+          "cast": [
+            "@Shaz",
+            "@Sister"
+          ],
+          "action": "@Shaz and @Sister stand still together at the window in afternoon light.",
+          "sfx": [],
+          "cut": "Hard cut.",
+          "dialogue": {
+            "speaker": "@Shaz",
+            "line": "{You are what you think about, sunglasses kid.}",
+            "mode": "voiceover"
+          }
+        }
+      ]
+    }
+  ],
+  "totalRuntimeSec": 46,
+  "assumptions": [
+    "Approved asset keys are placeholders until Shaz approves renders and plates."
+  ]
+}
