@@ -71,6 +71,7 @@ import { PerformanceStatsError, loadPerformanceNote, noNumbersPromptText } from 
 export const STUDIO_ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const KIT_ROOT = path.resolve(STUDIO_ROOT, "../../v3/public/format-repositories/shaz-puppet-runtime-v1");
 export const DEFAULT_CONFIG_PATH = path.join(STUDIO_ROOT, "studio.config.json");
+export const STORY_RENDER_TIMEOUT_MS = 900_000;
 const root = KIT_ROOT;
 
 /**
@@ -113,6 +114,18 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   if (scriptFlow !== "room" && scriptFlow !== "single") {
     throw new Error(`Invalid studio.config.json scriptFlow '${scriptFlow}': expected "room" (3 drafts + judge) or "single".`);
   }
+  const directorAgent = parsed?.directorAgent === undefined ? writerAgent : parsed.directorAgent;
+  if (directorAgent !== "agy" && directorAgent !== "claude") {
+    throw new Error(`Invalid studio.config.json directorAgent '${directorAgent}': expected "agy" or "claude".`);
+  }
+  const directorModel = parsed?.directorModel === undefined ? null : parsed.directorModel;
+  if (directorModel !== null && (typeof directorModel !== "string" || !directorModel.trim())) {
+    throw new Error(`Invalid studio.config.json directorModel '${directorModel}': expected a model id or null.`);
+  }
+  const directorEffort = parsed?.directorEffort === undefined ? "high" : parsed.directorEffort;
+  if (!["low", "medium", "high", "max"].includes(directorEffort)) {
+    throw new Error(`Invalid studio.config.json directorEffort '${directorEffort}': expected low, medium, high or max.`);
+  }
   const judgeAgent = parsed?.judgeAgent === undefined ? JUDGE_DEFAULTS.judgeAgent : parsed.judgeAgent;
   if (judgeAgent !== "agy" && judgeAgent !== "claude") {
     throw new Error(`Invalid studio.config.json judgeAgent '${judgeAgent}': expected "claude" or "agy".`);
@@ -145,6 +158,9 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
     pickMode,
     noPickAction,
     writerAgent,
+    directorAgent,
+    directorModel,
+    directorEffort,
     judgeAgent,
     judgeModel,
     judgeEffort,
@@ -1314,7 +1330,7 @@ async function produceGroundedCandidateRun({
       });
       directorAttempts = directed.attempts.length;
 
-      d.execute("node", [runnerPath, "render-story", `--run=${runId}`], { cwd: root });
+      d.execute("node", [runnerPath, "render-story", `--run=${runId}`], { cwd: root, timeoutMs: STORY_RENDER_TIMEOUT_MS });
       qualityReport = JSON.parse(await fs.readFile(path.join(runDirectory, STORY_REPORT_FILE), "utf8"));
       if (qualityReport.status !== "pass") {
         throw new Error(`${STORY_REPORT_FILE} status is '${qualityReport.status}', expected 'pass'`);

@@ -12,10 +12,13 @@ import { STORY_AREAS } from "../newsmcp.mjs";
 import { loadLedger, recordTopic } from "../content-ledger.mjs";
 import { CandidateSkipError } from "../errors.mjs";
 import {
+  DEFAULT_CONFIG_PATH,
+  STORY_RENDER_TIMEOUT_MS,
   assertStoryImageQueries,
   buildAuthorPrompt,
   buildTargetedImageQueries,
   findTopStories,
+  loadStudioConfig,
   runDailyBatch,
   sourceStoryMedia,
 } from "../studio-daily.mjs";
@@ -244,6 +247,72 @@ test("runDailyBatch alerts Telegram & stops on 0 fresh stories or AgentUnavailab
     });
     assert.equal(res.status, "dry-run-success");
     assert.equal((await loadLedger(ledgerPath)).entries.length, 0);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("loadStudioConfig reads directorAgent and studio.config.json uses agy", async () => {
+  const cfg = await loadStudioConfig(DEFAULT_CONFIG_PATH);
+  assert.equal(cfg.directorAgent, "agy");
+  assert.equal(cfg.directorModel, null);
+  assert.ok(STORY_RENDER_TIMEOUT_MS >= 900_000, "render-story timeout must exceed 5 minutes");
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-cfg-test-"));
+  try {
+    const custom = path.join(tmpDir, "studio.config.json");
+    await fs.writeFile(custom, JSON.stringify({
+      writerAgent: "agy",
+      directorAgent: "claude",
+      directorModel: "claude-opus-5-5",
+      directorEffort: "medium",
+      agentTimeoutMs: 600_000,
+      maxScriptAttempts: 3,
+      batchSize: 1,
+    }));
+    const loaded = await loadStudioConfig(custom);
+    assert.equal(loaded.directorAgent, "claude");
+    assert.equal(loaded.directorModel, "claude-opus-5-5");
+    assert.equal(loaded.directorEffort, "medium");
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("runDailyBatch passes extended render timeout to render-story", async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-render-timeout-"));
+  const ledgerPath = path.join(tmpDir, "published-topics.json");
+  const testEnv = { ...process.env, WIGGLY_STUDIO_HOME: tmpDir };
+  let renderOpts = null;
+  try {
+    await runDailyBatch({
+      count: 1,
+      dryRun: true,
+      ledgerPath,
+      env: testEnv,
+      deps: {
+        findTopStories: async () => [{ source: "mock", topic: { eventId: "evt_t", title: "Timeout Guard" } }],
+        fetchArticleForTopic: async () => ({ url: "https://example.com/t", fetchedAt: new Date().toISOString(), sha256: "t", title: "Timeout Guard", text: "Article body ".repeat(40) }),
+        authorShazScript: async () => ({ title: "Timeout Guard", backgroundId: "living-room" }),
+        compileDialogueText: () => "Short timeout test.",
+        sourceStoryMedia: async () => [],
+        synthesizeShazVoice: async ({ outputPath }) => fs.writeFile(outputPath, Buffer.from("wav")),
+        resolveRunDirectory: (_root, runId) => path.join(tmpDir, runId),
+        execute: (_cmd, args, opts) => {
+          const runArg = args.find((a) => a.startsWith("--run="))?.split("=")[1];
+          const runDir = runArg ? path.join(tmpDir, runArg) : null;
+          if (args[1] === "render-story") renderOpts = opts;
+          if (runDir) { fsSync.mkdirSync(runDir, { recursive: true }); fakeKitStep(runDir, args[1]); }
+        },
+        assertScriptAligned: () => ({ ok: true, coverage: 1, matchedCount: 1, totalCount: 1, unmatchedWords: [], words: [], segments: [] }),
+        planStory: fakePlanStory,
+        validateVerticalDeliverable: async ({ verticalVideoPath, sha256Fn }) => ({
+          file: path.basename(verticalVideoPath), sha256: await sha256Fn(verticalVideoPath), width: 1080, height: 1920, durationSeconds: 30, bytes: 4,
+        }),
+        sendApprovalVideo: async () => ({ messageId: 1 }),
+        sendTelegramMessage: async () => ({}),
+      },
+    });
+    assert.ok(renderOpts && renderOpts.timeoutMs >= STORY_RENDER_TIMEOUT_MS, `expected timeoutMs >= ${STORY_RENDER_TIMEOUT_MS}, got ${renderOpts?.timeoutMs}`);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
