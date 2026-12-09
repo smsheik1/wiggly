@@ -231,6 +231,11 @@ export async function planStoryWithAgent({
   });
   const readDirs = [...new Set([directorDir, ...photoPaths.map((p) => path.dirname(p))])];
 
+  const directorAgent = config.directorAgent || config.writerAgent || "agy";
+  const directorModel = config.directorModel !== undefined
+    ? config.directorModel
+    : (directorAgent === "claude" ? config.judgeModel : undefined);
+
   const attempts = [];
   let problems = null;
   let lastPayload = null;
@@ -240,8 +245,8 @@ export async function planStoryWithAgent({
     let raw;
     try {
       raw = await askAgentFn(prompt, {
-        agent: config.directorAgent || "claude",
-        model: config.directorModel || config.judgeModel,
+        agent: directorAgent,
+        ...(directorModel ? { model: directorModel } : {}),
         effort: config.directorEffort || "high",
         timeoutMs: config.agentTimeoutMs || 600_000,
         requireJson: true,
@@ -265,8 +270,8 @@ export async function planStoryWithAgent({
       await fs.writeFile(path.join(runDirectory, STORY_DIRECTOR_RECEIPT), `${JSON.stringify({
         schemaVersion: 1,
         director: "story-agent",
-        agent: config.directorAgent || "claude",
-        model: config.directorModel || config.judgeModel || null,
+        agent: directorAgent,
+        model: directorModel ?? null,
         attempts,
       }, null, 2)}\n`);
       return { plan, attempts };

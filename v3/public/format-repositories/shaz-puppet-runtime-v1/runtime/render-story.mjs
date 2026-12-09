@@ -287,7 +287,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
         : null;
       const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
       // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
-      const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, fps: FPS }) : null;
+      const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, shotDurationFrames: durationFrames, fps: FPS }) : null;
       // Each close-up gets a designed look and layout: the director's choice (top.closeup), else a look that
       // rotates by day (and steps on within a video), so chibi never looks the same twice running.
       const closeupChoice = schedule
@@ -308,7 +308,10 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
           const lifeNow = lifeTrack?.[g] ?? null;
           const activePose = lifeNow ? { ...basePose, poseRuntime: withLife(basePose.poseRuntime, lifeNow) } : basePose;
           const key = `${basePose.id}:${pf.frame}:${mouth ?? "src"}${lifeKey(lifeNow)}`;
-          if (!shazCache.has(key)) shazCache.set(key, await placeShaz(await drawRig(activePose, pf.frame, mouth)));
+          if (!shazCache.has(key)) {
+            shazCache.set(key, await placeShaz(await drawRig(activePose, pf.frame, mouth)));
+            if (shazCache.size > 64) shazCache.delete(shazCache.keys().next().value);
+          }
           const top = await renderKenBurnsFrame({
             sourceBuffer: photo, sourceWidth: srcW, sourceHeight: srcH, targetWidth: W, targetHeight: SEAM,
             motion: shot.top.motion, localFrame: f, durationFrames,
@@ -327,16 +330,28 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
           let wi = -1;
           cue.words.forEach((w, i) => { if (ms >= w.startMs) wi = i; });
           const ck = `${cueIndex}:${wi}`;
-          if (!capCache.has(ck)) capCache.set(ck, await renderSubtitlePhrase({ phraseWords: cue.words, activeWordIndex: wi }));
+          if (!capCache.has(ck)) {
+            capCache.set(ck, await renderSubtitlePhrase({ phraseWords: cue.words, activeWordIndex: wi }));
+            if (capCache.size > 64) capCache.delete(capCache.keys().next().value);
+          }
           layers.push({ input: capCache.get(ck), left: 0, top: layout.captionTopY });
         }
         await writeFrame(await sharp(base).composite(layers).raw().toBuffer());
       }
     }
-  } finally {
+  } catch (err) {
     ffmpeg.stdin.end();
+    await ffmpegDone.catch(() => {});
+    await fs.rm(silentPath, { force: true }).catch(() => {});
+    throw err;
   }
-  await ffmpegDone;
+  ffmpeg.stdin.end();
+  try {
+    await ffmpegDone;
+  } catch (err) {
+    await fs.rm(silentPath, { force: true }).catch(() => {});
+    throw err;
+  }
   if (preview) {
     const out = path.join(runDirectory, preview.out);
     const from = preview.fromFrame / FPS;

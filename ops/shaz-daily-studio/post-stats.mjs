@@ -264,11 +264,13 @@ async function readJsonIfExists(file) {
  * so post-stats.json keeps it for the "what worked lately" note. Unknown stays null.
  */
 export async function readRunFacts(runDir) {
-  const [story, script, render] = await Promise.all([
+  const [story, script, storyRender, legacyRender] = await Promise.all([
     readJsonIfExists(path.join(runDir, "story.json")).catch(() => null),
     readJsonIfExists(path.join(runDir, "script.json")).catch(() => null),
+    readJsonIfExists(path.join(runDir, "story-render-report.json")).catch(() => null),
     readJsonIfExists(path.join(runDir, "render-report.json")).catch(() => null),
   ]);
+  const render = storyRender ?? legacyRender;
   const facts = {
     area: typeof story?.area === "string" && story.area ? story.area : null,
     franchise: typeof story?.franchise === "string" && story.franchise ? story.franchise : null,

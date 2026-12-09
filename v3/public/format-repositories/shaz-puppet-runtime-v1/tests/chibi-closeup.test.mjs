@@ -63,11 +63,27 @@ test("the director's look and layout choice is used; --look still wins; otherwis
   for (const l of CLOSEUP_LOOKS) assert.ok(l.mood && l.mood.length > 5, `${l.id} needs a mood so the director can pick it`);
 });
 
-test("chibi close-up headlines wrap to at most two short lines", () => {
-  for (const h of ["Tesla stock fell 8%", "SpaceX merger talks are off", "Wow"]) {
+test("chibi close-up headlines wrap evenly and stay inside the 1080px frame without clipping", async () => {
+  for (const h of ["Tesla stock fell 8%", "SpaceX merger talks are off", "Wow", "NEW ANNOUNCEMENT TODAY HERE!"]) {
     const lines = headlineLines(h);
     assert.ok(lines.length <= 2, `${h} -> ${lines.length} lines`);
     assert.equal(lines.join(" "), h);
+  }
+  assert.deepEqual(headlineLines("NEW ANNOUNCEMENT TODAY HERE!"), ["NEW ANNOUNCEMENT", "TODAY HERE!"]);
+  const { closeupFrame } = await prepareChibiCloseup({ root: KIT_ROOT });
+  const wideShot = { id: "shot-wide", top: { type: "card", card: { badge: "BREAKING", headline: "NEW ANNOUNCEMENT TODAY HERE!" } } };
+  for (const look of [CLOSEUP_LOOKS[0], CLOSEUP_LOOKS[5]]) {
+    const png = await closeupFrame(wideShot, "Timeline 1_0013.png", 60, [6, 10, 14, 18], look);
+    const band = await sharp(png).extract({ left: 0, top: CHIBI_CLOSEUP.headlineY, width: CHIBI_CLOSEUP.width, height: 280 }).raw().toBuffer({ resolveWithObject: true });
+    // Outermost 12px margins must remain background colour (headline never touches or clips off frame edges).
+    const bgHex = look.background.replace("#", "");
+    const bgRgb = [parseInt(bgHex.slice(0, 2), 16), parseInt(bgHex.slice(2, 4), 16), parseInt(bgHex.slice(4, 6), 16)];
+    for (let y = 0; y < band.info.height; y += 1) {
+      for (const x of [0, 5, CHIBI_CLOSEUP.width - 6, CHIBI_CLOSEUP.width - 1]) {
+        const idx = (y * band.info.width + x) * band.info.channels;
+        assert.deepEqual([band.data[idx], band.data[idx + 1], band.data[idx + 2]], bgRgb, `${look.id}: headline spilled to x=${x}, y=${y}`);
+      }
+    }
   }
 });
 
@@ -105,6 +121,14 @@ test("close-up headline words land on the frame Shaz says them, in reading order
   assert.equal(frames[3], 332 - 287, "'8%' pops when it is said");
   assert.ok(frames[2] > frames[1] && frames[2] < frames[3], "unspoken 'fell' pops a beat after 'stock'");
   for (let i = 1; i < frames.length; i += 1) assert.ok(frames[i] > frames[i - 1], "words appear in reading order");
+
+  // Guardrail (2026-12-09): a headline word spoken 15s later in another shot must not pull pop frames past the close-up.
+  const bounded = headlinePopFrames("Tesla merger canceled", [at("later", 300), at("Tesla", 700), at("canceled", 720)], {
+    shotStartFrame: 200,
+    shotDurationFrames: 72,
+    fps,
+  });
+  assert.ok(bounded.every((f) => f < 72), `expected all words inside 72-frame shot, got ${bounded}`);
 });
 
 test("close-up headline is built word by word: before a word's pop it is not drawn", async () => {

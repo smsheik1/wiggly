@@ -85,13 +85,27 @@ export function chibiCloseupPlacement(box, layout = CHIBI_CLOSEUP) {
 /** Splits a headline into at most two lines of about maxChars, breaking at a space. */
 export function headlineLines(text, maxChars = CHIBI_CLOSEUP.headlineMaxLineChars) {
   const words = String(text).trim().split(/\s+/);
+  if (words.length <= 1 || words.join(" ").length <= maxChars) return [words.join(" ")];
   const lines = [""];
   for (const w of words) {
     const cur = lines.at(-1);
     if (cur && (cur + " " + w).length > maxChars && lines.length < 2) lines.push(w);
     else lines[lines.length - 1] = cur ? `${cur} ${w}` : w;
   }
-  return lines;
+  if (lines.length === 2 && lines[1].length <= maxChars) return lines;
+  // Greedy split left line 2 too long (e.g. short first word + long tail); pick the most balanced space split.
+  let best = lines;
+  let bestScore = Infinity;
+  for (let k = 1; k < words.length; k += 1) {
+    const a = words.slice(0, k).join(" ");
+    const b = words.slice(k).join(" ");
+    const score = Math.max(a.length, b.length) * 100 + Math.abs(a.length - b.length);
+    if (score < bestScore) {
+      bestScore = score;
+      best = [a, b];
+    }
+  }
+  return best;
 }
 
 const norm = (w) => String(w).toLowerCase().replace(/['’]s$/, "").replace(/[^a-z0-9%]/g, "");
@@ -101,14 +115,14 @@ const norm = (w) => String(w).toLowerCase().replace(/['’]s$/, "").replace(/[^a
  * when he says it during the shot, otherwise a beat after the word before. Always in reading order.
  * spoken = caption words [{text, startMs}] (numbers already as digits, "8%").
  */
-export function headlinePopFrames(headline, spoken, { shotStartFrame, fps, firstAt = POP.badgeAt + POP.hold * 2 }) {
+export function headlinePopFrames(headline, spoken, { shotStartFrame, shotDurationFrames = Infinity, fps, firstAt = POP.badgeAt + POP.hold * 2 }) {
   const words = String(headline).trim().split(/\s+/);
   const heard = spoken.map((w) => ({ key: norm(w.text), frame: Math.round((w.startMs / 1000) * fps) - shotStartFrame }));
   const frames = [];
   let prev = firstAt - POP.wordGap;
   let from = 0;
   for (const word of words) {
-    const i = heard.findIndex((h, k) => k >= from && h.key === norm(word) && h.frame >= 0);
+    const i = heard.findIndex((h, k) => k >= from && h.key === norm(word) && h.frame >= 0 && h.frame < shotDurationFrames);
     let at = prev + POP.wordGap;
     if (i >= 0) {
       at = Math.max(heard[i].frame, prev + POP.hold);
@@ -214,40 +228,53 @@ async function buildShotPieces(top, wordFrames, placement, layout, look) {
   const ink = look.sticker.ink ?? layout.ink;
   const words = String(card.headline).trim().split(/\s+/);
   const lines = headlineLines(card.headline, layout.headlineMaxLineChars);
-  const lineH = layout.headlineFontSize * (chips ? 1.3 : 1.12);
-  const pad = 22;
-  const space = layout.headlineFontSize * 0.3 + (chips ? pad : 0);
+  const barPadding = look.sticker.kind === "ribbon" ? 150 : 90;
+  const maxTextW = chips ? W - 80 : W - 60 - barPadding;
 
-  let pieces = await Promise.all(words.map((w) => textPiece(w, layout.headlineFontSize, ink, face)));
-  if (chips) {
-    // Each word on its own chip, alternating sticker colour and white (like the reference's word stickers).
-    pieces = await Promise.all(pieces.map(async (p, i) => {
-      const cw = p.info.width + pad * 2; const chh = p.info.height + pad * 1.4;
-      const fill = i % 2 === 0 ? look.sticker.color : "#FFFFFF";
-      const data = await sharp(Buffer.from(stickerSvg("bar", cw, Math.round(chh), fill)))
-        .composite([{ input: p.data, left: pad, top: Math.round(pad * 0.7) }]).png().toBuffer();
-      return { data, info: { width: cw, height: Math.round(chh) } };
-    }));
-  }
-  const wordPieces = [];
-  let wi = 0; let widest = 0;
-  lines.forEach((line, li) => {
-    const n = line.split(" ").length;
-    const row = pieces.slice(wi, wi + n);
-    const rowW = row.reduce((s2, p) => s2 + p.info.width, 0) + space * (n - 1);
-    widest = Math.max(widest, rowW);
-    let x = (W - rowW) / 2;
-    row.forEach((p, k) => {
-      const tilt = chips ? ((wi + k) % 2 === 0 ? look.sticker.tilt : -look.sticker.tilt) : look.sticker.tilt;
-      wordPieces.push({ img: p.data, w: p.info.width, h: p.info.height, cx: x + p.info.width / 2, cy: layout.headlineY + 22 + lineH * (li + 0.5), at: wordFrames[wi + k], tilt });
-      x += p.info.width + space;
+  const layoutHeadline = async (fontSize) => {
+    const scaleRatio = fontSize / layout.headlineFontSize;
+    const lineH = fontSize * (chips ? 1.3 : 1.12);
+    const pad = Math.max(8, Math.round(22 * scaleRatio));
+    const space = fontSize * 0.3 + (chips ? pad : 0);
+    let pieces = await Promise.all(words.map((w) => textPiece(w, fontSize, ink, face)));
+    if (chips) {
+      // Each word on its own chip, alternating sticker colour and white (like the reference's word stickers).
+      pieces = await Promise.all(pieces.map(async (p, i) => {
+        const cw = p.info.width + pad * 2; const chh = p.info.height + pad * 1.4;
+        const fill = i % 2 === 0 ? look.sticker.color : "#FFFFFF";
+        const data = await sharp(Buffer.from(stickerSvg("bar", cw, Math.round(chh), fill)))
+          .composite([{ input: p.data, left: pad, top: Math.round(pad * 0.7) }]).png().toBuffer();
+        return { data, info: { width: cw, height: Math.round(chh) } };
+      }));
+    }
+    const wordPieces = [];
+    let wi = 0; let widest = 0;
+    lines.forEach((line, li) => {
+      const n = line.split(" ").length;
+      const row = pieces.slice(wi, wi + n);
+      const rowW = row.reduce((s2, p) => s2 + p.info.width, 0) + space * (n - 1);
+      widest = Math.max(widest, rowW);
+      let x = (W - rowW) / 2;
+      row.forEach((p, k) => {
+        const tilt = chips ? ((wi + k) % 2 === 0 ? look.sticker.tilt : -look.sticker.tilt) : look.sticker.tilt;
+        wordPieces.push({ img: p.data, w: p.info.width, h: p.info.height, cx: x + p.info.width / 2, cy: layout.headlineY + 22 + lineH * (li + 0.5), at: wordFrames[wi + k], tilt });
+        x += p.info.width + space;
+      });
+      wi += n;
     });
-    wi += n;
-  });
+    return { wordPieces, widest, lineH };
+  };
+
+  let fitted = await layoutHeadline(layout.headlineFontSize);
+  if (fitted.widest > maxTextW) {
+    const shrunk = Math.max(32, Math.floor(layout.headlineFontSize * (maxTextW / fitted.widest)));
+    fitted = await layoutHeadline(shrunk);
+  }
+  const { wordPieces, widest, lineH } = fitted;
 
   let bar = null;
   if (!chips) {
-    const barW = Math.min(W - 60, Math.round(widest + (look.sticker.kind === "ribbon" ? 150 : 90)));
+    const barW = Math.min(W - 60, Math.round(widest + barPadding));
     const barH = Math.round(lines.length * lineH + 44);
     bar = { img: await sharp(Buffer.from(stickerSvg(look.sticker.kind, barW, barH, look.sticker.color))).png().toBuffer(), w: barW, h: barH, cx: W / 2, cy: layout.headlineY + barH / 2, at: Math.min(...wordFrames) - POP.hold };
   }

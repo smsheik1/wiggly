@@ -71,8 +71,8 @@ test("the agent gets the photo sheet, every photo, the timed cut points and the 
   assert.ok(prompt.includes("police car outside the house"), "prompt carries what each photo was searched for");
   assert.match(prompt, /CUT 66 \(phrase end\)/);
   assert.match(prompt, /Never pick a photo by its file order/);
-  assert.equal(options.agent, "claude");
-  assert.equal(options.model, "claude-opus-5-5");
+  assert.equal(options.agent, "agy");
+  assert.equal(options.model, undefined, "agy default must not inherit judgeModel (claude-opus-5-5)");
   assert.equal(options.requireJson, true);
   assert.ok(options.readDirs.includes(path.join(runDirectory, "director")));
   assert.ok(options.readDirs.includes(path.join(runDirectory, "media")));
@@ -129,6 +129,29 @@ test("an unavailable agent stops at once (no retries, no fallback plan)", async 
     (err) => err instanceof AgentUnavailableError,
   );
   assert.equal(calls, 1);
+});
+
+test("directorAgent routes to explicit claude or agy with its own model config", async () => {
+  const runDirectory = await makeRun();
+  const seen = [];
+  await planStoryWithAgent({
+    runDirectory,
+    transcript: TRANSCRIPT,
+    totalFrames: TOTAL,
+    config: { directorAgent: "claude", judgeModel: "claude-opus-5-5" },
+    askAgentFn: async (_prompt, options) => { seen.push(options); return plan(); },
+  });
+  await planStoryWithAgent({
+    runDirectory,
+    transcript: TRANSCRIPT,
+    totalFrames: TOTAL,
+    config: { directorAgent: "agy", directorModel: "gemini-4-hydrogen-xhigh", judgeModel: "claude-opus-5-5" },
+    askAgentFn: async (_prompt, options) => { seen.push(options); return plan(); },
+  });
+  assert.equal(seen[0].agent, "claude");
+  assert.equal(seen[0].model, "claude-opus-5-5");
+  assert.equal(seen[1].agent, "agy");
+  assert.equal(seen[1].model, "gemini-4-hydrogen-xhigh");
 });
 
 test("refuses to direct a run without photos", async () => {
