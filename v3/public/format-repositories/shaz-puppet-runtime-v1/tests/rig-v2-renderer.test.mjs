@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +10,7 @@ import {
   applyToPoint,
   localMatrix,
 } from "../runtime/vendor/scene_transforms.mjs";
+import { createPoseRuntime } from "../runtime/pose-recipe.mjs";
 
 import {
   READ_PAINT_ORDER,
@@ -23,7 +26,10 @@ import {
   fillEnclosedOutline,
   fieldGridForManifest,
   hideUpperBackBangPatch,
+  loadAssetRegistration,
+  loadManifest,
   propStageMatrix,
+  renderRigFrame,
   tightStageMatrix,
 } from "../runtime/rig-v2-renderer.mjs";
 
@@ -363,4 +369,82 @@ test("neutral hands are matted behind opaque sleeve pixels", async () => {
   const { data } = await sharp(clipped).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   assert.equal(data[(5 * 4) + 3], 0);
   assert.equal(data[(15 * 4) + 3], 255);
+});
+
+test("partial eyelids fill unpainted enclosed eye interiors without spilling outside the ring", async () => {
+  const partialEye = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">'
+      + '<circle cx="20" cy="20" r="14" fill="none" stroke="black" stroke-width="4"/>'
+      + '<path d="M7 20 H33" stroke="black" stroke-width="3"/>'
+      + '<path d="M8 21 A12 12 0 0 0 32 21 Z" fill="white"/>'
+      + "</svg>",
+  );
+  const filled = await fillEnclosedOutline(
+    partialEye,
+    40,
+    40,
+    { r: 226, g: 128, b: 91, alpha: 255 },
+    true,
+    { barrierDilation: 0, bleedIntoStroke: 2, skipIfNoInterior: true },
+  );
+  const { data } = await sharp(filled).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const rgba = (x, y) => [...data.slice((y * 40 + x) * 4, (y * 40 + x) * 4 + 4)];
+  assert.deepEqual(rgba(20, 13), [226, 128, 91, 255], "unpainted top eyelid interior is filled solid");
+  assert.deepEqual(rgba(20, 27), [255, 255, 255, 255], "lower sclera remains white");
+  assert.equal(rgba(2, 2)[3], 0, "exterior stays transparent");
+  assert.equal(rgba(20, 3)[3], 0, "outer rim does not get an opaque halo");
+
+  const alreadyFilled = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30">'
+      + '<circle cx="15" cy="15" r="10" fill="white" stroke="black" stroke-width="3"/>'
+      + "</svg>",
+  );
+  const untouched = await fillEnclosedOutline(
+    alreadyFilled,
+    30,
+    30,
+    { r: 226, g: 128, b: 91, alpha: 255 },
+    true,
+    { barrierDilation: 0, bleedIntoStroke: 2, skipIfNoInterior: true },
+  );
+  assert.equal(untouched, alreadyFilled, "fully filled eyes return unmodified");
+});
+
+test("think pose fills left-eye upper eyelid solidly so hair never shows inside the eye", async () => {
+  const kitRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+  const manifest = await loadManifest(path.join(kitRoot, "rig-v2", "runtime.json"));
+  const recipe = JSON.parse(await fs.readFile(path.join(kitRoot, "poses", "authored", "think.json"), "utf8"));
+  const rendered = await renderRigFrame({
+    manifest,
+    frame: 25,
+    assetRoot: path.join(kitRoot, "rig-v2", "assets"),
+    poseRuntime: createPoseRuntime(manifest, recipe),
+    outputWidth: 2560,
+    outputHeight: 1440,
+    stageView: { scale: 1.33, offset: [0.12, 0.142] },
+    background: { r: 0, g: 0, b: 0, alpha: 0 },
+    includeLayerBuffers: true,
+  });
+  const leftEye = rendered.analysisLayers.find((layer) => (
+    layer.nodePath.endsWith("/Left_Eye") && layer.variant === "main"
+  ));
+  assert.ok(leftEye?.eyeClearanceMask);
+  const [eyeRaw, maskRaw] = await Promise.all([
+    sharp(leftEye.input).ensureAlpha().raw().toBuffer(),
+    sharp(leftEye.eyeClearanceMask).ensureAlpha().raw().toBuffer(),
+  ]);
+  let transparentInside = 0;
+  let eyelidPixels = 0;
+  for (let offset = 0; offset < maskRaw.length; offset += 4) {
+    if (maskRaw[offset + 3] <= 24) continue;
+    if (eyeRaw[offset + 3] <= 24) transparentInside += 1;
+    if (eyeRaw[offset + 3] === 255
+      && eyeRaw[offset] === 226
+      && eyeRaw[offset + 1] === 128
+      && eyeRaw[offset + 2] === 91) {
+      eyelidPixels += 1;
+    }
+  }
+  assert.ok(eyelidPixels > 10000, `expected upper and lower eyelids filled, measured ${eyelidPixels}`);
+  assert.ok(transparentInside <= 200, `expected eye envelope to be opaque, found ${transparentInside} transparent pixels`);
 });
