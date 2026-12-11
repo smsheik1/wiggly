@@ -4,11 +4,19 @@
 import { applyControlState, controlStateForNode } from "./pose-recipe.mjs";
 import { POSE_START_FRAME, recipeFrameForShot } from "./pose-frames.mjs";
 
-export const TRANSITION_FRAMES = 3;
+export const TRANSITION_FRAMES = 5;
 const THINK_TRANSITION_FRAMES = 4;
 const BREATH_PERIOD_FRAMES = 48; // 2.0s cycle at 24 fps, quantized on twos (13 symmetric levels)
 const BREATH_RAMP_FRAMES = 8;
-const EXIT_SETTLE_WEIGHTS = Object.freeze([0.02, 0.80, 0.94]);
+
+// Hand-keyed animator exit chart (anticipation -> tucked elbow + wrist drag -> waist pass -> weight overshoot -> soft cushion).
+const EXIT_ANIMATOR_PHASES = Object.freeze([
+  { body: 0.015, head: 0.025, upperLead: 0.03, forePrimary: 0.008, foreSecondary: 0.015, dragScale: 0.15, tuckScale: 0.0, overshootScale: 0.0, drawToTarget: false },
+  { body: 0.36, head: 0.26, upperLead: 0.80, forePrimary: 0.20, foreSecondary: 0.28, dragScale: 1.0, tuckScale: 1.0, overshootScale: 0.0, drawToTarget: false },
+  { body: 0.78, head: 0.68, upperLead: 0.96, forePrimary: 0.76, foreSecondary: 0.66, dragScale: 0.0, tuckScale: 0.65, overshootScale: 0.0, drawToTarget: true },
+  { body: 0.98, head: 0.94, upperLead: 1.0, forePrimary: 0.98, foreSecondary: 0.96, dragScale: 0.0, tuckScale: 0.15, overshootScale: 1.0, drawToTarget: true },
+  { body: 1.0, head: 1.01, upperLead: 1.0, forePrimary: 1.0, foreSecondary: 1.0, dragScale: 0.0, tuckScale: 0.0, overshootScale: 0.35, drawToTarget: true },
+]);
 
 const ARM_OR_FACE_BREATH_PARTS = Object.freeze({
   "Shaz_Rig-P": { dy: -0.045, rot: 0.55 },
@@ -223,11 +231,95 @@ function holdAmplitudeForPose(pose, shotPoseId, localFrame) {
   return smoothstep((localFrame - settledLocal) / BREATH_RAMP_FRAMES);
 }
 
+/** Builds one animator return-to-neutral breakdown frame using drag, elbow tuck, asymmetry, and cushion overshoot. */
+function animatorExitRuntime(fromRuntime, fromFrame, toRuntime, toFrame, phase) {
+  const clampedFrom = Math.min(fromRuntime.recipe.durationFrames, fromFrame);
+  const clampedTo = Math.min(toRuntime.recipe.durationFrames, toFrame);
+  const armMetrics = (side) => {
+    const upperDelta = rotationForControl(toRuntime.recipe, `${side}_Arm_Pivot-P`, clampedTo)
+      - rotationForControl(fromRuntime.recipe, `${side}_Arm_Pivot-P`, clampedFrom);
+    const foreDelta = rotationForControl(toRuntime.recipe, `${side}_Forearm_Pivot-P`, clampedTo)
+      - rotationForControl(fromRuntime.recipe, `${side}_Forearm_Pivot-P`, clampedFrom);
+    const swingsShoulder = Math.abs(upperDelta) > 10;
+    const bendsForearm = Math.abs(foreDelta) > 20;
+    return {
+      swingsShoulder,
+      bendsForearm,
+      upperTuckDeg: swingsShoulder ? Math.sign(upperDelta) * 6 * phase.tuckScale : 0,
+      foreDragDeg: (swingsShoulder && bendsForearm) ? -Math.sign(foreDelta) * 11 * phase.dragScale : 0,
+      overshootDeg: bendsForearm ? Math.sign(foreDelta) * 3.0 * phase.overshootScale : 0,
+    };
+  };
+  const rightArm = armMetrics("Right");
+  const leftArm = armMetrics("Left");
+  // When only one shoulder moves (or both move), give subtle lead/trail asymmetry instead of twin lockstep.
+  const leftIsPrimary = leftArm.swingsShoulder && !rightArm.swingsShoulder;
+  const pickToDrawing = phase.drawToTarget;
+
+  return {
+    recipe: pickToDrawing ? toRuntime.recipe : fromRuntime.recipe,
+    recipeSha256: `${fromRuntime.recipeSha256}->${toRuntime.recipeSha256}:anim(${phase.body.toFixed(2)})`,
+    deformationSourceFrameAtFrame() {
+      return pickToDrawing
+        ? toRuntime.deformationSourceFrameAtFrame(clampedTo)
+        : fromRuntime.deformationSourceFrameAtFrame(clampedFrom);
+    },
+    propsAtFrame() {
+      return pickToDrawing ? toRuntime.propsAtFrame(clampedTo) : fromRuntime.propsAtFrame(clampedFrom);
+    },
+    resolveDrawing(node) {
+      return pickToDrawing
+        ? toRuntime.resolveDrawing(node, clampedTo)
+        : fromRuntime.resolveDrawing(node, clampedFrom);
+    },
+    sampleNodeAtFrame(node, columns) {
+      const left = fromRuntime.sampleNodeAtFrame(node, columns, clampedFrom);
+      const right = toRuntime.sampleNodeAtFrame(node, columns, clampedTo);
+      const name = node.path.split("/").at(-1);
+      let weight = phase.body;
+      let extraRot = 0;
+
+      if (name === "Head_Movement-P" || name === "Hair") {
+        weight = phase.head;
+      } else if (name === "Right_Arm_Pivot-P") {
+        weight = rightArm.swingsShoulder ? phase.upperLead : phase.body;
+        extraRot = rightArm.upperTuckDeg;
+      } else if (name === "Left_Arm_Pivot-P") {
+        weight = leftArm.swingsShoulder ? phase.upperLead : phase.body;
+        extraRot = leftArm.upperTuckDeg;
+      } else if (name === "Arms_Master-P") {
+        weight = phase.upperLead;
+      } else if (name === "Right_Forearm_Pivot-P" || name === "Right_Hand-P") {
+        weight = leftIsPrimary ? phase.foreSecondary : phase.forePrimary;
+        if (name === "Right_Forearm_Pivot-P") extraRot = rightArm.foreDragDeg + rightArm.overshootDeg;
+      } else if (name === "Left_Forearm_Pivot-P" || name === "Left_Hand-P") {
+        weight = leftIsPrimary ? phase.forePrimary : phase.foreSecondary;
+        if (name === "Left_Forearm_Pivot-P") extraRot = leftArm.foreDragDeg + leftArm.overshootDeg;
+      }
+
+      if (node.type === "PEG" || node.type === "READ") {
+        const cLeft = controlStateForNode(left);
+        const cRight = controlStateForNode(right);
+        return applyControlState(pickToDrawing ? right : left, {
+          position: cLeft.position.map((v, i) => mix(v, cRight.position[i], weight)),
+          rotation: mix(cLeft.rotation, cRight.rotation, weight) + extraRot,
+          scale: cLeft.scale.map((v, i) => mix(v, cRight.scale[i], weight)),
+          skew: mix(cLeft.skew, cRight.skew, weight),
+          opacity: mix(cLeft.opacity, cRight.opacity, weight),
+          flipHorizontal: pickToDrawing ? cRight.flipHorizontal : cLeft.flipHorizontal,
+          flipVertical: pickToDrawing ? cRight.flipVertical : cLeft.flipVertical,
+        });
+      }
+      return { ...right, attrs: mixAttrValue(left.attrs, right.attrs, phase.body) };
+    },
+  };
+}
+
 /**
  * Builds the continuous per-frame Shaz pose evaluation plan for every frame in `shots`.
- * Bridges shot boundaries with crisp, solid transitions (`TRANSITION_FRAMES = 3` using a brief
- * release -> tucked drop -> cushion settle on exits, and `think`'s artist-authored chest lift),
- * keeping held poses rock-solid by default (`breath = false`) with no idle body wobble.
+ * Bridges shot boundaries cleanly (`EXIT_ANIMATOR_PHASES` with drag, elbow tuck, asymmetry, and
+ * follow-through cushion on neutral returns; `think`'s artist chest lift on `think`), keeping held
+ * poses solid by default (`breath = false`) with no idle body wobble.
  */
 export function buildShotPoseTrack({ shots, registry, neutralPose, breath = false }) {
   const track = [];
@@ -305,17 +397,13 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = fals
           }
           cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
         } else if (isNeutral) {
-          // Return to neutral cleanly: 1f subtle release -> 1f tucked drop past waist (skips 9-o'clock wing) -> 1f soft settle.
-          const weight = EXIT_SETTLE_WEIGHTS[f] ?? 1;
-          runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, weight, {
-            overlap: f > 0,
-            directWeight: true,
-            handDelay: 0.5,
-          });
+          // Return to neutral like a hand-keyed animator: anticipation -> elbow tuck + drag -> waist pass -> weight overshoot -> soft cushion.
+          const phase = EXIT_ANIMATOR_PHASES[f] ?? EXIT_ANIMATOR_PHASES.at(-1);
+          runtime = animatorExitRuntime(prev.runtime, prev.frame, targetRuntime, targetFrame, phase);
           cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
         } else if (f === 0) {
           // Entry: 1f gentle ease out of previous pose before replaying the target gesture's authored timing intact.
-          runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, 0.02, {
+          runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, 0.015, {
             overlap: false,
             directWeight: true,
             handDelay: 0.5,

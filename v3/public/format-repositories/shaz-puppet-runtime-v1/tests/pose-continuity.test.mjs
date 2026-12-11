@@ -157,7 +157,7 @@ test("buildShotPoseTrack bridges adjacent shots smoothly, protects think eyes/OL
   assert.equal(neutralKeys.size, 1, "neutral-listening hold must stay rock-solid without idle sway wobble");
 });
 
-test("exiting raised gesture to neutral leads with upper arm and drops cleanly to waist cushion in 3 frames", async () => {
+test("exiting raised gesture to neutral uses elbow-tuck drag, asymmetry, and soft follow-through cushion", async () => {
   const { scene, columns, registry } = await loadRigAndPoses();
   const neutralPose = registry.byId.get("neutral-listening");
   const aha = registry.byId.get("aha");
@@ -188,12 +188,14 @@ test("exiting raised gesture to neutral leads with upper arm and drops cleanly t
     return (cur - start) / (end - start);
   };
 
-  // Frame 20 eases gently; frame 21 drops straight past 9-o'clock wing cleanly to waist (~80%) with upper arm leading.
-  assert.ok(armFrac(20) < 0.1, "cut frame must ease cleanly without snapping");
-  assert.ok(armFrac(21) > foreFrac(21), "upper arm must lead forearm back into torso");
-  assert.ok(foreFrac(21) >= 0.72, "exit must clear 9-o'clock flap smoothly down near waist");
-  assert.equal(track[21].runtime.resolveDrawing(rightHandNode, 1).drawing, "1");
-  assert.equal(track[23].cacheKey, "neutral-listening:1", "fourth frame lands squarely on solid neutral");
+  // f0 (20) releases subtly; f1 (21) tucks shoulder into ribs while forearm drags upward inside screen;
+  // f2 (22) passes hip pocket cleanly & swaps hand; f3 (23) gives subtle weight overshoot before f5 solid rest.
+  assert.ok(armFrac(20) < 0.08, "cut frame must ease cleanly without snapping");
+  assert.ok(armFrac(21) > 0.75 && foreFrac(21) < 0.15, "f1 must tuck elbow inward while forearm drags cleanly");
+  assert.equal(track[21].runtime.resolveDrawing(rightHandNode, 1).drawing, "9");
+  assert.equal(track[22].runtime.resolveDrawing(rightHandNode, 1).drawing, "1");
+  assert.ok(foreFrac(23) > 1.0, "f3 must carry slight pendulum weight overshoot before settling");
+  assert.equal(track[25].cacheKey, "neutral-listening:1", "sixth frame lands squarely on solid neutral");
 });
 
 test("continuity keeps renderer and pop-meter contract invariants intact", async () => {
@@ -204,7 +206,7 @@ test("continuity keeps renderer and pop-meter contract invariants intact", async
   assert.match(renderSrc, /buildShotPoseTrack/);
   assert.match(popSrc, /buildShotPoseTrack/);
   assert.doesNotMatch(renderSrc, /pose-blend|blendPoseRuntimes/);
-  assert.equal(TRANSITION_FRAMES, 3);
+  assert.equal(TRANSITION_FRAMES, 5);
   assert.equal(smoothstep(0), 0);
   assert.equal(smoothstep(1), 1);
 
