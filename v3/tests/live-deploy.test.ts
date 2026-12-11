@@ -59,6 +59,11 @@ assert.ok(
   "v3 deploy must not point the draft worker at a separate studio checkout.",
 );
 assert.ok(script.includes("wiggly-v3-mcp-draft"), "the MCP draft worker must have its own PM2 app name.");
+assert.ok(
+  script.includes('npm ci --prefix "$APP_DIR/studios/my-pixar-story-v2"') &&
+    script.indexOf("studios/my-pixar-story-v2") < script.indexOf("npm run test"),
+  "v3 deploy must install the bundled my-pixar-story studio before tests and the draft worker run.",
+);
 assert.ok(script.includes("npx convex deploy"), "v3 deploy must sync Convex functions before smoke.");
 for (const convexRuntimeValue of [
   "BRANDFETCH_API_KEY",

@@ -86,6 +86,11 @@ else
   npm install --workspaces=false --include=optional
 fi
 
+# The MCP draft worker runs the format studios committed under studios/.
+# Install each one from its own lockfile so the draft worker and the test suite can load them.
+rm -rf "$APP_DIR/studios/my-pixar-story-v2/node_modules"
+npm ci --prefix "$APP_DIR/studios/my-pixar-story-v2" --no-audit --no-fund
+
 for env_var in "${CONVEX_ACTION_ENV_VARS[@]}"; do
   if [ -n "${!env_var:-}" ]; then
     npx convex env set "$env_var" "${!env_var}" >/dev/null
