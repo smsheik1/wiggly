@@ -7,6 +7,7 @@ import { POSE_START_FRAME, recipeFrameForShot } from "./pose-frames.mjs";
 export const TRANSITION_FRAMES = 6;
 const BREATH_PERIOD_FRAMES = 48; // 2.0s cycle at 24 fps, quantized on twos (13 symmetric levels)
 const BREATH_RAMP_FRAMES = 8;
+const EXIT_OVERLAP_WEIGHTS = Object.freeze([0.018, 0.16, 0.42, 0.72, 0.91, 0.975]);
 
 const ARM_OR_FACE_BREATH_PARTS = Object.freeze({
   "Shaz_Rig-P": { dy: -0.045, rot: 0.55 },
@@ -112,9 +113,16 @@ export function withBreathHold(runtime, { breath = 0, amplitude = 1 } = {}) {
   };
 }
 
+function rotationForControl(recipe, controlName, frame) {
+  const keys = recipe?.controls?.[controlName];
+  if (!keys?.length) return 0;
+  return (keys.filter((k) => k.frame <= frame).at(-1) ?? keys[0]).rotation ?? 0;
+}
+
 /**
  * Smoothly transitions all rig PEG controls and deformers from `(fromRuntime, fromFrame)` to
- * `(toRuntime, toFrame)` using cubic smoothstep. Drawings switch cleanly at midpoint unless pinned.
+ * `(toRuntime, toFrame)`. Supports hierarchical arm overlap so elbows tuck into the torso cleanly
+ * instead of swinging rigidly outward, and delays wrist hand swaps until the forearm clears mid-swing.
  */
 export function bridgePoseRuntimes(
   fromRuntime,
@@ -122,17 +130,41 @@ export function bridgePoseRuntimes(
   toRuntime,
   toFrame,
   progress,
-  { drawingSource = "auto" } = {},
+  {
+    drawingSource = "auto",
+    overlap = false,
+    handDelay = 0.5,
+    directWeight = false,
+  } = {},
 ) {
-  const eased = smoothstep(progress);
+  const eased = directWeight ? Math.max(0, Math.min(1, progress)) : smoothstep(progress);
   const clampedFrom = Math.min(fromRuntime.recipe.durationFrames, fromFrame);
   const clampedTo = Math.min(toRuntime.recipe.durationFrames, toFrame);
   const pickToDrawing = drawingSource === "target"
     ? true
     : (drawingSource === "source" ? false : eased >= 0.5);
+  const pickToHand = drawingSource === "target"
+    ? true
+    : (drawingSource === "source" ? false : eased >= handDelay);
+
+  const upperWeight = overlap ? Math.min(1, eased * 1.45) : eased;
+  const foreWeight = overlap ? Math.max(0, (eased - 0.10) / 0.90) : eased;
+  const trailForearm = overlap
+    ? {
+        Left: Math.abs(
+          rotationForControl(toRuntime.recipe, "Left_Arm_Pivot-P", clampedTo)
+            - rotationForControl(fromRuntime.recipe, "Left_Arm_Pivot-P", clampedFrom),
+        ) > 10,
+        Right: Math.abs(
+          rotationForControl(toRuntime.recipe, "Right_Arm_Pivot-P", clampedTo)
+            - rotationForControl(fromRuntime.recipe, "Right_Arm_Pivot-P", clampedFrom),
+        ) > 10,
+      }
+    : { Left: false, Right: false };
+
   return {
     recipe: pickToDrawing ? toRuntime.recipe : fromRuntime.recipe,
-    recipeSha256: `${fromRuntime.recipeSha256}->${toRuntime.recipeSha256}@${eased.toFixed(3)}`,
+    recipeSha256: `${fromRuntime.recipeSha256}->${toRuntime.recipeSha256}@${eased.toFixed(3)}${overlap ? ":ov" : ""}`,
     deformationSourceFrameAtFrame() {
       return pickToDrawing
         ? toRuntime.deformationSourceFrameAtFrame(clampedTo)
@@ -142,22 +174,36 @@ export function bridgePoseRuntimes(
       return pickToDrawing ? toRuntime.propsAtFrame(clampedTo) : fromRuntime.propsAtFrame(clampedFrom);
     },
     resolveDrawing(node) {
-      return pickToDrawing
+      const name = node.path.split("/").at(-1);
+      const isHand = name === "Left_Hand" || name === "Right_Hand";
+      const pick = isHand ? pickToHand : pickToDrawing;
+      return pick
         ? toRuntime.resolveDrawing(node, clampedTo)
         : fromRuntime.resolveDrawing(node, clampedFrom);
     },
     sampleNodeAtFrame(node, columns) {
       const left = fromRuntime.sampleNodeAtFrame(node, columns, clampedFrom);
       const right = toRuntime.sampleNodeAtFrame(node, columns, clampedTo);
+      const name = node.path.split("/").at(-1);
+      let weight = eased;
+      if (overlap) {
+        if (name === "Left_Arm_Pivot-P" || name === "Right_Arm_Pivot-P" || name === "Arms_Master-P") {
+          weight = upperWeight;
+        } else if (name === "Right_Forearm_Pivot-P" || name === "Right_Hand-P") {
+          weight = trailForearm.Right ? foreWeight : eased;
+        } else if (name === "Left_Forearm_Pivot-P" || name === "Left_Hand-P") {
+          weight = trailForearm.Left ? foreWeight : eased;
+        }
+      }
       if (node.type === "PEG" || node.type === "READ") {
         const cLeft = controlStateForNode(left);
         const cRight = controlStateForNode(right);
         return applyControlState(pickToDrawing ? right : left, {
-          position: cLeft.position.map((v, i) => mix(v, cRight.position[i], eased)),
-          rotation: mix(cLeft.rotation, cRight.rotation, eased),
-          scale: cLeft.scale.map((v, i) => mix(v, cRight.scale[i], eased)),
-          skew: mix(cLeft.skew, cRight.skew, eased),
-          opacity: mix(cLeft.opacity, cRight.opacity, eased),
+          position: cLeft.position.map((v, i) => mix(v, cRight.position[i], weight)),
+          rotation: mix(cLeft.rotation, cRight.rotation, weight),
+          scale: cLeft.scale.map((v, i) => mix(v, cRight.scale[i], weight)),
+          skew: mix(cLeft.skew, cRight.skew, weight),
+          opacity: mix(cLeft.opacity, cRight.opacity, weight),
           flipHorizontal: pickToDrawing ? cRight.flipHorizontal : cLeft.flipHorizontal,
           flipVertical: pickToDrawing ? cRight.flipVertical : cLeft.flipVertical,
         });
@@ -239,7 +285,7 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = true
         } else if (prev.id === "think") {
           // Ease off chin without snapping drawings at f=0, then drop via think@5 -> think@4 before blending.
           if (f === 0) {
-            runtime = bridgePoseRuntimes(prev.runtime, prev.frame, prevThinkOpen, 5, 0.25, { drawingSource: "source" });
+            runtime = bridgePoseRuntimes(prev.runtime, prev.frame, prevThinkOpen, 5, 0.15, { drawingSource: "source" });
             renderFrame = prev.frame;
           } else if (f === 1) {
             runtime = prevThinkOpen;
@@ -248,18 +294,22 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = true
             runtime = bridgePoseRuntimes(prevThinkOpen, 4, targetRuntime, targetFrame, 0.25, { drawingSource: "source" });
             renderFrame = 4;
           } else if (f === 3) {
-            runtime = bridgePoseRuntimes(prevThinkOpen, 3, targetRuntime, targetFrame, 0.55);
+            runtime = bridgePoseRuntimes(prevThinkOpen, 3, targetRuntime, targetFrame, 0.55, { overlap: true });
             renderFrame = targetFrame;
           } else if (f === 4) {
-            runtime = bridgePoseRuntimes(prevThinkOpen, 1, targetRuntime, targetFrame, 0.78);
+            runtime = bridgePoseRuntimes(prevThinkOpen, 1, targetRuntime, targetFrame, 0.78, { overlap: true });
             renderFrame = targetFrame;
           } else {
-            runtime = bridgePoseRuntimes(prevThinkOpen, 1, targetRuntime, targetFrame, 0.94);
+            runtime = bridgePoseRuntimes(prevThinkOpen, 1, targetRuntime, targetFrame, 0.94, { overlap: true });
             renderFrame = targetFrame;
           }
         } else {
-          const progress = (f + 1) / (TRANSITION_FRAMES + 1);
-          runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, progress);
+          const weight = EXIT_OVERLAP_WEIGHTS[f] ?? 1;
+          runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, weight, {
+            overlap: true,
+            directWeight: true,
+            handDelay: isNeutral ? 0.68 : 0.45,
+          });
         }
         cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
       }

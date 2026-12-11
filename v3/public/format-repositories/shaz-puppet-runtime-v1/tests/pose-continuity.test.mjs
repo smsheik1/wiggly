@@ -161,6 +161,44 @@ test("buildShotPoseTrack bridges adjacent shots smoothly, protects think eyes/OL
   assert.ok(neutralKeys.size > 1, "neutral-listening hold must breathe instead of freezing on one image");
 });
 
+test("exiting raised gesture to neutral leads with upper arm and delays hand morph until forearm settles", async () => {
+  const { scene, columns, registry } = await loadRigAndPoses();
+  const neutralPose = registry.byId.get("neutral-listening");
+  const aha = registry.byId.get("aha");
+  const rightArmPeg = scene.nodes.find((node) => node.name === "Right_Arm_Pivot-P");
+  const rightForePeg = scene.nodes.find((node) => node.name === "Right_Forearm_Pivot-P");
+  const rightHandNode = scene.nodes.find((node) => node.name === "Right_Hand");
+  assert.ok(rightArmPeg && rightForePeg && rightHandNode);
+
+  const track = buildShotPoseTrack({
+    shots: [
+      { startFrame: 0, endFrameExclusive: 20, pose: "aha", top: { type: "none" } },
+      { startFrame: 20, endFrameExclusive: 32, pose: "neutral-listening", top: { type: "none" } },
+    ],
+    registry,
+    neutralPose,
+  });
+
+  const armFrac = (g) => {
+    const start = controlStateForNode(aha.poseRuntime.sampleNodeAtFrame(rightArmPeg, columns, 13)).rotation;
+    const end = controlStateForNode(neutralPose.poseRuntime.sampleNodeAtFrame(rightArmPeg, columns, 1)).rotation;
+    const cur = controlStateForNode(track[g].runtime.sampleNodeAtFrame(rightArmPeg, columns, 1)).rotation;
+    return (cur - start) / (end - start);
+  };
+  const foreFrac = (g) => {
+    const start = controlStateForNode(aha.poseRuntime.sampleNodeAtFrame(rightForePeg, columns, 13)).rotation;
+    const end = controlStateForNode(neutralPose.poseRuntime.sampleNodeAtFrame(rightForePeg, columns, 1)).rotation;
+    const cur = controlStateForNode(track[g].runtime.sampleNodeAtFrame(rightForePeg, columns, 1)).rotation;
+    return (cur - start) / (end - start);
+  };
+
+  // At midpoint (f=2 -> frame 22), shoulder leads elbow cleanly so arm folds down near ribs instead of flapping out.
+  assert.ok(armFrac(22) > foreFrac(22) + 0.15, "upper arm must lead forearm back into torso");
+  // Pointing hand ("9") holds until after midpoint (f=2), only becoming neutral ("1") once forearm drops (f=3).
+  assert.equal(track[22].runtime.resolveDrawing(rightHandNode, 1).drawing, "9");
+  assert.equal(track[23].runtime.resolveDrawing(rightHandNode, 1).drawing, "1");
+});
+
 test("continuity keeps renderer and pop-meter contract invariants intact", async () => {
   const [renderSrc, popSrc] = await Promise.all([
     fs.readFile(path.join(root, "runtime", "render-story.mjs"), "utf8"),
