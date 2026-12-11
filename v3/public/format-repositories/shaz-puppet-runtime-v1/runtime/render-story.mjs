@@ -22,6 +22,7 @@ import { validateRun, sha256, writeJson, readJson, probeMedia, measuredAudioDura
 import { FPS, validateStoryPlan } from "./story-plan.mjs";
 import { recipeFrameForShot } from "./pose-frames.mjs";
 import { buildLifeTrack, lifeKey, withLife } from "./life-layer.mjs";
+import { buildShotPoseTrack } from "./pose-continuity.mjs";
 
 /**
  * The one place the vertical story framing lives (Rule 11: the rig keeps scale 1 and no offset;
@@ -274,6 +275,11 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
   const lifeTrack = life
     ? buildLifeTrack({ words: transcript.words, totalFrames })
     : null;
+  const poseTrack = buildShotPoseTrack({
+    shots: plan.shots,
+    registry: v.registry,
+    neutralPose,
+  });
   const shazCache = new Map();
   const capCache = new Map();
   let g = 0;
@@ -303,14 +309,15 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
           base = await painter.closeupFrame(shot, schedule[f], f, wordFrames, closeupChoice.look);
         } else {
           const mouth = v.lipSync.frameDrawings[g] ?? null;
-          const pf = poseFrameFor(pose, shot.pose, f);
-          const basePose = pf.neutral ? neutralPose : pose;
+          const entry = poseTrack[g];
           const lifeNow = lifeTrack?.[g] ?? null;
-          const activePose = lifeNow ? { ...basePose, poseRuntime: withLife(basePose.poseRuntime, lifeNow) } : basePose;
-          const key = `${basePose.id}:${pf.frame}:${mouth ?? "src"}${lifeKey(lifeNow)}`;
+          const activePose = lifeNow
+            ? { ...entry.pose, poseRuntime: withLife(entry.runtime, lifeNow) }
+            : { ...entry.pose, poseRuntime: entry.runtime };
+          const key = `${entry.cacheKey}:${mouth ?? "src"}${lifeKey(lifeNow)}`;
           if (!shazCache.has(key)) {
-            shazCache.set(key, await placeShaz(await drawRig(activePose, pf.frame, mouth)));
-            if (shazCache.size > 64) shazCache.delete(shazCache.keys().next().value);
+            shazCache.set(key, await placeShaz(await drawRig(activePose, entry.frame, mouth)));
+            if (shazCache.size > 128) shazCache.delete(shazCache.keys().next().value);
           }
           const top = await renderKenBurnsFrame({
             sourceBuffer: photo, sourceWidth: srcW, sourceHeight: srcH, targetWidth: W, targetHeight: SEAM,

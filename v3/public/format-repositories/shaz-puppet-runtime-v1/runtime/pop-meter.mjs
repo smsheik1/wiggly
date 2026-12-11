@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import { validateRun, readJson } from "./run-common.mjs";
-import { poseFrameFor, prepareShazStage, STORY_PLAN_FILE } from "./render-story.mjs";
+import { prepareShazStage, STORY_PLAN_FILE } from "./render-story.mjs";
+import { buildShotPoseTrack } from "./pose-continuity.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SAMPLE_WIDTH = 480;
@@ -57,38 +58,46 @@ export async function measurePops({ root = KIT_ROOT, runDirectory, window = NEIG
   const neutralPose = v.registry.byId.get("neutral-listening");
   const { drawRig } = await prepareShazStage({ root, manifest: v.manifest, neutralPose });
 
-  // Which pose and recipe frame Shaz shows on every frame of the video.
-  const frames = [];
-  for (const shot of plan.shots) {
-    const pose = v.registry.byId.get(shot.pose) ?? neutralPose;
-    for (let f = 0; f < shot.endFrameExclusive - shot.startFrame; f += 1) {
-      const pf = poseFrameFor(pose, shot.pose, f);
-      frames.push({ pose: pf.neutral ? neutralPose : pose, recipeFrame: pf.frame, shotPose: shot.pose });
-    }
-  }
+  // Which pose, runtime, and recipe frame Shaz shows on every non-card frame of the video.
+  const frames = buildShotPoseTrack({ shots: plan.shots, registry: v.registry, neutralPose });
 
   const cache = new Map();
   const sample = async (g) => {
-    const { pose, recipeFrame } = frames[g];
-    const key = `${pose.id}:${recipeFrame}`;
-    if (!cache.has(key)) {
-      const png = await drawRig(pose, recipeFrame, REST_MOUTH);
-      cache.set(key, await sharp(png).flatten({ background: "#808080" }).resize(SAMPLE_WIDTH).greyscale().raw().toBuffer());
+    const entry = frames[g];
+    if (!entry) return null;
+    if (!cache.has(entry.cacheKey)) {
+      const activePose = { ...entry.pose, poseRuntime: entry.runtime };
+      const png = await drawRig(activePose, entry.frame, REST_MOUTH);
+      cache.set(entry.cacheKey, await sharp(png).flatten({ background: "#808080" }).resize(SAMPLE_WIDTH).greyscale().raw().toBuffer());
     }
-    return cache.get(key);
+    return cache.get(entry.cacheKey);
   };
 
-  const change = async (g) => frameChange(await sample(g - 1), await sample(g));
+  const change = async (g) => {
+    const prevSample = await sample(g - 1);
+    const currSample = await sample(g);
+    if (!prevSample || !currSample) return null;
+    return frameChange(prevSample, currSample);
+  };
   const cuts = [];
   for (let i = 1; i < plan.shots.length; i += 1) {
+    if (plan.shots[i - 1].top?.type === "card" || plan.shots[i].top?.type === "card") continue;
     const at = plan.shots[i].startFrame;
+    const atChange = await change(at);
+    if (atChange === null) continue;
     const before = [];
     const after = [];
     for (let d = 1; d <= window; d += 1) {
-      if (at - d >= 1) before.push(await change(at - d));
-      if (at + d < frames.length) after.push(await change(at + d));
+      if (at - d >= 1) {
+        const diff = await change(at - d);
+        if (diff !== null) before.push(diff);
+      }
+      if (at + d < frames.length) {
+        const diff = await change(at + d);
+        if (diff !== null) after.push(diff);
+      }
     }
-    cuts.push({ frame: at, from: plan.shots[i - 1].pose, to: plan.shots[i].pose, change: await change(at), before, after });
+    cuts.push({ frame: at, from: plan.shots[i - 1].pose, to: plan.shots[i].pose, change: atChange, before, after });
   }
   return summarizePops({ cuts });
 }
