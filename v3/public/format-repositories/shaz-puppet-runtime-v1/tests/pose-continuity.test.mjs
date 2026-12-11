@@ -139,29 +139,25 @@ test("buildShotPoseTrack bridges adjacent shots smoothly, protects think eyes/OL
     const eye = track[g].runtime.resolveDrawing(leftEyeNode, track[g].frame);
     assert.ok(eye && eye.drawing !== "5", `think entry frame ${g} must keep open eyes (got ${eye?.drawing})`);
   }
+  assert.deepEqual(track[21].runtime.resolveDrawing(leftEyeNode, track[21].frame), expectedOpenEye);
   assert.deepEqual(track[22].runtime.resolveDrawing(leftEyeNode, track[22].frame), expectedOpenEye);
   assert.deepEqual(track[23].runtime.resolveDrawing(leftEyeNode, track[23].frame), expectedOpenEye);
 
-  // Exiting think into aha: f=0 eases without popping drawings, then f=1..2 drop through think@5 -> think@4 (Left_Hand replaces OL_Hand).
-  assert.deepEqual(track.slice(81, 83).map((e) => e.frame), [5, 4]);
+  // Exiting think into aha: f=0 eases without popping drawings, f=1 lifts through think@5 (Left_Hand replaces OL_Hand).
+  assert.equal(track[81].frame, 5);
   assert.equal(track[81].runtime.resolveDrawing(olHandNode, track[81].frame), null);
   assert.deepEqual(track[81].runtime.resolveDrawing(leftHandNode, track[81].frame), expectedDropHand);
-  assert.equal(track[82].runtime.resolveDrawing(olHandNode, track[82].frame), null);
-  assert.deepEqual(track[82].runtime.resolveDrawing(leftHandNode, track[82].frame), expectedDropHand);
-
-  // Short aha shot (13 authored frames inside 40f hold) ramps subtle breathing after settling instead of freezing identically.
-  const settledCacheKeys = new Set(track.slice(95, 120).map((e) => e.cacheKey));
-  assert.ok(settledCacheKeys.size > 1, "held gesture past authored duration must breathe instead of freezing");
 
   // Card shot resets continuity: nulls inside card, clean neutral start without bleed after card.
   for (let g = 120; g < 140; g += 1) assert.equal(track[g], null);
   assert.equal(track[140].pose.id, "neutral-listening");
   assert.ok(!track[140].cacheKey.includes("->"), "post-card shot must not blend from card");
+  // Default track keeps held poses rock-solid with zero idle body sway wobble.
   const neutralKeys = new Set(track.slice(140, 170).map((e) => e.cacheKey));
-  assert.ok(neutralKeys.size > 1, "neutral-listening hold must breathe instead of freezing on one image");
+  assert.equal(neutralKeys.size, 1, "neutral-listening hold must stay rock-solid without idle sway wobble");
 });
 
-test("exiting raised gesture to neutral leads with upper arm and delays hand morph until forearm settles", async () => {
+test("exiting raised gesture to neutral leads with upper arm and drops cleanly to waist cushion in 3 frames", async () => {
   const { scene, columns, registry } = await loadRigAndPoses();
   const neutralPose = registry.byId.get("neutral-listening");
   const aha = registry.byId.get("aha");
@@ -192,11 +188,12 @@ test("exiting raised gesture to neutral leads with upper arm and delays hand mor
     return (cur - start) / (end - start);
   };
 
-  // At midpoint (f=2 -> frame 22), shoulder leads elbow cleanly so arm folds down near ribs instead of flapping out.
-  assert.ok(armFrac(22) > foreFrac(22) + 0.15, "upper arm must lead forearm back into torso");
-  // Pointing hand ("9") holds until after midpoint (f=2), only becoming neutral ("1") once forearm drops (f=3).
-  assert.equal(track[22].runtime.resolveDrawing(rightHandNode, 1).drawing, "9");
-  assert.equal(track[23].runtime.resolveDrawing(rightHandNode, 1).drawing, "1");
+  // Frame 20 eases gently; frame 21 drops straight past 9-o'clock wing cleanly to waist (~80%) with upper arm leading.
+  assert.ok(armFrac(20) < 0.1, "cut frame must ease cleanly without snapping");
+  assert.ok(armFrac(21) > foreFrac(21), "upper arm must lead forearm back into torso");
+  assert.ok(foreFrac(21) >= 0.72, "exit must clear 9-o'clock flap smoothly down near waist");
+  assert.equal(track[21].runtime.resolveDrawing(rightHandNode, 1).drawing, "1");
+  assert.equal(track[23].cacheKey, "neutral-listening:1", "fourth frame lands squarely on solid neutral");
 });
 
 test("continuity keeps renderer and pop-meter contract invariants intact", async () => {
@@ -207,7 +204,7 @@ test("continuity keeps renderer and pop-meter contract invariants intact", async
   assert.match(renderSrc, /buildShotPoseTrack/);
   assert.match(popSrc, /buildShotPoseTrack/);
   assert.doesNotMatch(renderSrc, /pose-blend|blendPoseRuntimes/);
-  assert.equal(TRANSITION_FRAMES, 6);
+  assert.equal(TRANSITION_FRAMES, 3);
   assert.equal(smoothstep(0), 0);
   assert.equal(smoothstep(1), 1);
 

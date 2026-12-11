@@ -279,7 +279,6 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
     shots: plan.shots,
     registry: v.registry,
     neutralPose,
-    breath: life,
   });
   const shazCache = new Map();
   const capCache = new Map();

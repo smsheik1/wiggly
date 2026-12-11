@@ -4,10 +4,11 @@
 import { applyControlState, controlStateForNode } from "./pose-recipe.mjs";
 import { POSE_START_FRAME, recipeFrameForShot } from "./pose-frames.mjs";
 
-export const TRANSITION_FRAMES = 6;
+export const TRANSITION_FRAMES = 3;
+const THINK_TRANSITION_FRAMES = 4;
 const BREATH_PERIOD_FRAMES = 48; // 2.0s cycle at 24 fps, quantized on twos (13 symmetric levels)
 const BREATH_RAMP_FRAMES = 8;
-const EXIT_OVERLAP_WEIGHTS = Object.freeze([0.018, 0.16, 0.42, 0.72, 0.91, 0.975]);
+const EXIT_SETTLE_WEIGHTS = Object.freeze([0.02, 0.80, 0.94]);
 
 const ARM_OR_FACE_BREATH_PARTS = Object.freeze({
   "Shaz_Rig-P": { dy: -0.045, rot: 0.55 },
@@ -224,10 +225,11 @@ function holdAmplitudeForPose(pose, shotPoseId, localFrame) {
 
 /**
  * Builds the continuous per-frame Shaz pose evaluation plan for every frame in `shots`.
- * Adjacent on-desk shots bridge smoothly across `TRANSITION_FRAMES`, and held poses breathe gently
- * on twos instead of freezing solid. Card shots (`top.type === "card"`) reset continuity.
+ * Bridges shot boundaries with crisp, solid transitions (`TRANSITION_FRAMES = 3` using a brief
+ * release -> tucked drop -> cushion settle on exits, and `think`'s artist-authored chest lift),
+ * keeping held poses rock-solid by default (`breath = false`) with no idle body wobble.
  */
-export function buildShotPoseTrack({ shots, registry, neutralPose, breath = true }) {
+export function buildShotPoseTrack({ shots, registry, neutralPose, breath = false }) {
   const track = [];
   let prev = null; // { id, runtime, frame, label } of last rendered on-desk frame
   let g = 0;
@@ -244,13 +246,19 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = true
     const isNeutral = shot.pose === "neutral-listening" || (basePose.recipe.durationFrames || 1) <= 1;
     const activePose = isNeutral ? neutralPose : basePose;
     const shouldBridge = Boolean(prev && prev.id !== activePose.id);
+    const bridgeCount = (activePose.id === "think" || prev?.id === "think")
+      ? THINK_TRANSITION_FRAMES
+      : TRANSITION_FRAMES;
     const prevThinkOpen = prev?.id === "think" ? withOpenEyes(prev.runtime, 7) : null;
     const targetThinkOpen = activePose.id === "think" ? withOpenEyes(activePose.poseRuntime, 7) : null;
     let lastInShot = null;
 
     for (let f = 0; f < durationFrames; f += 1, g += 1) {
       const thinkShifted = shouldBridge && activePose.id === "think";
-      const postBridgeFrame = thinkShifted ? Math.max(0, f - 4) : f;
+      const entryShifted = shouldBridge && !isNeutral && !thinkShifted;
+      const postBridgeFrame = thinkShifted
+        ? Math.max(0, f - THINK_TRANSITION_FRAMES)
+        : (entryShifted ? Math.max(0, f - 1) : f);
       const targetFrame = isNeutral
         ? 1
         : recipeFrameForShot(shot.pose, postBridgeFrame, activePose.recipe.durationFrames);
@@ -263,27 +271,25 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = true
       let renderFrame = targetFrame;
       let cacheKey = `${activePose.id}:${renderFrame}${breathLevel > 0 && steppedAmp > 0 ? `:b${Math.round(breathLevel * steppedAmp * 100)}` : ""}`;
 
-      if (shouldBridge && f < TRANSITION_FRAMES) {
+      if (shouldBridge && f < bridgeCount) {
         if (activePose.id === "think") {
-          // Ease slowly out of previous pose (preserving f=0 drawings) through think's chest lift (3..5) -> chin (7).
+          // Crisp artist chest lift: f0 eases gently out of previous pose -> f1: think@3 -> f2: think@4 -> f3: think@5 -> f4+: think@7.
           if (f === 0) {
-            runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetThinkOpen, 3, 0.16);
+            runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetThinkOpen, 3, 0.14);
             renderFrame = 3;
           } else if (f === 1) {
-            runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetThinkOpen, 3, 0.44);
+            runtime = targetThinkOpen;
             renderFrame = 3;
           } else if (f === 2) {
-            runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetThinkOpen, 4, 0.72);
+            runtime = targetThinkOpen;
             renderFrame = 4;
-          } else if (f === 3) {
-            runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetThinkOpen, 5, 0.96);
-            renderFrame = 5;
           } else {
-            runtime = targetRuntime;
-            renderFrame = targetFrame;
+            runtime = targetThinkOpen;
+            renderFrame = 5;
           }
+          cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
         } else if (prev.id === "think") {
-          // Ease off chin without snapping drawings at f=0, then drop via think@5 -> think@4 before blending.
+          // Drop OL_Hand off chin cleanly through think@5 -> think@4 before settling into target pose.
           if (f === 0) {
             runtime = bridgePoseRuntimes(prev.runtime, prev.frame, prevThinkOpen, 5, 0.15, { drawingSource: "source" });
             renderFrame = prev.frame;
@@ -291,27 +297,31 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = true
             runtime = prevThinkOpen;
             renderFrame = 5;
           } else if (f === 2) {
-            runtime = bridgePoseRuntimes(prevThinkOpen, 4, targetRuntime, targetFrame, 0.25, { drawingSource: "source" });
-            renderFrame = 4;
-          } else if (f === 3) {
-            runtime = bridgePoseRuntimes(prevThinkOpen, 3, targetRuntime, targetFrame, 0.55, { overlap: true });
-            renderFrame = targetFrame;
-          } else if (f === 4) {
-            runtime = bridgePoseRuntimes(prevThinkOpen, 1, targetRuntime, targetFrame, 0.78, { overlap: true });
+            runtime = bridgePoseRuntimes(prevThinkOpen, 4, targetRuntime, targetFrame, 0.78, { overlap: true, directWeight: true });
             renderFrame = targetFrame;
           } else {
-            runtime = bridgePoseRuntimes(prevThinkOpen, 1, targetRuntime, targetFrame, 0.94, { overlap: true });
+            runtime = bridgePoseRuntimes(prevThinkOpen, 1, targetRuntime, targetFrame, 0.94, { overlap: true, directWeight: true });
             renderFrame = targetFrame;
           }
-        } else {
-          const weight = EXIT_OVERLAP_WEIGHTS[f] ?? 1;
+          cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
+        } else if (isNeutral) {
+          // Return to neutral cleanly: 1f subtle release -> 1f tucked drop past waist (skips 9-o'clock wing) -> 1f soft settle.
+          const weight = EXIT_SETTLE_WEIGHTS[f] ?? 1;
           runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, weight, {
-            overlap: true,
+            overlap: f > 0,
             directWeight: true,
-            handDelay: isNeutral ? 0.68 : 0.45,
+            handDelay: 0.5,
           });
+          cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
+        } else if (f === 0) {
+          // Entry: 1f gentle ease out of previous pose before replaying the target gesture's authored timing intact.
+          runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, 0.02, {
+            overlap: false,
+            directWeight: true,
+            handDelay: 0.5,
+          });
+          cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t0`;
         }
-        cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
       }
 
       const entry = { pose: activePose, frame: renderFrame, runtime, cacheKey };
