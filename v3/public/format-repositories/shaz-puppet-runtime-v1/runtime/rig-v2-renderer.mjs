@@ -44,8 +44,12 @@ const ELEMENT_ASSET_IDS = Object.freeze({
 });
 
 const SHAZ_SKIN_COLOR = Object.freeze({ r: 255, g: 187, b: 152, alpha: 255 });
+const SHAZ_EYELID_COLOR = Object.freeze({ r: 226, g: 128, b: 91, alpha: 255 });
 const SHAZ_HOODIE_COLOR = Object.freeze({ r: 237, g: 113, b: 111, alpha: 255 });
 const OUTLINE_ALPHA_THRESHOLD = 24;
+// Match the 18px 1280x720 forehead-shade expansion (asset scale 0.192) in model-asset space
+// so high-res renders keep the same coverage without per-frame erosion overhead.
+const FOREHEAD_SHADE_EXPANSION_ASSET_PX = 94;
 
 // Rebuild the visible result of each source arm composite. Harmony's Auto-Patch
 // hides the construction overlap: only a clipped upper-arm colour bridge joins
@@ -230,7 +234,18 @@ async function readTightAsset(assetRoot, filename, registration, cache) {
   return { buffer: await cache.get(source), ...record };
 }
 
-async function fillEnclosedOutline(image, width, height, color, preserveOutline = true) {
+async function fillEnclosedOutline(
+  image,
+  width,
+  height,
+  color,
+  preserveOutline = true,
+  {
+    barrierDilation = 2,
+    bleedIntoStroke = 0,
+    skipIfNoInterior = false,
+  } = {},
+) {
   const { data, info } = await sharp(image)
     .ensureAlpha()
     .raw()
@@ -246,7 +261,7 @@ async function fillEnclosedOutline(image, width, height, color, preserveOutline 
   // TVG strokes are exported as independent antialiased segments. Close their
   // sub-pixel joins before flood filling so a visually closed collar remains a
   // closed shape in the raster mask.
-  for (let pass = 0; pass < 2; pass += 1) {
+  for (let pass = 0; pass < barrierDilation; pass += 1) {
     const expanded = barrier.slice();
     for (let pixel = 0; pixel < pixels; pixel += 1) {
       if (!barrier[pixel]) continue;
@@ -290,10 +305,58 @@ async function fillEnclosedOutline(image, width, height, color, preserveOutline 
     if (y > 0) enqueue(pixel - width);
     if (y + 1 < height) enqueue(pixel + width);
   }
+  let interiorCount = 0;
+  const interior = new Uint8Array(pixels);
+  for (let pixel = 0; pixel < pixels; pixel += 1) {
+    if (!exterior[pixel] && data[pixel * 4 + 3] <= OUTLINE_ALPHA_THRESHOLD) {
+      interior[pixel] = 1;
+      interiorCount += 1;
+    }
+  }
+  if (skipIfNoInterior && interiorCount === 0) return image;
+  let paintMask = null;
+  if (bleedIntoStroke > 0) {
+    const touchesExterior = new Uint8Array(pixels);
+    for (let pixel = 0; pixel < pixels; pixel += 1) {
+      if (!exterior[pixel]) continue;
+      const x = pixel % width;
+      const y = Math.floor(pixel / width);
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const nextX = x + dx;
+          const nextY = y + dy;
+          if (nextX >= 0 && nextX < width && nextY >= 0 && nextY < height) {
+            touchesExterior[nextY * width + nextX] = 1;
+          }
+        }
+      }
+    }
+    paintMask = interior.slice();
+    for (let pass = 0; pass < bleedIntoStroke; pass += 1) {
+      const next = paintMask.slice();
+      for (let pixel = 0; pixel < pixels; pixel += 1) {
+        if (!paintMask[pixel]) continue;
+        const x = pixel % width;
+        const y = Math.floor(pixel / width);
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const nextX = x + dx;
+            const nextY = y + dy;
+            if (nextX < 0 || nextX >= width || nextY < 0 || nextY >= height) continue;
+            const neighbor = nextY * width + nextX;
+            if (!exterior[neighbor] && !touchesExterior[neighbor]) next[neighbor] = 1;
+          }
+        }
+      }
+      paintMask = next;
+    }
+  }
   const fill = Buffer.alloc(pixels * 4);
   for (let pixel = 0; pixel < pixels; pixel += 1) {
-    if (exterior[pixel]
-      || (preserveOutline && data[pixel * 4 + 3] > OUTLINE_ALPHA_THRESHOLD)) continue;
+    const shouldPaint = paintMask
+      ? paintMask[pixel]
+      : (!exterior[pixel] && !(preserveOutline && data[pixel * 4 + 3] > OUTLINE_ALPHA_THRESHOLD));
+    if (!shouldPaint) continue;
     const offset = pixel * 4;
     fill[offset] = color.r;
     fill[offset + 1] = color.g;
@@ -824,6 +887,22 @@ async function renderRigFrame({
       }
       renderBuffer = await assetCache.get(derivedKey);
     }
+    const isEye = (nodePath.endsWith("/Left_Eye") || nodePath.endsWith("/Right_Eye"))
+      && variant === "main";
+    if (isEye) {
+      const derivedKey = `derived:${path.join(assetRoot, filename)}:eyelid-fill`;
+      if (!assetCache.has(derivedKey)) {
+        assetCache.set(derivedKey, fillEnclosedOutline(
+          asset.buffer,
+          asset.canvas.width,
+          asset.canvas.height,
+          SHAZ_EYELID_COLOR,
+          true,
+          { barrierDilation: 0, bleedIntoStroke: 2, skipIfNoInterior: true },
+        ));
+      }
+      renderBuffer = await assetCache.get(derivedKey);
+    }
     let renderAsset = {
       buffer: renderBuffer,
       canvas: asset.canvas,
@@ -868,8 +947,6 @@ async function renderRigFrame({
     )).png().toBuffer();
     let eyeClearanceMask = null;
     let eyeEnvelopePixelCount;
-    const isEye = (nodePath.endsWith("/Left_Eye") || nodePath.endsWith("/Right_Eye"))
-      && variant === "main";
     if (isEye) {
       const envelopeKey = `derived:${path.join(assetRoot, filename)}:round-eye-envelope:${
         deformation ? frame : "static"
@@ -898,9 +975,19 @@ async function renderRigFrame({
         assetCache,
       );
       if (!shadeAsset) throw new Error(`compiled asset is missing ${shadeFilename}`);
-      const shadeKey = `derived:${path.join(assetRoot, shadeFilename)}:forehead-shade`;
+      const shadeKey = `derived:${path.join(assetRoot, shadeFilename)}:forehead-shade-expanded`;
       if (!assetCache.has(shadeKey)) {
-        assetCache.set(shadeKey, extractHeadBaseForeheadShade(shadeAsset.buffer));
+        assetCache.set(shadeKey, (async () => {
+          const extracted = await extractHeadBaseForeheadShade(shadeAsset.buffer);
+          return {
+            ...extracted,
+            buffer: await expandFlatShade(
+              extracted.buffer,
+              extracted.shadeColor,
+              FOREHEAD_SHADE_EXPANSION_ASSET_PX,
+            ),
+          };
+        })());
       }
       const shade = await assetCache.get(shadeKey);
       foreheadShadePixelCount = shade.shadePixelCount;
@@ -913,7 +1000,7 @@ async function renderRigFrame({
         1,
         stageView,
       );
-      const transformedShade = await sharp(svgTransform(
+      const expandedShade = await sharp(svgTransform(
         shade.buffer,
         outputWidth,
         outputHeight,
@@ -921,7 +1008,6 @@ async function renderRigFrame({
         shadeAsset.canvas.width,
         shadeAsset.canvas.height,
       )).png().toBuffer();
-      const expandedShade = await expandFlatShade(transformedShade, shade.shadeColor, 18);
       const rearHair = layers.find((layer) => (
         layer.nodePath.endsWith("/Hair") && layer.variant === "main"
       ));
