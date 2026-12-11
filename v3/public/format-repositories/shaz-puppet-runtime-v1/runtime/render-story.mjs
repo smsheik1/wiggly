@@ -21,7 +21,7 @@ import { loadPerformanceApprovalsSync } from "./pose-approvals.mjs";
 import { validateRun, sha256, writeJson, readJson, probeMedia, measuredAudioDuration } from "./run-common.mjs";
 import { FPS, validateStoryPlan } from "./story-plan.mjs";
 import { recipeFrameForShot } from "./pose-frames.mjs";
-import { buildLifeTrack, lifeKey, voiceLoudness, withLife } from "./life-layer.mjs";
+import { buildLifeTrack, lifeKey, withLife } from "./life-layer.mjs";
 
 /**
  * The one place the vertical story framing lives (Rule 11: the rig keeps scale 1 and no offset;
@@ -185,8 +185,8 @@ export function storyCaptionCues(words) {
  * through this same render path, so one shot can be checked without re-rendering the whole video.
  */
 export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, preview = null, closeupLook = null, life = true }) {
-  // life: small voice-driven head nods, tilts, eyebrow lifts and blinks on top of every pose (runtime/life-layer.mjs),
-  // so Shaz is never frozen between gestures. Poses themselves are never mixed (2026-12-07: mixing looked terrible).
+  // life: natural eye blinks on top of poses (runtime/life-layer.mjs). Head/brow/hair offsets are disabled
+  // because moving the head without the body/arms caused a bobblehead look (2026-12-09). Poses never mix.
   // closeupLook: show a chosen look instead of the date's (for trying looks out); unknown ids fail loudly.
   const forcedLook = closeupLook ? CLOSEUP_LOOKS.find((l) => l.id === closeupLook) : null;
   if (closeupLook && !forcedLook) throw new Error(`unknown close-up look '${closeupLook}'; one of ${CLOSEUP_LOOKS.map((l) => l.id).join(", ")}`);
@@ -272,7 +272,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
   };
 
   const lifeTrack = life
-    ? buildLifeTrack({ words: transcript.words, loudness: voiceLoudness(v.audioPath, totalFrames), totalFrames })
+    ? buildLifeTrack({ words: transcript.words, totalFrames })
     : null;
   const shazCache = new Map();
   const capCache = new Map();

@@ -1,6 +1,6 @@
-// Guardrails for the life layer: Shaz must never stand frozen between gestures (2026-12-07: his body moved
-// only 25% of the time), the extra movement stays small, never touches the master peg (rule 11), and the
-// story renderer never goes back to mixing two poses together (that looked terrible).
+// Guardrails for the life layer: natural blinks without bobblehead head/brow/hair wobbles (2026-12-09:
+// moving Head_Movement-P without moving the body/arms looked like a bobblehead and clipped his chin),
+// master peg untouched (rule 11), and never mixing two poses together.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -15,29 +15,23 @@ function fakeSpeech() {
   for (let i = 0, ms = 200; ms < (TOTAL / FPS) * 1000 - 400; i += 1, ms += 320) {
     words.push({ word: i % 9 === 8 ? "end." : "word", startMs: ms, endMs: ms + 260 });
   }
-  const loudness = Array.from({ length: TOTAL }, (_, f) => 0.3 + 0.7 * Math.abs(Math.sin(f * 0.37) * Math.sin(f * 0.051)));
-  return { words, loudness, totalFrames: TOTAL };
+  return { words, totalFrames: TOTAL };
 }
 
 test("the life track is the same every time for the same voice", () => {
   assert.deepEqual(buildLifeTrack(fakeSpeech()), buildLifeTrack(fakeSpeech()));
 });
 
-test("Shaz is never frozen: his head moves in every second of talking", () => {
+test("no bobblehead: head, eyebrows and hair offsets stay strictly zero", () => {
   const track = buildLifeTrack(fakeSpeech());
-  for (let start = 0; start + FPS <= TOTAL; start += FPS) {
-    const keys = new Set(track.slice(start, start + FPS).map(lifeKey));
-    assert.ok(keys.size > 1, `no movement at all from frame ${start} to ${start + FPS}`);
+  for (const l of track) {
+    assert.equal(l.head.rot, 0, `head rotation offset leaked: ${l.head.rot}`);
+    assert.equal(l.head.y, 0, `head vertical offset leaked: ${l.head.y}`);
+    assert.equal(l.brows, 0, `eyebrow offset leaked: ${l.brows}`);
+    assert.equal(l.hair, 0, `hair offset leaked: ${l.hair}`);
   }
-});
-
-test("the movement stays small, well inside what the artist's gestures already do", () => {
-  for (const l of buildLifeTrack(fakeSpeech())) {
-    assert.ok(Math.abs(l.head.rot) <= 6, `head turns ${l.head.rot} degrees`);
-    assert.ok(Math.abs(l.head.y) <= 0.05, `head moves ${l.head.y}`);
-    assert.ok(l.brows >= 0 && l.brows <= 0.04, `eyebrows move ${l.brows}`);
-    assert.ok(Math.abs(l.hair) <= 6, `hair turns ${l.hair} degrees`);
-  }
+  assert.equal(lifeKey({ head: { rot: 0, y: 0 }, brows: 0, hair: 0, blink: false }), "");
+  assert.equal(lifeKey({ head: { rot: 0, y: 0 }, brows: 0, hair: 0, blink: true }), "|blink");
 });
 
 test("blinks are short and spaced out, like a person's", () => {
@@ -48,19 +42,24 @@ test("blinks are short and spaced out, like a person's", () => {
   for (const s of starts) assert.ok(track.slice(s, s + 4).filter((l) => l.blink).length <= 3, "a blink longer than 3 frames");
 });
 
-test("the life layer never moves the master peg or any part other than head, brows and hair", () => {
+test("withLife swaps eyes only during blinks and leaves all peg transforms untouched", () => {
   const sample = { marker: "untouched" };
   const runtime = {
     recipeSha256: "abc",
     sampleNodeAtFrame: () => sample,
-    resolveDrawing: () => ({ drawing: "1", file: "x-1.tvg" }),
+    resolveDrawing: (node) => ({ drawing: "1", file: `${node.path.split("/").at(-1)}-1.tvg` }),
   };
-  const life = buildLifeTrack(fakeSpeech()).find((l) => l.head.rot !== 0);
-  const wrapped = withLife(runtime, life);
-  for (const name of ["Shaz_Master-P", "Body-P", "Left_Arm-P", "Mouth"]) {
+  const track = buildLifeTrack(fakeSpeech());
+  const nonBlink = track.find((l) => !l.blink);
+  const blink = track.find((l) => l.blink);
+  assert.equal(withLife(runtime, nonBlink), runtime, "non-blink frames reuse the base pose runtime directly");
+  assert.equal(withLife(runtime, null), runtime, "no life means the pose is drawn exactly as authored");
+  const wrapped = withLife(runtime, blink);
+  for (const name of ["Shaz_Master-P", "Head_Movement-P", "Body-P", "Left_Arm-P", "Back_Hair-P", "Mouth"]) {
     assert.equal(wrapped.sampleNodeAtFrame({ path: `Top/${name}` }, [], 1), sample, `${name} was changed`);
   }
-  assert.equal(withLife(runtime, null), runtime, "no life means the pose is drawn exactly as authored");
+  assert.equal(wrapped.resolveDrawing({ path: "Top/Left_Pupil" }, 1), null);
+  assert.equal(wrapped.resolveDrawing({ path: "Top/Left_Eye" }, 1).drawing, "5");
 });
 
 test("the story renderer adds life on top of poses and never mixes two poses", () => {
