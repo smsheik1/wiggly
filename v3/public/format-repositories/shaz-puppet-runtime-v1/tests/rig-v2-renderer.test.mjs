@@ -448,3 +448,41 @@ test("think pose fills left-eye upper eyelid solidly so hair never shows inside 
   assert.ok(eyelidPixels > 10000, `expected upper and lower eyelids filled, measured ${eyelidPixels}`);
   assert.ok(transparentInside <= 200, `expected eye envelope to be opaque, found ${transparentInside} transparent pixels`);
 });
+
+test("high-res story renders keep full forehead-shade coverage without leaving a maroon stripe", async () => {
+  const kitRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+  const manifest = await loadManifest(path.join(kitRoot, "rig-v2", "runtime.json"));
+  const recipe = JSON.parse(await fs.readFile(path.join(kitRoot, "poses", "authored", "confident.json"), "utf8"));
+  const rendered = await renderRigFrame({
+    manifest,
+    frame: 5,
+    assetRoot: path.join(kitRoot, "rig-v2", "assets"),
+    poseRuntime: createPoseRuntime(manifest, recipe),
+    outputWidth: 2560,
+    outputHeight: 1440,
+    stageView: { scale: 1.33, offset: [0.12, 0.142] },
+    background: { r: 255, g: 255, b: 255, alpha: 1 },
+  });
+  const rearHair = rendered.receipt.layers.find((layer) => layer.nodePath.endsWith("/Hair"));
+  assert.ok(
+    rearHair.replacedForeheadShadowPixelCount > 100000,
+    `expected full-scale forehead shade replacement at 2560x1440, measured ${rearHair.replacedForeheadShadowPixelCount}`,
+  );
+  const { data } = await sharp(rendered.buffer)
+    .extract({ left: 1360, top: 350, width: 140, height: 100 })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  let maroonPixels = 0;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    if (data[offset] >= 65 && data[offset] <= 130
+      && data[offset + 1] >= 15 && data[offset + 1] <= 70
+      && data[offset + 2] >= 15 && data[offset + 2] <= 70) {
+      maroonPixels += 1;
+    }
+  }
+  assert.ok(
+    maroonPixels <= 300,
+    `expected dark maroon hairline wedge covered on forehead, measured ${maroonPixels} pixels`,
+  );
+});

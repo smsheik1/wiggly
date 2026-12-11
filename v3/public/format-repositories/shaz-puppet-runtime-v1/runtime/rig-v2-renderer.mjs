@@ -47,6 +47,9 @@ const SHAZ_SKIN_COLOR = Object.freeze({ r: 255, g: 187, b: 152, alpha: 255 });
 const SHAZ_EYELID_COLOR = Object.freeze({ r: 226, g: 128, b: 91, alpha: 255 });
 const SHAZ_HOODIE_COLOR = Object.freeze({ r: 237, g: 113, b: 111, alpha: 255 });
 const OUTLINE_ALPHA_THRESHOLD = 24;
+// Match the 18px 1280x720 forehead-shade expansion (asset scale 0.192) in model-asset space
+// so high-res renders keep the same coverage without per-frame erosion overhead.
+const FOREHEAD_SHADE_EXPANSION_ASSET_PX = 94;
 
 // Rebuild the visible result of each source arm composite. Harmony's Auto-Patch
 // hides the construction overlap: only a clipped upper-arm colour bridge joins
@@ -972,9 +975,19 @@ async function renderRigFrame({
         assetCache,
       );
       if (!shadeAsset) throw new Error(`compiled asset is missing ${shadeFilename}`);
-      const shadeKey = `derived:${path.join(assetRoot, shadeFilename)}:forehead-shade`;
+      const shadeKey = `derived:${path.join(assetRoot, shadeFilename)}:forehead-shade-expanded`;
       if (!assetCache.has(shadeKey)) {
-        assetCache.set(shadeKey, extractHeadBaseForeheadShade(shadeAsset.buffer));
+        assetCache.set(shadeKey, (async () => {
+          const extracted = await extractHeadBaseForeheadShade(shadeAsset.buffer);
+          return {
+            ...extracted,
+            buffer: await expandFlatShade(
+              extracted.buffer,
+              extracted.shadeColor,
+              FOREHEAD_SHADE_EXPANSION_ASSET_PX,
+            ),
+          };
+        })());
       }
       const shade = await assetCache.get(shadeKey);
       foreheadShadePixelCount = shade.shadePixelCount;
@@ -987,7 +1000,7 @@ async function renderRigFrame({
         1,
         stageView,
       );
-      const transformedShade = await sharp(svgTransform(
+      const expandedShade = await sharp(svgTransform(
         shade.buffer,
         outputWidth,
         outputHeight,
@@ -995,7 +1008,6 @@ async function renderRigFrame({
         shadeAsset.canvas.width,
         shadeAsset.canvas.height,
       )).png().toBuffer();
-      const expandedShade = await expandFlatShade(transformedShade, shade.shadeColor, 18);
       const rearHair = layers.find((layer) => (
         layer.nodePath.endsWith("/Hair") && layer.variant === "main"
       ));
