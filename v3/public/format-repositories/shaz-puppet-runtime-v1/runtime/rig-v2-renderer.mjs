@@ -50,6 +50,8 @@ const OUTLINE_ALPHA_THRESHOLD = 24;
 // Match the 18px 1280x720 forehead-shade expansion (asset scale 0.192) in model-asset space
 // so high-res renders keep the same coverage without per-frame erosion overhead.
 const FOREHEAD_SHADE_EXPANSION_ASSET_PX = 94;
+// Match Body / elbow-overlay stroke weight (~20-21px in tight model-asset space -> ~10.7px at 2560x1440 @ 1.33x).
+const SLEEVE_OUTLINE_ASSET_PX = 21;
 
 // Rebuild the visible result of each source arm composite. Harmony's Auto-Patch
 // hides the construction overlap: only a clipped upper-arm colour bridge joins
@@ -610,47 +612,117 @@ async function clipArtworkBehindMasks(artwork, masks, width, height) {
   };
 }
 
+function sleeveOutlineRadius(manifest, outputHeight, stageView) {
+  const sourceHeight = manifest?.stage?.resolution?.size?.[1] || 1080;
+  const pixelsPerModelUnit = manifest?.stage?.pixelPerModelUnitForVectorLayers || 0.288;
+  return SLEEVE_OUTLINE_ASSET_PX * pixelsPerModelUnit * (outputHeight / sourceHeight) * (stageView?.scale ?? 1);
+}
+
+function edt1d(f, n, out, v, z) {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -Infinity;
+  z[1] = Infinity;
+  for (let q = 1; q < n; q += 1) {
+    let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (k > 0 && s <= z[k]) {
+      k -= 1;
+      s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k += 1;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = Infinity;
+  }
+  k = 0;
+  for (let q = 0; q < n; q += 1) {
+    while (z[k + 1] < q) k += 1;
+    const dx = q - v[k];
+    out[q] = dx * dx + f[v[k]];
+  }
+}
+
 async function createFinishedSleeve(fillParts, overlay, width, height, outlineRadius = 3) {
   const parts = await Promise.all(fillParts.map((part) => (
     sharp(part).ensureAlpha().raw().toBuffer()
   )));
   const pixels = width * height;
   const unionAlpha = new Uint8Array(pixels);
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
   for (const part of parts) {
-    for (let pixel = 0; pixel < pixels; pixel += 1) {
-      unionAlpha[pixel] = Math.max(unionAlpha[pixel], part[pixel * 4 + 3]);
-    }
-  }
-  const stride = width + 1;
-  const integral = new Uint32Array((width + 1) * (height + 1));
-  for (let y = 0; y < height; y += 1) {
-    let row = 0;
-    for (let x = 0; x < width; x += 1) {
-      if (unionAlpha[y * width + x] > OUTLINE_ALPHA_THRESHOLD) row += 1;
-      integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1] + row;
+    for (let y = 0; y < height; y += 1) {
+      const rowStart = y * width;
+      for (let x = 0; x < width; x += 1) {
+        const pixel = rowStart + x;
+        const alpha = Math.max(unionAlpha[pixel], part[pixel * 4 + 3]);
+        unionAlpha[pixel] = alpha;
+        if (alpha > OUTLINE_ALPHA_THRESHOLD) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
     }
   }
   const output = Buffer.alloc(pixels * 4);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const pixel = y * width + x;
-      const alpha = unionAlpha[pixel];
-      if (alpha <= OUTLINE_ALPHA_THRESHOLD) continue;
-      const minX = Math.max(0, x - outlineRadius);
-      const minY = Math.max(0, y - outlineRadius);
-      const maxX = Math.min(width - 1, x + outlineRadius);
-      const maxY = Math.min(height - 1, y + outlineRadius);
-      const count = integral[(maxY + 1) * stride + maxX + 1]
-        - integral[minY * stride + maxX + 1]
-        - integral[(maxY + 1) * stride + minX]
-        + integral[minY * stride + minX];
-      const area = (maxX - minX + 1) * (maxY - minY + 1);
-      const boundary = count < area;
-      const offset = pixel * 4;
-      output[offset] = boundary ? 0 : SHAZ_HOODIE_COLOR.r;
-      output[offset + 1] = boundary ? 0 : SHAZ_HOODIE_COLOR.g;
-      output[offset + 2] = boundary ? 0 : SHAZ_HOODIE_COLOR.b;
-      output[offset + 3] = alpha;
+  if (maxX >= minX && maxY >= minY) {
+    const effectiveRadius = Number.isFinite(outlineRadius) ? Math.max(0, outlineRadius) : 0;
+    const pad = Math.ceil(effectiveRadius) + 2;
+    const bx0 = Math.max(0, minX - pad);
+    const bx1 = Math.min(width - 1, maxX + pad);
+    const by0 = Math.max(0, minY - pad);
+    const by1 = Math.min(height - 1, maxY + pad);
+    const bw = bx1 - bx0 + 1;
+    const bh = by1 - by0 + 1;
+    const inf = (bw + bh) * (bw + bh) + 1;
+    const distSq = new Float64Array(bw * bh);
+    const maxDim = Math.max(bw, bh);
+    const lineIn = new Float64Array(maxDim);
+    const lineOut = new Float64Array(maxDim);
+    const v = new Int32Array(maxDim);
+    const z = new Float64Array(maxDim + 1);
+
+    for (let lx = 0; lx < bw; lx += 1) {
+      const x = bx0 + lx;
+      for (let ly = 0; ly < bh; ly += 1) {
+        lineIn[ly] = unionAlpha[(by0 + ly) * width + x] > OUTLINE_ALPHA_THRESHOLD ? inf : 0;
+      }
+      edt1d(lineIn, bh, lineOut, v, z);
+      for (let ly = 0; ly < bh; ly += 1) {
+        distSq[ly * bw + lx] = lineOut[ly];
+      }
+    }
+    for (let ly = 0; ly < bh; ly += 1) {
+      const rowOffset = ly * bw;
+      for (let lx = 0; lx < bw; lx += 1) {
+        lineIn[lx] = distSq[rowOffset + lx];
+      }
+      edt1d(lineIn, bw, lineOut, v, z);
+      for (let lx = 0; lx < bw; lx += 1) {
+        distSq[rowOffset + lx] = lineOut[lx];
+      }
+    }
+
+    for (let y = minY; y <= maxY; y += 1) {
+      const rowOffset = (y - by0) * bw;
+      for (let x = minX; x <= maxX; x += 1) {
+        const pixel = y * width + x;
+        const alpha = unionAlpha[pixel];
+        if (alpha <= OUTLINE_ALPHA_THRESHOLD) continue;
+        const inkWeight = effectiveRadius <= 0
+          ? 0
+          : Math.max(0, Math.min(1, effectiveRadius + 0.5 - Math.sqrt(distSq[rowOffset + (x - bx0)])));
+        const fillWeight = 1 - inkWeight;
+        const offset = pixel * 4;
+        output[offset] = Math.round(SHAZ_HOODIE_COLOR.r * fillWeight);
+        output[offset + 1] = Math.round(SHAZ_HOODIE_COLOR.g * fillWeight);
+        output[offset + 2] = Math.round(SHAZ_HOODIE_COLOR.b * fillWeight);
+        output[offset + 3] = alpha;
+      }
     }
   }
   const finished = sharp(output, { raw: { width, height, channels: 4 } });
@@ -1069,6 +1141,7 @@ async function renderRigFrame({
         sleeveOverlay?.input ?? null,
         outputWidth,
         outputHeight,
+        sleeveOutlineRadius(manifest, outputHeight, stageView),
       );
       sleeve.compositeRole = "finished-sleeve-union";
       sleeve.sourceLayers = [
@@ -1260,5 +1333,6 @@ export {
   propStageMatrix,
   renderRigFrame,
   significantAlphaComponentCount,
+  sleeveOutlineRadius,
   tightStageMatrix,
 };
