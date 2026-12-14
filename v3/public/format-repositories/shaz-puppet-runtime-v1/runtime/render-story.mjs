@@ -22,6 +22,7 @@ import { validateRun, sha256, writeJson, readJson, probeMedia, measuredAudioDura
 import { FPS, validateStoryPlan } from "./story-plan.mjs";
 import { recipeFrameForShot } from "./pose-frames.mjs";
 import { buildLifeTrack, lifeKey, withLife } from "./life-layer.mjs";
+import { buildFaceTrack, faceKey, withFaceExpression } from "./face-layer.mjs";
 import { buildShotPoseTrack } from "./pose-continuity.mjs";
 
 /**
@@ -275,8 +276,10 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
   const lifeTrack = life
     ? buildLifeTrack({ words: transcript.words, totalFrames })
     : null;
+  const faceTrack = buildFaceTrack(plan.face, totalFrames);
   const poseTrack = buildShotPoseTrack({
     shots: plan.shots,
+    acting: plan.acting,
     registry: v.registry,
     neutralPose,
   });
@@ -310,11 +313,13 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
         } else {
           const mouth = v.lipSync.frameDrawings[g] ?? null;
           const entry = poseTrack[g];
+          const faceNow = faceTrack[g] ?? null;
           const lifeNow = lifeTrack?.[g] ?? null;
+          const facedRuntime = faceNow ? withFaceExpression(entry.runtime, faceNow) : entry.runtime;
           const activePose = lifeNow
-            ? { ...entry.pose, poseRuntime: withLife(entry.runtime, lifeNow) }
-            : { ...entry.pose, poseRuntime: entry.runtime };
-          const key = `${entry.cacheKey}:${mouth ?? "src"}${lifeKey(lifeNow)}`;
+            ? { ...entry.pose, poseRuntime: withLife(facedRuntime, lifeNow) }
+            : { ...entry.pose, poseRuntime: facedRuntime };
+          const key = `${entry.cacheKey}:${mouth ?? "src"}${faceKey(faceNow)}${lifeKey(lifeNow)}`;
           if (!shazCache.has(key)) {
             shazCache.set(key, await placeShaz(await drawRig(activePose, entry.frame, mouth)));
             if (shazCache.size > 128) shazCache.delete(shazCache.keys().next().value);

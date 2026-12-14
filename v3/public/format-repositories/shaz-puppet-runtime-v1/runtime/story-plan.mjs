@@ -2,18 +2,24 @@
 // The director agent writes this plan; this file only checks it. Every rule here is a hard rule:
 // a plan that breaks one is rejected with every problem listed, so the agent can fix it (Rule 12/13).
 
+import { FACE_EXPRESSION_IDS, GAZE_DIRECTION_IDS, normalizeFaceCue } from "./face-layer.mjs";
+
 export const STORY_PLAN_SCHEMA = "shaz-story-plan-v1";
 export const FPS = 24;
 
 // Shot length: long enough to read, short enough that something changes every few seconds.
 export const MIN_SHOT_FRAMES = 36; // 1.5s
 export const MAX_SHOT_FRAMES = 96; // 4.0s
+export const MIN_ACTING_FRAMES = 18; // 0.75s
+export const MAX_ACTING_FRAMES = 192; // 8.0s
+export const MIN_FACE_FRAMES = 8; // 0.33s
 export const MIN_DISTINCT_PHOTOS = 5;
 export const MAX_CARD_SHOTS = 1;
 
 export const STORY_MOTIONS = Object.freeze(["zoom-in", "zoom-out", "pan-left", "pan-right", "pan-up", "pan-down"]);
-// Poses Shaz may end on: the close is Shaz asking the viewer the question.
+// Poses Shaz may end on: legacy shot-coupled plans keep QUESTION_POSES; decoupled acting allows richer endings.
 export const QUESTION_POSES = Object.freeze(["think", "shrug", "present"]);
+export const CLOSING_POSES = Object.freeze(["think", "shrug", "present", "point", "confident", "neutral-listening"]);
 export const CARD_THEMES = Object.freeze(["warm-red", "cold-blue"]);
 export const CARD_ICONS = Object.freeze(["star", "trophy", "lightning"]);
 export const MIN_ZOOM = 1;
@@ -83,9 +89,69 @@ function inRange(n, lo, hi) {
   return typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
 }
 
+function validateContiguousTrack(items, label, {
+  totalFrames,
+  cutByFrame,
+  minFrames,
+  maxFrames = Infinity,
+  problems,
+}) {
+  if (!Array.isArray(items) || items.length === 0) {
+    problems.push(`${label} must be a non-empty array`);
+    return;
+  }
+  if (items[0]?.startFrame !== 0) problems.push(`${label}[0].startFrame must be 0`);
+  const lastEnd = items.at(-1)?.endFrameExclusive;
+  if (lastEnd !== totalFrames) {
+    problems.push(`last ${label} entry must end at endFrameExclusive=${totalFrames} (the end of the voice), got ${lastEnd}`);
+  }
+  items.forEach((item, i) => {
+    const tag = `${label}[${i}]`;
+    if (!isObject(item)) { problems.push(`${tag} must be an object`); return; }
+    if (!Number.isInteger(item.startFrame) || !Number.isInteger(item.endFrameExclusive)) {
+      problems.push(`${tag} startFrame/endFrameExclusive must be integers`);
+      return;
+    }
+    if (i > 0 && items[i - 1]?.endFrameExclusive !== item.startFrame) {
+      problems.push(`${tag}.startFrame ${item.startFrame} must equal ${label}[${i - 1}].endFrameExclusive ${items[i - 1]?.endFrameExclusive}`);
+    }
+    const len = item.endFrameExclusive - item.startFrame;
+    const minReq = items.length === 1 ? Math.min(minFrames, totalFrames) : minFrames;
+    if (len < minReq) problems.push(`${tag} is ${len} frames; minimum is ${minReq}`);
+    if (Number.isFinite(maxFrames) && len > maxFrames) {
+      problems.push(`${tag} is ${len} frames; maximum is ${maxFrames}. Split it at a cut point.`);
+    }
+    if (i > 0) {
+      const cut = item.startFrame;
+      const point = cutByFrame.get(cut) ?? cutByFrame.get(cut - 1) ?? cutByFrame.get(cut + 1);
+      if (!point) {
+        problems.push(`${label} cut at frame ${cut} (before ${tag}) is not between two words; pick a frame from the cut point list`);
+      }
+    }
+  });
+}
+
+function actingPoseAtFrame(acting, frame) {
+  const beat = acting.find((entry) => frame >= entry.startFrame && frame < entry.endFrameExclusive);
+  return beat?.pose ?? acting[0]?.pose ?? "neutral-listening";
+}
+
+function deriveActingFromShots(shots) {
+  const merged = [];
+  for (const shot of shots) {
+    const prev = merged.at(-1);
+    if (prev && prev.pose === shot.pose) {
+      prev.endFrameExclusive = shot.endFrameExclusive;
+    } else {
+      merged.push({ startFrame: shot.startFrame, endFrameExclusive: shot.endFrameExclusive, pose: shot.pose });
+    }
+  }
+  return merged;
+}
+
 /**
- * Checks a story plan against every hard rule. Returns the plan with defaults filled in.
- * Throws StoryPlanError listing every broken rule.
+ * Checks a story plan against every hard rule. Supports both legacy shot-coupled plans and
+ * decoupled 3-track plans (`shots` + `acting` + `face`). Returns normalized plan or throws StoryPlanError.
  */
 export function validateStoryPlan(plan, {
   totalFrames,
@@ -102,6 +168,7 @@ export function validateStoryPlan(plan, {
     throw new StoryPlanError(["plan.shots must be a non-empty array"]);
   }
   const shots = plan.shots;
+  const hasDecoupledActing = plan.acting !== undefined;
   const cutPoints = buildCutPoints(words, totalFrames);
   const cutByFrame = new Map(cutPoints.map((p) => [p.frame, p]));
   const mediaSet = new Set(media);
@@ -154,8 +221,10 @@ export function validateStoryPlan(plan, {
       problems.push(`${label}.top must be {"type":"photo",...} or {"type":"card",...}`);
       return shot;
     }
-    if (typeof shot.pose !== "string" || !approvedPoses.includes(shot.pose)) {
-      problems.push(`${label}.pose '${shot.pose}' is not an approved pose (${approvedPoses.join(", ")})`);
+    if (!hasDecoupledActing || shot.pose !== undefined) {
+      if (typeof shot.pose !== "string" || !approvedPoses.includes(shot.pose)) {
+        problems.push(`${label}.pose '${shot.pose}' is not an approved pose (${approvedPoses.join(", ")})`);
+      }
     }
     if (top.type === "photo") {
       if (!mediaSet.has(top.media)) problems.push(`${label}.top.media '${top.media}' is not one of the run's photos`);
@@ -227,17 +296,89 @@ export function validateStoryPlan(plan, {
     }
   }
 
-  // Poses: no repeated gesture back to back; end on Shaz asking the question.
-  for (let i = 1; i < shots.length; i += 1) {
-    const a = shots[i - 1]?.pose;
-    const b = shots[i]?.pose;
-    if (a && a === b && a !== "neutral-listening") {
-      problems.push(`shots[${i - 1}] and shots[${i}] repeat the pose '${a}' back to back`);
+  let normalizedActing;
+  if (hasDecoupledActing) {
+    validateContiguousTrack(plan.acting, "acting", {
+      totalFrames,
+      cutByFrame,
+      minFrames: MIN_ACTING_FRAMES,
+      maxFrames: MAX_ACTING_FRAMES,
+      problems,
+    });
+    if (Array.isArray(plan.acting)) {
+      plan.acting.forEach((beat, i) => {
+        if (!isObject(beat)) return;
+        if (typeof beat.pose !== "string" || !approvedPoses.includes(beat.pose)) {
+          problems.push(`acting[${i}].pose '${beat.pose}' is not an approved pose (${approvedPoses.join(", ")})`);
+        }
+        if (i > 0 && beat.pose && plan.acting[i - 1]?.pose === beat.pose) {
+          problems.push(`acting[${i - 1}] and acting[${i}] repeat the pose '${beat.pose}' back to back; keep one longer hold instead`);
+        }
+      });
+      const lastActingPose = plan.acting.at(-1)?.pose;
+      if (!CLOSING_POSES.includes(lastActingPose)) {
+        problems.push(`last acting beat must end on one of ${CLOSING_POSES.join(", ")}, got '${lastActingPose}'`);
+      }
+      normalizedActing = plan.acting.map((beat, i) => ({
+        id: typeof beat.id === "string" && beat.id ? beat.id : `act-${String(i + 1).padStart(2, "0")}`,
+        startFrame: beat.startFrame,
+        endFrameExclusive: beat.endFrameExclusive,
+        pose: beat.pose,
+      }));
+    } else {
+      normalizedActing = [];
     }
+  } else {
+    // Legacy shot-coupled rules preserved verbatim for pre-decoupled plans and tests.
+    for (let i = 1; i < shots.length; i += 1) {
+      const a = shots[i - 1]?.pose;
+      const b = shots[i]?.pose;
+      if (a && a === b && a !== "neutral-listening") {
+        problems.push(`shots[${i - 1}] and shots[${i}] repeat the pose '${a}' back to back`);
+      }
+    }
+    const lastPose = shots.at(-1)?.pose;
+    if (!QUESTION_POSES.includes(lastPose)) {
+      problems.push(`the last shot is Shaz asking the question: its pose must be one of ${QUESTION_POSES.join(", ")}, got '${lastPose}'`);
+    }
+    normalizedActing = deriveActingFromShots(shots);
   }
-  const lastPose = shots.at(-1)?.pose;
-  if (!QUESTION_POSES.includes(lastPose)) {
-    problems.push(`the last shot is Shaz asking the question: its pose must be one of ${QUESTION_POSES.join(", ")}, got '${lastPose}'`);
+
+  let normalizedFace;
+  if (plan.face !== undefined) {
+    validateContiguousTrack(plan.face, "face", {
+      totalFrames,
+      cutByFrame,
+      minFrames: MIN_FACE_FRAMES,
+      problems,
+    });
+    if (Array.isArray(plan.face)) {
+      plan.face.forEach((cue, i) => {
+        if (!isObject(cue)) return;
+        if (!FACE_EXPRESSION_IDS.includes(cue.expression)) {
+          problems.push(`face[${i}].expression '${cue.expression}' must be one of ${FACE_EXPRESSION_IDS.join(", ")}`);
+        }
+        if (cue.gaze !== undefined && !GAZE_DIRECTION_IDS.includes(cue.gaze)) {
+          problems.push(`face[${i}].gaze '${cue.gaze}' must be one of ${GAZE_DIRECTION_IDS.join(", ")}`);
+        }
+        if (i > 0) {
+          const prevNorm = normalizeFaceCue(plan.face[i - 1]);
+          const currNorm = normalizeFaceCue(cue);
+          if (prevNorm.expression === currNorm.expression && prevNorm.gaze === currNorm.gaze) {
+            problems.push(`face[${i - 1}] and face[${i}] repeat the same face cue (${currNorm.expression}, ${currNorm.gaze}) back to back`);
+          }
+        }
+      });
+      normalizedFace = plan.face.map((cue) => ({
+        startFrame: cue.startFrame,
+        endFrameExclusive: cue.endFrameExclusive,
+        ...normalizeFaceCue(cue),
+      }));
+    } else {
+      normalizedFace = [{ startFrame: 0, endFrameExclusive: totalFrames, expression: "neutral", gaze: "camera" }];
+    }
+  } else {
+    normalizedFace = [{ startFrame: 0, endFrameExclusive: totalFrames, expression: "neutral", gaze: "camera" }];
   }
 
   if (problems.length > 0) throw new StoryPlanError(problems);
@@ -248,9 +389,11 @@ export function validateStoryPlan(plan, {
       id: typeof s.id === "string" && s.id ? s.id : `shot-${String(i + 1).padStart(2, "0")}`,
       startFrame: s.startFrame,
       endFrameExclusive: s.endFrameExclusive,
-      pose: s.pose,
+      pose: s.pose ?? actingPoseAtFrame(normalizedActing, Math.floor((s.startFrame + s.endFrameExclusive) / 2)),
       top: s.top,
       ...(typeof s.why === "string" ? { why: s.why.trim() } : {}),
     })),
+    acting: normalizedActing,
+    face: normalizedFace,
   };
 }
