@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { POSE_START_FRAME, recipeFrameForShot } from "../runtime/pose-frames.mjs";
+import { POSE_HOLD_FRAME, POSE_START_FRAME, recipeFrameForShot } from "../runtime/pose-frames.mjs";
 
 // Bug class (2026-12-04): think skipped its closed-blink frames only for the shot's first 6 frames, then
 // reset to normal counting, so the pose rewound from frame 12 to 7 and the arm jumped on every think shot.
@@ -22,6 +22,12 @@ test("think skips its closed-blink opening frames for the whole shot", () => {
   assert.equal(recipeFrameForShot("think", 0, 60), POSE_START_FRAME.think);
   assert.equal(recipeFrameForShot("think", 6, 60), POSE_START_FRAME.think + 6);
   assert.equal(recipeFrameForShot("present", 0, 60), 1);
+});
+
+test("poses with authored return-to-neutral tails clamp at peak POSE_HOLD_FRAME", () => {
+  for (const poseId of ["shrug", "excited-celebration"]) {
+    assert.equal(recipeFrameForShot(poseId, 80, 31), POSE_HOLD_FRAME[poseId]);
+  }
 });
 
 test("every renderer uses the shared pose-frame rule (no private think offsets)", () => {

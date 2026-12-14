@@ -59,7 +59,8 @@ export async function measurePops({ root = KIT_ROOT, runDirectory, window = NEIG
   const { drawRig } = await prepareShazStage({ root, manifest: v.manifest, neutralPose });
 
   // Which pose, runtime, and recipe frame Shaz shows on every non-card frame of the video.
-  const frames = buildShotPoseTrack({ shots: plan.shots, registry: v.registry, neutralPose });
+  const acting = Array.isArray(plan.acting) && plan.acting.length > 0 ? plan.acting : plan.shots;
+  const frames = buildShotPoseTrack({ shots: plan.shots, acting: plan.acting, registry: v.registry, neutralPose });
 
   const cache = new Map();
   const sample = async (g) => {
@@ -80,9 +81,9 @@ export async function measurePops({ root = KIT_ROOT, runDirectory, window = NEIG
     return frameChange(prevSample, currSample);
   };
   const cuts = [];
-  for (let i = 1; i < plan.shots.length; i += 1) {
-    if (plan.shots[i - 1].top?.type === "card" || plan.shots[i].top?.type === "card") continue;
-    const at = plan.shots[i].startFrame;
+  for (let i = 1; i < acting.length; i += 1) {
+    const at = acting[i].startFrame;
+    if (at <= 0 || at >= frames.length || !frames[at - 1] || !frames[at]) continue;
     const atChange = await change(at);
     if (atChange === null) continue;
     const before = [];
@@ -97,7 +98,7 @@ export async function measurePops({ root = KIT_ROOT, runDirectory, window = NEIG
         if (diff !== null) after.push(diff);
       }
     }
-    cuts.push({ frame: at, from: plan.shots[i - 1].pose, to: plan.shots[i].pose, change: atChange, before, after });
+    cuts.push({ frame: at, from: acting[i - 1].pose, to: acting[i].pose, change: atChange, before, after });
   }
   return summarizePops({ cuts });
 }

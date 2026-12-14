@@ -6,6 +6,7 @@ import { POSE_START_FRAME, recipeFrameForShot } from "./pose-frames.mjs";
 
 export const TRANSITION_FRAMES = 5;
 const THINK_TRANSITION_FRAMES = 4;
+const DIRECT_BRIDGE_WEIGHTS = Object.freeze([0.008, 0.20, 0.54, 0.84, 0.97]);
 const BREATH_PERIOD_FRAMES = 48; // 2.0s cycle at 24 fps, quantized on twos (13 symmetric levels)
 const BREATH_RAMP_FRAMES = 8;
 
@@ -315,29 +316,63 @@ function animatorExitRuntime(fromRuntime, fromFrame, toRuntime, toFrame, phase) 
   };
 }
 
+function resolveTrackSegments({ shots = [], acting = null }) {
+  if (!Array.isArray(acting) || acting.length === 0) {
+    return shots.map((shot) => ({
+      startFrame: shot.startFrame,
+      endFrameExclusive: shot.endFrameExclusive,
+      pose: shot.pose,
+      isCard: shot.top?.type === "card",
+    }));
+  }
+  const cardSpans = shots.filter((s) => s.top?.type === "card");
+  const segments = [];
+  for (const beat of acting) {
+    let cursor = beat.startFrame;
+    for (const card of cardSpans) {
+      if (card.endFrameExclusive <= cursor || card.startFrame >= beat.endFrameExclusive) continue;
+      if (card.startFrame > cursor) {
+        segments.push({ startFrame: cursor, endFrameExclusive: card.startFrame, pose: beat.pose, isCard: false });
+      }
+      const cardEnd = Math.min(beat.endFrameExclusive, card.endFrameExclusive);
+      segments.push({ startFrame: Math.max(cursor, card.startFrame), endFrameExclusive: cardEnd, pose: beat.pose, isCard: true });
+      cursor = cardEnd;
+    }
+    if (cursor < beat.endFrameExclusive) {
+      segments.push({ startFrame: cursor, endFrameExclusive: beat.endFrameExclusive, pose: beat.pose, isCard: false });
+    }
+  }
+  return segments;
+}
+
 /**
- * Builds the continuous per-frame Shaz pose evaluation plan for every frame in `shots`.
- * Bridges shot boundaries cleanly (`EXIT_ANIMATOR_PHASES` with drag, elbow tuck, asymmetry, and
- * follow-through cushion on neutral returns; `think`'s artist chest lift on `think`), keeping held
- * poses solid by default (`breath = false`) with no idle body wobble.
+ * Builds the continuous per-frame Shaz pose evaluation plan for `acting` (or legacy `shots`).
+ * Bridges transitions cleanly (`EXIT_ANIMATOR_PHASES` with drag, elbow tuck, asymmetry, and
+ * follow-through cushion on neutral returns; `think`'s artist chest lift on `think`; smooth
+ * overlap on direct gesture-to-gesture transitions), keeping held poses solid by default.
  */
-export function buildShotPoseTrack({ shots, registry, neutralPose, breath = false }) {
+export function buildShotPoseTrack({ shots = [], acting = null, registry, neutralPose, breath = false }) {
   const track = [];
   let prev = null; // { id, runtime, frame, label } of last rendered on-desk frame
   let g = 0;
 
-  for (const shot of shots) {
-    const durationFrames = shot.endFrameExclusive - shot.startFrame;
-    if (shot.top?.type === "card") {
+  for (const segment of resolveTrackSegments({ shots, acting })) {
+    const durationFrames = segment.endFrameExclusive - segment.startFrame;
+    if (segment.isCard) {
       for (let f = 0; f < durationFrames; f += 1, g += 1) track.push(null);
       prev = null;
       continue;
     }
 
-    const basePose = registry.byId.get(shot.pose) ?? neutralPose;
-    const isNeutral = shot.pose === "neutral-listening" || (basePose.recipe.durationFrames || 1) <= 1;
+    const basePose = registry.byId.get(segment.pose) ?? neutralPose;
+    const isNeutral = segment.pose === "neutral-listening" || (basePose.recipe.durationFrames || 1) <= 1;
     const activePose = isNeutral ? neutralPose : basePose;
     const shouldBridge = Boolean(prev && prev.id !== activePose.id);
+    const directBridge = shouldBridge
+      && !isNeutral
+      && prev.id !== neutralPose.id
+      && prev.id !== "think"
+      && activePose.id !== "think";
     const bridgeCount = (activePose.id === "think" || prev?.id === "think")
       ? THINK_TRANSITION_FRAMES
       : TRANSITION_FRAMES;
@@ -347,13 +382,15 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = fals
 
     for (let f = 0; f < durationFrames; f += 1, g += 1) {
       const thinkShifted = shouldBridge && activePose.id === "think";
-      const entryShifted = shouldBridge && !isNeutral && !thinkShifted;
+      const entryShifted = shouldBridge && !isNeutral && !thinkShifted && !directBridge;
       const postBridgeFrame = thinkShifted
         ? Math.max(0, f - THINK_TRANSITION_FRAMES)
-        : (entryShifted ? Math.max(0, f - 1) : f);
+        : (directBridge
+          ? Math.max(0, f - TRANSITION_FRAMES)
+          : (entryShifted ? Math.max(0, f - 1) : f));
       const targetFrame = isNeutral
         ? 1
-        : recipeFrameForShot(shot.pose, postBridgeFrame, activePose.recipe.durationFrames);
+        : recipeFrameForShot(segment.pose, postBridgeFrame, activePose.recipe.durationFrames);
       const breathLevel = breath ? breathLevelAtFrame(g) : 0;
       const amp = breath ? holdAmplitudeForPose(activePose, activePose.id, postBridgeFrame) : 0;
       const steppedAmp = Math.round(amp * 4) / 4; // 0, 0.25, 0.5, 0.75, 1 for tight caching
@@ -401,8 +438,16 @@ export function buildShotPoseTrack({ shots, registry, neutralPose, breath = fals
           const phase = EXIT_ANIMATOR_PHASES[f] ?? EXIT_ANIMATOR_PHASES.at(-1);
           runtime = animatorExitRuntime(prev.runtime, prev.frame, targetRuntime, targetFrame, phase);
           cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
+        } else if (directBridge) {
+          const weight = DIRECT_BRIDGE_WEIGHTS[f] ?? DIRECT_BRIDGE_WEIGHTS.at(-1);
+          runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, weight, {
+            overlap: f > 0,
+            directWeight: true,
+            handDelay: 0.45,
+          });
+          cacheKey = `${prev.label}->${activePose.id}:${renderFrame}:t${f}`;
         } else if (f === 0) {
-          // Entry: 1f gentle ease out of previous pose before replaying the target gesture's authored timing intact.
+          // Entry from neutral: 1f gentle ease out before replaying the target gesture's authored timing intact.
           runtime = bridgePoseRuntimes(prev.runtime, prev.frame, targetRuntime, targetFrame, 0.015, {
             overlap: false,
             directWeight: true,

@@ -592,6 +592,31 @@ async function createRoundEyeEnvelope(image) {
   };
 }
 
+async function clipPupilInsideEyeSclera(pupil, eye, width, height) {
+  const [pupilRaw, eyeRaw] = await Promise.all([
+    sharp(pupil).ensureAlpha().raw().toBuffer(),
+    sharp(eye).ensureAlpha().raw().toBuffer(),
+  ]);
+  const clipped = Buffer.from(pupilRaw);
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    const offset = pixel * 4;
+    if (clipped[offset + 3] === 0) continue;
+    const eyeAlpha = eyeRaw[offset + 3];
+    if (eyeAlpha <= OUTLINE_ALPHA_THRESHOLD) {
+      clipped[offset + 3] = 0;
+      continue;
+    }
+    const minChannel = Math.min(eyeRaw[offset], eyeRaw[offset + 1], eyeRaw[offset + 2]);
+    if (minChannel <= 180) {
+      clipped[offset + 3] = 0;
+      continue;
+    }
+    const scleraFactor = Math.min(1, (minChannel - 180) / 60) * (eyeAlpha / 255);
+    clipped[offset + 3] = Math.round(clipped[offset + 3] * scleraFactor);
+  }
+  return sharp(clipped, { raw: { width, height, channels: 4 } }).png().toBuffer();
+}
+
 async function clipArtworkBehindMasks(artwork, masks, width, height) {
   const [artworkRaw, ...maskRaws] = await Promise.all([
     sharp(artwork).ensureAlpha().raw().toBuffer(),
@@ -1180,6 +1205,17 @@ async function renderRigFrame({
       overlayHand.compositeRole = `overlay-hand-matted-to-${side.toLowerCase()}-sleeve`;
       overlayHand.cuffOwner = side;
     }
+    const eye = layers.find((layer) => layer.nodePath.endsWith(`/${side}_Eye`) && layer.variant === "main");
+    const pupil = layers.find((layer) => layer.nodePath.endsWith(`/${side}_Pupil`) && layer.variant === "main");
+    if (eye && pupil) {
+      pupil.input = await clipPupilInsideEyeSclera(
+        pupil.input,
+        eye.input,
+        outputWidth,
+        outputHeight,
+      );
+      pupil.compositeRole = `pupil-clipped-to-${side.toLowerCase()}-sclera`;
+    }
   }
 
   const frontBang = layers.find((layer) => (
@@ -1320,6 +1356,7 @@ export {
   assetFilename,
   clipHandBehindSleeve,
   clipArtworkBehindMasks,
+  clipPupilInsideEyeSclera,
   createFinishedSleeve,
   createRoundEyeEnvelope,
   clipToRearHairShadow,
