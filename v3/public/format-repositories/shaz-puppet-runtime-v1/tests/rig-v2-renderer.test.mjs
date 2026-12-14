@@ -30,6 +30,7 @@ import {
   loadManifest,
   propStageMatrix,
   renderRigFrame,
+  sleeveOutlineRadius,
   tightStageMatrix,
 } from "../runtime/rig-v2-renderer.mjs";
 
@@ -484,5 +485,88 @@ test("high-res story renders keep full forehead-shade coverage without leaving a
   assert.ok(
     maroonPixels <= 300,
     `expected dark maroon hairline wedge covered on forehead, measured ${maroonPixels} pixels`,
+  );
+});
+
+function measureDarkStrokeRuns(buffer, width, height) {
+  const runs = [];
+  for (let y = 0; y < height; y += 1) {
+    let run = 0;
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      const dark = buffer[i + 3] > 200 && buffer[i] < 45 && buffer[i + 1] < 45 && buffer[i + 2] < 45;
+      if (dark) {
+        run += 1;
+      } else {
+        if (run >= 2 && run <= 25) runs.push(run);
+        run = 0;
+      }
+    }
+  }
+  runs.sort((a, b) => a - b);
+  return runs;
+}
+
+test("sleeveOutlineRadius scales proportionally with output height and stage zoom", () => {
+  const manifest = {
+    stage: {
+      resolution: { size: [1920, 1080] },
+      pixelPerModelUnitForVectorLayers: 0.288,
+    },
+  };
+  const base = sleeveOutlineRadius(manifest, 720, { scale: 1 });
+  const story = sleeveOutlineRadius(manifest, 1440, { scale: 1.33 });
+  close(story / base, 2 * 1.33);
+  assert.ok(story >= 10 && story <= 12, `expected ~10.7px at 1440p @ 1.33x, got ${story}`);
+});
+
+test("createFinishedSleeve keeps viewport-clipped edges clean without painting a false border", async () => {
+  const clippedSleeve = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30">'
+      + '<rect x="8" y="6" width="24" height="24" fill="#ed716f"/>'
+      + "</svg>",
+  );
+  const finished = await createFinishedSleeve([clippedSleeve], null, 40, 30, 4);
+  const { data } = await sharp(finished).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const rgba = (x, y) => [...data.slice((y * 40 + x) * 4, (y * 40 + x) * 4 + 4)];
+  assert.deepEqual(rgba(20, 7).slice(0, 3), [0, 0, 0], "top silhouette boundary keeps crisp ink");
+  assert.deepEqual(rgba(20, 29).slice(0, 3), [237, 113, 111], "bottom viewport-clipped edge stays hoodie fill");
+});
+
+test("high-res story renders match finished sleeve border thickness to body outline weight", async () => {
+  const kitRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+  const manifest = await loadManifest(path.join(kitRoot, "rig-v2", "runtime.json"));
+  const recipe = JSON.parse(await fs.readFile(path.join(kitRoot, "poses", "authored", "aha.json"), "utf8"));
+  const rendered = await renderRigFrame({
+    manifest,
+    frame: 13,
+    assetRoot: path.join(kitRoot, "rig-v2", "assets"),
+    poseRuntime: createPoseRuntime(manifest, recipe),
+    outputWidth: 2560,
+    outputHeight: 1440,
+    stageView: { scale: 1.33, offset: [0.12, 0.142] },
+    background: { r: 0, g: 0, b: 0, alpha: 0 },
+    includeLayerBuffers: true,
+  });
+  const medianThickness = async (suffix) => {
+    const layer = rendered.analysisLayers.find((entry) => (
+      entry.nodePath.endsWith(suffix) && (!entry.variant || entry.variant === "main")
+    ));
+    assert.ok(layer, `missing layer ${suffix}`);
+    const { data, info } = await sharp(layer.input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const runs = measureDarkStrokeRuns(data, info.width, info.height);
+    assert.ok(runs.length > 0, `no dark strokes measured for ${suffix}`);
+    return runs[Math.floor(runs.length * 0.5)];
+  };
+  const bodyMedian = await medianThickness("/Body");
+  const leftMedian = await medianThickness("/Left_Forearm");
+  const rightMedian = await medianThickness("/Right_Forearm");
+  assert.ok(
+    leftMedian >= bodyMedian * 0.85 && leftMedian <= bodyMedian * 1.35,
+    `Left_Forearm median (${leftMedian}px) must match Body (${bodyMedian}px)`,
+  );
+  assert.ok(
+    rightMedian >= bodyMedian * 0.85 && rightMedian <= bodyMedian * 1.35,
+    `Right_Forearm median (${rightMedian}px) must match Body (${bodyMedian}px)`,
   );
 });
