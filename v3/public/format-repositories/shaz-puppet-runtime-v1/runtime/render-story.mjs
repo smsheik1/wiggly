@@ -54,6 +54,10 @@ const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 };
 export const STORY_PLAN_FILE = "story-plan.json";
 export const STORY_OUTPUT_FILE = "story.mp4";
 export const STORY_REPORT_FILE = "story-render-report.json";
+// Keep 30-36s photo-dense renders safely below the 15.00 MB vertical deliverable cap.
+export const STORY_ENCODE_ARGS = Object.freeze([
+  "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "3200k", "-bufsize", "6400k", "-pix_fmt", "yuv420p",
+]);
 
 /**
  * Where Shaz goes. Measured once from the neutral pose and then fixed for the whole video,
@@ -258,7 +262,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
   const ffmpeg = spawn("ffmpeg", [
     "-hide_banner", "-loglevel", "error", "-y",
     "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(FPS), "-i", "pipe:0",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", silentPath,
+    ...STORY_ENCODE_ARGS, silentPath,
   ], { stdio: ["pipe", "ignore", "pipe"] });
   let ffmpegErr = "";
   ffmpeg.stderr.on("data", (d) => { ffmpegErr += d; });

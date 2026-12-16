@@ -161,3 +161,12 @@ test("story captions show spoken numbers as digits", async () => {
   const words = "fees add twenty-five euros until twenty-twenty-seven.".split(" ").map((text, i) => ({ text, startMs: i * 300, endMs: i * 300 + 250 }));
   assert.equal(storyCaptionCues(words).flatMap((c) => c.words.map((w) => w.text)).join(" "), "fees add 25 euros until 2027.");
 });
+
+test("story encode args cap bitrate so 30-36s videos clear the 15 MB deliverable gate", async () => {
+  const { STORY_ENCODE_ARGS } = await import("../runtime/render-story.mjs");
+  const argValue = (flag) => STORY_ENCODE_ARGS[STORY_ENCODE_ARGS.indexOf(flag) + 1];
+  assert.ok(Number(argValue("-crf")) >= 20, `expected CRF >= 20, got ${argValue("-crf")}`);
+  const maxrateK = Number.parseInt(argValue("-maxrate"), 10);
+  assert.ok(Number.isFinite(maxrateK) && maxrateK <= 3200, `expected -maxrate <= 3200k, got ${argValue("-maxrate")}`);
+  assert.ok(Boolean(argValue("-bufsize")), "expected -bufsize for VBV cap");
+});
