@@ -24,6 +24,7 @@ import { recipeFrameForShot } from "./pose-frames.mjs";
 import { buildLifeTrack, lifeKey, withLife } from "./life-layer.mjs";
 import { buildFaceTrack, faceKey, withFaceExpression } from "./face-layer.mjs";
 import { buildShotPoseTrack } from "./pose-continuity.mjs";
+import { buildMouthBounceTrack, withMouthBounce } from "./lipsync.mjs";
 
 /**
  * The one place the vertical story framing lives (Rule 11: the rig keeps scale 1 and no offset;
@@ -281,6 +282,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
     ? buildLifeTrack({ words: transcript.words, totalFrames })
     : null;
   const faceTrack = buildFaceTrack(plan.face, totalFrames);
+  const mouthBounceTrack = buildMouthBounceTrack(v.lipSync.frameDrawings);
   const poseTrack = buildShotPoseTrack({
     shots: plan.shots,
     acting: plan.acting,
@@ -319,11 +321,13 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
           const entry = poseTrack[g];
           const faceNow = faceTrack[g] ?? null;
           const lifeNow = lifeTrack?.[g] ?? null;
+          const bounceNow = mouthBounceTrack[g] ?? null;
           const facedRuntime = faceNow ? withFaceExpression(entry.runtime, faceNow) : entry.runtime;
-          const activePose = lifeNow
-            ? { ...entry.pose, poseRuntime: withLife(facedRuntime, lifeNow) }
-            : { ...entry.pose, poseRuntime: facedRuntime };
-          const key = `${entry.cacheKey}:${mouth ?? "src"}${faceKey(faceNow)}${lifeKey(lifeNow)}`;
+          const livedRuntime = lifeNow ? withLife(facedRuntime, lifeNow) : facedRuntime;
+          const activePose = bounceNow
+            ? { ...entry.pose, poseRuntime: withMouthBounce(livedRuntime, bounceNow) }
+            : { ...entry.pose, poseRuntime: livedRuntime };
+          const key = `${entry.cacheKey}:${mouth ?? "src"}${faceKey(faceNow)}${lifeKey(lifeNow)}${bounceNow ? `|mb${bounceNow[0]}x${bounceNow[1]}` : ""}`;
           if (!shazCache.has(key)) {
             shazCache.set(key, await placeShaz(await drawRig(activePose, entry.frame, mouth)));
             if (shazCache.size > 128) shazCache.delete(shazCache.keys().next().value);

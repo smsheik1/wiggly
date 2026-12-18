@@ -1180,7 +1180,18 @@ async function renderRigFrame({
       if (sleeveOverlay) sleeveOverlay.consumed = true;
     }
     if (hand && sleeve) {
-      if (String(hand.drawing.drawing) !== "2") {
+      const handPegPath = hand.nodePath.replace(/\/[^/]+$/, `/${side}_Hand-P`);
+      const handPegNode = nodes.get(handPegPath)
+        ?? [...nodes.values()].find((candidate) => candidate.name === `${side}_Hand-P`);
+      const handPegSample = handPegNode
+        ? (poseRuntime ? poseRuntime.sampleNodeAtFrame(handPegNode, columns, frame) : sampleNode(handPegNode, columns, frame))
+        : null;
+      const handZ = Number(handPegSample?.attrs?.position?.attr3dpath?.[2] ?? handPegSample?.attrs?.position?.z ?? 0);
+      // Artist front-cuff hands sit at z >= +0.0594 (Ep05 c1, present, point-at-screen, shrug).
+      // Mid-transition anticipation frames can drift past 0 (e.g. +0.0209 on excited-celebration f2),
+      // so require z > 0.04 to keep tucked hip hands matted behind the sleeve.
+      const isFrontCuffHand = String(hand.drawing.drawing) === "2" || handZ > 0.04;
+      if (!isFrontCuffHand) {
         hand.input = await clipHandBehindSleeve(
           hand.input,
           sleeve.input,
@@ -1193,16 +1204,10 @@ async function renderRigFrame({
       }
       hand.cuffOwner = side;
     }
-    // OL_Hand is the rig's authored front-palm channel for the left wrist.
-    // Its cuff ownership comes from recovered rig topology, not a recipe flag.
-    if (overlayHand && sleeve && side === "Left") {
-      overlayHand.input = await clipHandBehindSleeve(
-        overlayHand.input,
-        sleeve.input,
-        outputWidth,
-        outputHeight,
-      );
-      overlayHand.compositeRole = `overlay-hand-matted-to-${side.toLowerCase()}-sleeve`;
+    // OL_Hand ("Overlay Hand") wires into Shaz_Head in front of Body_Group/Left_Forearm
+    // with no cutter in Harmony. Never matte it behind the sleeve or curled fingers vanish.
+    if (overlayHand && side === "Left") {
+      overlayHand.compositeRole = "overlay-hand-front";
       overlayHand.cuffOwner = side;
     }
     const eye = layers.find((layer) => layer.nodePath.endsWith(`/${side}_Eye`) && layer.variant === "main");

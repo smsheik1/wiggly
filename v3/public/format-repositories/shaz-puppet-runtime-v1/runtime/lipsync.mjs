@@ -143,4 +143,72 @@ function parseCherryTsv(text, { fps = 24, totalFrames }) {
   };
 }
 
-export { CHERRY_SYMBOLS, SHAZ_FIVE_MOUTH_V1, parseCherryTsv };
+// Mouth drawing center in Mouth-P local field units (-2115, +239 model units / fieldGrid, invertY).
+// Scaling Mouth-P without pinning this pivot pulls the mouth off Shaz's face toward (0, 0).
+const SHAZ_MOUTH_PIVOT = Object.freeze({ x: -10.152, y: -1.530, z: 0 });
+
+/**
+ * Simple v1 mouth-bounce track (audited from 26 Ep05 artist Mouth-P pulses):
+ * - 21/26 artist pulses are 2-frame same-direction squashes on closed/transition mouths.
+ * - Keeps position/rotation locked; only pulses scale around SHAZ_MOUTH_PIVOT.
+ * - Closed/transition ("1", "7") -> [0.92, 0.85]; stressed open/teeth ("2", "4", "8") -> [1.0, 1.06].
+ * - Enforces >= cooldownFrames (default 9) between pulse starts.
+ */
+function buildMouthBounceTrack(frameDrawings, { cooldownFrames = 9 } = {}) {
+  const track = new Array(frameDrawings.length).fill(null);
+  let lastBounceFrame = -Infinity;
+  let prev = null;
+  for (let i = 0; i < frameDrawings.length; i += 1) {
+    const dwg = String(frameDrawings[i] ?? "");
+    const changed = i > 0 && dwg !== prev;
+    if (changed && i - lastBounceFrame >= cooldownFrames) {
+      let scale = null;
+      if (dwg === "1" || dwg === "7") scale = [0.92, 0.85];
+      else if (dwg === "2" || dwg === "4" || dwg === "8") scale = [1.0, 1.06];
+      if (scale) {
+        track[i] = scale;
+        if (i + 1 < frameDrawings.length) track[i + 1] = scale;
+        lastBounceFrame = i;
+      }
+    }
+    prev = dwg;
+  }
+  return track;
+}
+
+/** Wraps a pose runtime so Mouth-P pulses around SHAZ_MOUTH_PIVOT without moving X/Y or rotation. */
+function withMouthBounce(runtime, scale) {
+  if (!scale || (scale[0] === 1 && scale[1] === 1)) return runtime;
+  return {
+    ...runtime,
+    recipeSha256: `${runtime.recipeSha256}+mb:${scale[0]}x${scale[1]}`,
+    sampleNodeAtFrame(node, columns, frame) {
+      const sampled = runtime.sampleNodeAtFrame(node, columns, frame);
+      if (node.name !== "Mouth-P" || !sampled?.attrs) return sampled;
+      return {
+        ...sampled,
+        attrs: {
+          ...sampled.attrs,
+          pivot: SHAZ_MOUTH_PIVOT,
+          scale: {
+            ...(sampled.attrs.scale ?? {}),
+            separate: true,
+            x: scale[0],
+            y: scale[1],
+            xy: 1,
+            z: 1,
+          },
+        },
+      };
+    },
+  };
+}
+
+export {
+  CHERRY_SYMBOLS,
+  SHAZ_FIVE_MOUTH_V1,
+  SHAZ_MOUTH_PIVOT,
+  buildMouthBounceTrack,
+  parseCherryTsv,
+  withMouthBounce,
+};
