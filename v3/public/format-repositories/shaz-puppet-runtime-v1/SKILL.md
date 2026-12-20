@@ -1,6 +1,6 @@
 ---
 name: shaz-puppet-runtime
-description: Animate the supplied Shaz puppet locally. Use Talk to Camera for dialogue, arrange approved body-language gestures, or repair and review one rig action without rebuilding the renderer.
+description: Direct and review original waist-up Shaz monologues from audio, run the mouth-only Talk to Camera preset, sequence approved gestures, or author and repair individual rig actions.
 ---
 
 # Animate Shaz
@@ -11,11 +11,25 @@ Core puppet rendering, Cherry WASI lip-sync, and Whisper transcription run 100% 
 
 ## Choose the job
 
-- **Talk to Camera:** the normal choice for direct-to-audience speech. `sequencePreset: "talk-to-camera"` measures the audio, holds `neutral-listening` for the full line, and lets Cherry change only the mouth. Do not invent a pose or calculate frames.
+- **Original waist-up performance** — follow “Direct a waist-up monologue” below for expressive acting from dialogue.
+- **Talk to Camera** — choose this for mouth-only speech. `sequencePreset: "talk-to-camera"` measures the audio, holds `neutral-listening` for the full line, and lets Cherry change only the mouth. Do not invent a pose or calculate frames for this preset.
 - **Reviewed gesture sequence:** arrange the five artist-reviewed gestures listed below, then follow the complete run workflow.
 - **Multi-Shot Video (`shaz-multi-shot-v1`):** high-retention directed video composing four shot types (`talk-to-camera`, `text-card`, `chibi-commentary`, `b-roll`) over continuous audio. Read `director-playbook.md` and `shot-sheet-contract.json`. The Director choreographs `chibiRoutine` sequences with lively clause-density (1 pose per ~15-30 frames / 0.6s-1.2s) connected by 2-frame squash/stretch cushions. The runtime auto-expands single holds on shots >= 48 frames so chibi never freezes.
 - **Story video (`shaz-story-plan-v1`, 9:16, layout B):** the story photo full-width on top, Shaz centered below behind the studio desk, captions on the seam. Initialize a Talk to Camera run with the voice, copy the run's photos into `media/`, and have the operating agent write `story-plan.json` (it must look at the photos; `ops/shaz-daily-studio/story-director.mjs` does this). Then `npm run render-story -- --run=my-run` writes `story.mp4` and `story-render-report.json`. `runtime/story-plan.mjs` is the contract: cuts only between words and on phrase ends when one is in reach, 1.5-4s shots, at least 5 different photos matched to the words, varied camera moves, approved poses, a question pose last. Framing lives only in `STORY_LAYOUT` (`runtime/render-story.mjs`); the rig keeps scale 1 and no offset. Wide gestures may leave the side of the frame; they never enter the photo.
 - **Action repair or authoring:** work on exactly one action. Read `references/rig-animation-playbook.md` completely and follow the author-and-learn loop. Do not repair several unapproved actions at once.
+
+## Direct a waist-up monologue
+
+Use this for the main Shaz rig speaking to the viewer. Chibi and illustrated B-roll have separate direction. For original acting, use the supplied audio and author fresh keys on the rig. Skip pose templates and copied artist keys. Use the author-and-learn loop below for each new action before production use.
+
+1. **Listen for the thought.** Mark where Shaz changes his mind, who he's addressing and which word deserves the biggest gesture. Plan where a gesture starts, becomes readable and settles. Let one attitude carry several phrases. Leave room for silence.
+2. **Stage the joke.** What should kids believe, and when should they catch on? Let a sincere line land before a surprise. If they're meant to suspect something, a glance can give them the clue. Keep anger, worry and sadness brief. Bring the viewer back in with a look or a playful release.
+3. **Give the hands a job.** Cover the face. Can you read the feeling from the shoulders, elbows and hands? Embarrassed Shaz might draw his elbows in and worry his fingertips near his chin. Check how he gets there. Let a free hand retreat while the other finishes its gesture. Save the widest silhouette for the strongest beat.
+4. **Plant the waist.** Track the hoodie pocket, drawstring knot and eyes. Let the chest travel more than the pocket and the head more than the chest on a lean. Time the collar, arms and wrists for their weight. Parts can start together. Choose which finishes, then hold. Keep root scale at 1 and offset at zero. Frame through `PERFORMANCE_STAGE_VIEW`.
+5. **Be decisive.** Start on twos at 24 fps. Space drawings farther apart through a fast accent. Keep an intermediate pose if it clarifies the path, contact or change of silhouette. Remove repeated corrections that make the whole rig wobble.
+6. **Let the face carry a thought.** Keep the mouth on the words. Let the brows hold an attitude while the eyes reconsider, glance at a hand or reconnect with us. Avoid changing every feature on every beat.
+
+Watch the whole take with sound at normal speed. Check the silhouette muted. Look for repeated gestures, lost eye contact and jokes that arrive early. If something fails, inspect that transition frame by frame, including visible hand overlays and wrist depth. Preserve what worked. Treat these as choices, not a checklist of movements.
 
 ## Which actions may be used
 
