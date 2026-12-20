@@ -250,7 +250,7 @@ const footerColumns = [
   },
   {
     title: "Billing",
-    links: ["Pricing", "Refunds and cancellations", "Email support"],
+    links: ["Pricing", "Refunds and cancellations", "Privacy and payments", "Email support"],
   },
 ] as const;
 
@@ -690,9 +690,14 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
             <div className="rounded-2xl bg-[#f7f5ee] p-6"><h3 className="text-xl font-bold">Monthly subscription</h3><p className="mt-3 text-3xl font-bold">$19 <span className="text-base font-normal">USD / month</span></p><p className="mt-3 text-sm leading-relaxed">Includes 1,900 credits each billing cycle. Your plan renews each month until you cancel. Unused monthly credits do not roll over.</p></div>
             <div className="rounded-2xl bg-[#f7f5ee] p-6"><h3 className="text-xl font-bold">Additional credit pack</h3><p className="mt-3 text-3xl font-bold">$19 <span className="text-base font-normal">USD one time</span></p><p className="mt-3 text-sm leading-relaxed">Subscribers can add 1,900 credits that stay available until used. Packs do not renew.</p></div>
           </div>
-          <p className="mt-6 text-sm leading-relaxed text-neutral-700">Credits pay for image, video and audio generation. Your agent provides a checkout link when credits are needed. Payments are processed by Stripe.</p>
+          <p className="mt-6 text-sm leading-relaxed text-neutral-700">Your assistant provides a checkout link when you need credits. After Stripe confirms payment, Wiggly adds credits to your account. Generation time varies by project. All delivery is digital, so there are no shipping charges or physical returns.</p>
           <h3 className="mt-8 text-xl font-bold">Refunds, cancellations and support</h3>
-          <p className="mt-3 text-sm leading-relaxed text-neutral-700">Only unused credits are eligible for a refund within 7 days of purchase. Used credits are nonrefundable. For a refund request, subscription cancellation or billing help, email <a className="underline" href="mailto:support@wiggly.agentenamel.com">support@wiggly.agentenamel.com</a>.</p>
+          <p className="mt-3 text-sm leading-relaxed text-neutral-700">Only unused credits are eligible for a refund within 7 days of purchase. To request a refund or cancel your subscription before the next renewal, email <a className="break-all underline" href="mailto:support@wiggly.agentenamel.com">support@wiggly.agentenamel.com</a>. Cancelling a project does not cancel your subscription.</p>
+          <div id="privacy" className="mt-8 scroll-mt-[92px] border-t border-black/10 pt-6 text-sm leading-relaxed text-neutral-700">
+            <h3 className="text-xl font-bold text-[#12110f]">Privacy and payments</h3>
+            <p className="mt-3">You enter card details on Stripe’s secure HTTPS checkout page. Stripe processes your payment and sends Wiggly payment confirmation so we can credit your account. Wiggly does not collect your full card number.</p>
+            <p className="mt-2">Wiggly uses account identifiers and job history to manage credits and deliver your projects. We share prompts and uploaded media with AI providers as needed to generate your content. We may use PostHog to understand site usage. For privacy questions, <a className="underline" href="mailto:support@wiggly.agentenamel.com">email support</a>.</p>
+          </div>
         </div>
       </section>
 
@@ -757,7 +762,7 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
                 <ul className="mt-4 space-y-2.5">
                   {column.links.map((label) => (
                     <li key={label}>
-                      <Link href={label === "MCP setup" ? "/mcp-setup" : label === "Agent skills" ? "/discover" : label === "Email support" ? "mailto:support@wiggly.agentenamel.com" : column.title === "Billing" ? "#pricing" : "#faq"} className="text-sm text-neutral-700">
+                      <Link href={label === "MCP setup" ? "/mcp-setup" : label === "Agent skills" ? "/discover" : label === "Email support" ? "mailto:support@wiggly.agentenamel.com" : label === "Privacy and payments" ? "#privacy" : column.title === "Billing" ? "#pricing" : "#faq"} className="text-sm text-neutral-700">
                         {label}
                       </Link>
                     </li>
