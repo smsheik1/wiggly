@@ -697,6 +697,7 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
             <h3 className="text-xl font-bold text-[#12110f]">Privacy and payments</h3>
             <p className="mt-3">You enter card details on Stripe’s secure HTTPS checkout page. Stripe processes your payment and sends Wiggly payment confirmation so we can credit your account. Wiggly does not collect your full card number.</p>
             <p className="mt-2">Wiggly uses account identifiers and job history to manage credits and deliver your projects. We share prompts and uploaded media with AI providers as needed to generate your content. We may use PostHog to understand site usage. For privacy questions, <a className="underline" href="mailto:support@wiggly.agentenamel.com">email support</a>.</p>
+            <p className="mt-2"><Link href="/privacy" className="underline">Read our full privacy policy</Link>.</p>
           </div>
         </div>
       </section>
