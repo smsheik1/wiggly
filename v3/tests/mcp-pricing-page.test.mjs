@@ -13,4 +13,7 @@ test('public MCP pricing discloses charges, credit terms, refunds and contact', 
   assert.match(page, /renews each month/);
   assert.match(page, /Only unused credits are eligible for a refund within 7 days of purchase/);
   assert.match(page, /mailto:support@wiggly\.agentenamel\.com/);
+  assert.match(page, /action="https:\/\/formspree\.io\/f\/myejnwjn" method="POST"/);
+  assert.match(page, /name="email" type="email"[^>]*required/);
+  assert.match(page, /name="message" required/);
 });

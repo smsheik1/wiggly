@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { mcpSetupAgents, type McpSetupAgent } from "./mcpSetupAgents";
 
 const MCP_URL = "https://wiggly.agentenamel.com/mcp";
@@ -693,6 +697,13 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
           <p className="mt-6 text-sm leading-relaxed text-neutral-700">Your assistant provides a checkout link when you need credits. After Stripe confirms payment, Wiggly adds credits to your account. Generation time varies by project. All delivery is digital, so there are no shipping charges or physical returns.</p>
           <h3 className="mt-8 text-xl font-bold">Refunds, cancellations and support</h3>
           <p className="mt-3 text-sm leading-relaxed text-neutral-700">Only unused credits are eligible for a refund within 7 days of purchase. To request a refund or cancel your subscription before the next renewal, email <a className="break-all underline" href="mailto:support@wiggly.agentenamel.com">support@wiggly.agentenamel.com</a>. Cancelling a project does not cancel your subscription.</p>
+          <form action="https://formspree.io/f/myejnwjn" method="POST" className="mt-6 max-w-xl space-y-4" aria-label="Leave us a message">
+            <h4 className="text-lg font-semibold">Leave us a message</h4>
+            <p className="text-sm text-neutral-700">Tell us how we can help and we’ll get back to you by email. Formspree processes your message for Wiggly.</p>
+            <div className="space-y-2"><Label htmlFor="support-email">Your email</Label><Input id="support-email" name="email" type="email" autoComplete="email" required /></div>
+            <div className="space-y-2"><Label htmlFor="support-message">Message</Label><Textarea id="support-message" name="message" required maxLength={5000} rows={5} /></div>
+            <Button type="submit">Send message</Button>
+          </form>
           <div id="privacy" className="mt-8 scroll-mt-[92px] border-t border-black/10 pt-6 text-sm leading-relaxed text-neutral-700">
             <h3 className="text-xl font-bold text-[#12110f]">Privacy and payments</h3>
             <p className="mt-3">You enter card details on Stripe’s secure HTTPS checkout page. Stripe processes your payment and sends Wiggly payment confirmation so we can credit your account. Wiggly does not collect your full card number.</p>
