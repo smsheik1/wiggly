@@ -394,6 +394,11 @@ export function DiscoveryClient({
               ? "Saved in this browser so you can come back to the work worth studying."
               : "Every finished ad points to the exact creative recipe behind it."}
           </p>
+          {!savedOnly && (
+            <a href="/mcp-setup#pricing" className="mt-2 inline-block text-sm font-semibold underline underline-offset-4">
+              Wiggly MCP pricing, refunds &amp; support
+            </a>
+          )}
         </div>
       </section>
 

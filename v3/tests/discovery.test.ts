@@ -15,6 +15,7 @@ const published = getPublishedDiscoveryEntries();
 const proofEntries = getPublishedDiscoveryProofEntries();
 const discoveryStyles = readFileSync("app/discover/discovery.module.css", "utf8");
 const discoveryClient = readFileSync("app/discover/DiscoveryClient.tsx", "utf8");
+assert.match(discoveryClient, /href="\/mcp-setup#pricing"/, "Discover must link directly to public MCP billing terms");
 
 assert.doesNotMatch(
   discoveryClient,
