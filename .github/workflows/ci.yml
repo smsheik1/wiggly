@@ -63,7 +63,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Extract only the published consumer archive
         run: |
-          curl -fsSL https://github.com/smsheik1/wiggly-lego-music-video/releases/download/v0.1.0/wiggly-lego-music-video-format-kit.zip -o "$RUNNER_TEMP/lego.zip"
+          curl -fsSL https://github.com/smsheik1/wiggly-lego-music-video/releases/download/v0.1.1/wiggly-lego-music-video-format-kit.zip -o "$RUNNER_TEMP/lego.zip"
           unzip -q "$RUNNER_TEMP/lego.zip" -d "$RUNNER_TEMP/lego-kit"
       - name: Install and prove the actual package without provider calls
         working-directory: ${{ runner.temp }}/lego-kit/wiggly-lego-music-video-format-kit/v3

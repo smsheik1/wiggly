@@ -8,7 +8,7 @@ import {
   type BrickStoryboardStoryPlan,
 } from "../jingle/storyboard";
 
-export const LEGO_MUSIC_VIDEO_VERSION = "0.1.0";
+export const LEGO_MUSIC_VIDEO_VERSION = "0.1.1";
 export const LEGO_ATTEMPT_LIMIT = 3;
 
 export function createLegoDraft(brief: string): LegoMusicVideoAdScene {

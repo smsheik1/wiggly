@@ -1,6 +1,6 @@
 {
   "name": "wiggly-lego-music-video-format-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,19 +12,15 @@
     "publish": "node runtime/publish.mjs inputs/distribution.json",
     "test": "node --import tsx tests/lego-music-video-contract.test.ts && node --import tsx tests/lego-music-video-runtime.test.ts"
   },
-  "overrides": {
-    "ws": "8.21.0",
-    "@remotion/bundler": { "esbuild": "0.28.1" }
-  },
   "dependencies": {
-    "@remotion/bundler": "4.0.473",
-    "@remotion/media": "4.0.473",
-    "@remotion/renderer": "4.0.473",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "@remotion/renderer": "4.0.551",
     "jpeg-js": "0.4.4",
     "lucide-react": "0.546.0",
     "react": "19.0.1",
     "react-dom": "19.0.1",
-    "remotion": "4.0.473",
+    "remotion": "4.0.551",
     "tailwindcss": "4.2.4",
     "tsx": "4.20.6"
   }
