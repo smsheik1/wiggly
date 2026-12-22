@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "kit": "wiggly-tutorial-video-format-kit",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "files": [
     {
       "file": "KIT-MANIFEST.json",
-      "sha256": "5d158c21f74963ce8e3dd6448bec45f27e529289a2ac6f33d6c6279c4d73d852",
+      "sha256": "c4e1d0c50957b2a301e11c01481cd2731c6f7514af33adb9aea0d57c53448989",
       "sizeBytes": 798
     },
     {
@@ -25,8 +25,8 @@
     },
     {
       "file": "SKILL.md",
-      "sha256": "bf47113d4bd971153e1e61e8079a542ac43a6d4e8c4830405e0050cacf91efdf",
-      "sizeBytes": 8460
+      "sha256": "21db2614b213a653b8be7780bd3fcd183cac94b56144fa14fcf12b9620f3b607",
+      "sizeBytes": 8461
     },
     {
       "file": "assets.json",
@@ -60,7 +60,7 @@
     },
     {
       "file": "examples/animal-conversations-compositor/final.mp4.receipt.json",
-      "sha256": "2f6648a48c93243fea3d0db3f3153f456d3c70af66d1a49904d2ff0c42ec58ba",
+      "sha256": "62ab4d8595e747a5e71495cde2209d1ab8ddc50cdf6bef7df68600ea7ebbeace",
       "sizeBytes": 720
     },
     {
@@ -85,7 +85,7 @@
     },
     {
       "file": "examples/batman-arkham-first-run/final.mp4.receipt.json",
-      "sha256": "5486a3b838af959d125d9c37b8098133ad70d59d2d5b1c1d9b7bb9b794f7b19c",
+      "sha256": "4ff651f756519f63ed4855e21e6ee67a65b75ce0c5f1be5dea0e7bd5b6c13362",
       "sizeBytes": 704
     },
     {
@@ -130,7 +130,7 @@
     },
     {
       "file": "format.json",
-      "sha256": "c2361a8164b13d3d2dd429061f1c975184efe8a3fb33fd2299bf41d1c7cade4c",
+      "sha256": "81c51675b2757b1856026c5f68bbbf75f874f25737ed0cb5de316ad97a5c7a3e",
       "sizeBytes": 678
     },
     {
@@ -145,13 +145,33 @@
     },
     {
       "file": "inputs/distribution.json",
-      "sha256": "5df4721d99096f6d0a390c6ff59a8842cba99bd5ed7d568f42439a4a4e42eeff",
-      "sizeBytes": 1344
+      "sha256": "b649df7186d0155b8c979ce96233b852939922ff43bb01d280c11cf9090060ef",
+      "sizeBytes": 1346
     },
     {
       "file": "inputs/mugsy-explains.json",
-      "sha256": "30bf8ca1fbec69021fa1b636f249d5e0e2b6c67d620ac5f1937d81d53962e7ca",
-      "sizeBytes": 12831
+      "sha256": "789179ffb619d8e35fca0bcbc1984e4e126521cfcb788cf52f31495e06e02fd9",
+      "sizeBytes": 12907
+    },
+    {
+      "file": "inputs/otaku-explainer.json",
+      "sha256": "5116b1e122f7d022f45b66d940f94fb47f8e7c51ef5b690c70ea97a5878c0db3",
+      "sizeBytes": 14369
+    },
+    {
+      "file": "inputs/shaz-puppet-runtime.json",
+      "sha256": "e7b94793680b567c0a85357e816edf2fc51821b428febdfdfcff3132625b4568",
+      "sizeBytes": 13308
+    },
+    {
+      "file": "inputs/talking-fish-news.json",
+      "sha256": "7fcd444892e9a6a369be24df4343971d63cf3255825cdd4d9b04a8bf15d8e6e8",
+      "sizeBytes": 13348
+    },
+    {
+      "file": "media/animate-shaz/final-result.mp4",
+      "sha256": "bd7812e41912a0f0f9b18824a737ecb378bbc1edcac60e6c54af7c77717bb16a",
+      "sizeBytes": 3647706
     },
     {
       "file": "media/examples/animal-conversations/06-copy.wav",
@@ -265,8 +285,13 @@
     },
     {
       "file": "media/mugsy-explains/browser-interaction.mp4",
-      "sha256": "33670c391e18fd4fd80a147478735a9814155a7ff885c932f93637c7d48fd594",
-      "sizeBytes": 595252
+      "sha256": "61bafa5d2bbdc457cf9883123d8d27f668d8aaba8b6d4a523778185697bc061e",
+      "sizeBytes": 609006
+    },
+    {
+      "file": "media/mugsy-explains/creator-proof.png",
+      "sha256": "524fd725ef70a29ad5fbdbf19910cd96cc40884ff46935a30dea96fd9099def2",
+      "sizeBytes": 1533386
     },
     {
       "file": "media/mugsy-explains/final-result.mp4",
@@ -275,8 +300,8 @@
     },
     {
       "file": "media/mugsy-explains/format-page.png",
-      "sha256": "a1ae9f7d0c6a1b9acf3f6a2fe26c40966b81ef85b7a765103ff3ad5475ff7f08",
-      "sizeBytes": 125127
+      "sha256": "853c6a1c09632bf384c3237e0cbb68f87d2bca4b55a5016ac8f091e7a1324bca",
+      "sizeBytes": 124395
     },
     {
       "file": "media/mugsy-explains/mugsyclips-profile.png",
@@ -310,78 +335,423 @@
     },
     {
       "file": "media/mugsy-explains/runtime-receipt.png",
-      "sha256": "00210c66706de20bbcaf6717a926d70649a9b23d43e7404e2103537ae0a48f9c",
-      "sizeBytes": 154984
+      "sha256": "5c6fbcf436789a004e5d08958ec6a4c0839d7775ed85d34a47a09ce8e9056721",
+      "sizeBytes": 123405
     },
     {
       "file": "media/mugsy-explains/step-02.wav",
-      "sha256": "af17d1b3ab6162e3caef5ef3f71a7c28c6abb809eaeb81e4c0056da8b9081eb8",
+      "sha256": "3d16c7d445ef1a65ea90f8c8423099ba89aaade874ffd8c960e8f34000bcac2e",
       "sizeBytes": 847948
     },
     {
       "file": "media/mugsy-explains/step-03.wav",
-      "sha256": "92d8d0e8a9ce413fb511d220a69442c40e2e213fa81ee1dc73a91412de3dd210",
+      "sha256": "fc090743cba37127f7f84c3adf6e3625abe47f0a6e4bad7841dde38f0c8c2029",
       "sizeBytes": 535870
     },
     {
       "file": "media/mugsy-explains/step-04-intake.mp4",
-      "sha256": "3eb21941e1b9a55f61235831599c64c744be5c126f46ee6e3f68d583ce9545cc",
-      "sizeBytes": 274200
+      "sha256": "533366c3ed6a3b4b23f7d652e76934470a0d9e970dc7f9bf3a641dfc13c02cdf",
+      "sizeBytes": 254238
     },
     {
       "file": "media/mugsy-explains/step-04.wav",
-      "sha256": "cbb64773c270714dcc83f1e3fe063c54e20fae17553a5d0550e423bbd26af27e",
-      "sizeBytes": 617790
+      "sha256": "3ca7d5c510a14f5cec805213c330ddd51fbbe063be7356334ace492a0f0c8e98",
+      "sizeBytes": 606088
     },
     {
       "file": "media/mugsy-explains/step-05-review.mp4",
-      "sha256": "13254a424f4f06b7441832e4170dc45fcb5857cb9526fa78ac291c48a5e6dae6",
-      "sizeBytes": 272227
+      "sha256": "f3c2b3888be60f69108a02d26750aac0c5f5507b6e6c6e3bdc978d00980f42b7",
+      "sizeBytes": 272005
     },
     {
       "file": "media/mugsy-explains/step-05.wav",
-      "sha256": "b56b481f62af103b6a14990f0b72f81e0ce08ca94ebffd1cb9c3da3bc51c8b40",
-      "sizeBytes": 598286
+      "sha256": "f2b585db36436fd544f4a75390a3c2aaf188470762f3d9ef8a2e3d9991012944",
+      "sizeBytes": 633394
     },
     {
       "file": "media/mugsy-explains/step-06.wav",
-      "sha256": "39d840ca6373efb12a26a5a00313b6d43db5464bb42dff8ba59cc652e89d099d",
-      "sizeBytes": 691908
+      "sha256": "2f20aecf443a9cb70eb52f8a1eb4f8ad316a8262ff983b185bca877bc7d2e449",
+      "sizeBytes": 672404
     },
     {
       "file": "media/mugsy-explains/step-07.wav",
-      "sha256": "fe1e6506e8013c9e10983bf557663f62b2f7789e727484a212adafe646e439ff",
-      "sizeBytes": 684106
+      "sha256": "2b3ccec14e5d608559a441f965684f4f36063edb001fd310e176caf0e99a699f",
+      "sizeBytes": 715314
     },
     {
       "file": "media/mugsy-explains/step-08-render.mp4",
-      "sha256": "5eab507ff11f939c9cf67bac5106641ac28a1cddb8b41c46cb21a6d7cfe6d9b0",
-      "sizeBytes": 190197
+      "sha256": "79b3727202cc3e853ea4266b2c345fc368dd79d9fda4ce3afc6084ef41d4f994",
+      "sizeBytes": 222357
     },
     {
       "file": "media/mugsy-explains/step-08.wav",
-      "sha256": "925be0602ed6fc0960ae02ea1aa54328258a2489f2f332278bdf7d93470070a1",
-      "sizeBytes": 504662
+      "sha256": "beb599cf7d2c55910b5dddb713fbba74230c46ffa3eeaa1a38cb3d9dcccb2f87",
+      "sizeBytes": 489058
     },
     {
       "file": "media/mugsy-explains/step-10.wav",
-      "sha256": "89a2bd504b7f953bcd8493705f4fb375ec5808ccd5bde4825e74d3a0bfd62760",
-      "sizeBytes": 535870
+      "sha256": "4aa335cb9aa13fc160514170409e5d3bf49c4fb40bcce8aa7b1bc6ed533e2ba3",
+      "sizeBytes": 551474
     },
     {
       "file": "media/mugsy-explains/step-11.wav",
-      "sha256": "9b3907b305a9bd876894441ef833d1c9487d3f1d6738bb77526507ea6e65bcaf",
-      "sizeBytes": 504662
+      "sha256": "63e28d4aa45f1673cadbf224ccff8bcff977eaa5d158e92cdc1d20562d5771bd",
+      "sizeBytes": 520266
     },
     {
       "file": "media/mugsy-explains/step-12.wav",
-      "sha256": "638f2abd2a9ea17a6fff77de2bb27ffdc640ed8062225e91bbb78e46cba292e0",
-      "sizeBytes": 613890
+      "sha256": "25d84c3fdcfdfec4a875362a46d5689f111b5dcc990047f68ea35979299f94a4",
+      "sizeBytes": 602186
     },
     {
       "file": "media/mugsy-explains/terminal-execution.mp4",
-      "sha256": "3eb21941e1b9a55f61235831599c64c744be5c126f46ee6e3f68d583ce9545cc",
-      "sizeBytes": 274200
+      "sha256": "533366c3ed6a3b4b23f7d652e76934470a0d9e970dc7f9bf3a641dfc13c02cdf",
+      "sizeBytes": 254238
+    },
+    {
+      "file": "media/otaku-explainer/bg-amity-park.webp",
+      "sha256": "4df249c92f518a3b482b462b030d384937190bd440be8f3524503873fb17c48c",
+      "sizeBytes": 119928
+    },
+    {
+      "file": "media/otaku-explainer/bg-bikini-bottom.webp",
+      "sha256": "411033d76da9f7e0e901743f60422590568697a77e470a259baba8b35cfe7f67",
+      "sizeBytes": 213658
+    },
+    {
+      "file": "media/otaku-explainer/bg-boating-school.webp",
+      "sha256": "92efdc83e1461b50386c7e827a9237f11f538afd657c721c0997ea1906f4f674",
+      "sizeBytes": 441330
+    },
+    {
+      "file": "media/otaku-explainer/bg-domino-city.jpg",
+      "sha256": "e37b7019eded0567626743ce2e03745511f405a7977b7429db1f2ca4d8b99651",
+      "sizeBytes": 301965
+    },
+    {
+      "file": "media/otaku-explainer/bg-duel-arena.jpg",
+      "sha256": "9e4ff7539715953fdb01d4868d32fa0e8395527da70e4b2dc2948fa2848bab48",
+      "sizeBytes": 30518
+    },
+    {
+      "file": "media/otaku-explainer/bg-duel-club.jpg",
+      "sha256": "01a97e6570110553b29cabd265bb983495dbed3f76a9047fc9221478456b9b00",
+      "sizeBytes": 44194
+    },
+    {
+      "file": "media/otaku-explainer/bg-fenton-lab.webp",
+      "sha256": "eaecb1d15d7ea98767bceb4510018fa847a8c016491b78a187f9b8f3c358d82d",
+      "sizeBytes": 29146
+    },
+    {
+      "file": "media/otaku-explainer/bg-ghost-zone.jpg",
+      "sha256": "8b11a5f15fd117380b9a9d59b42adb0c98d288ddfe5136a3307c1d54c2d3cc6d",
+      "sizeBytes": 175228
+    },
+    {
+      "file": "media/otaku-explainer/bg-konoha.jpg",
+      "sha256": "1a5b2277100fa6d58c03e6d46819b0cea8aefa8491ab31cdb44542934ffc710f",
+      "sizeBytes": 89428
+    },
+    {
+      "file": "media/otaku-explainer/bg-naruto-forest.jpg",
+      "sha256": "63856b7e8ea434811d80e993da456d14753eea03e20d40389fa7760c8b3dd249",
+      "sizeBytes": 100878
+    },
+    {
+      "file": "media/otaku-explainer/bg-sandy-treedome.webp",
+      "sha256": "88cf1ae427bc41589ab033e18f166cf0ef06cbec52a565e05dfbb7657c30b926",
+      "sizeBytes": 96332
+    },
+    {
+      "file": "media/otaku-explainer/bg-training-ground.jpg",
+      "sha256": "c9d08448fcdddca206bf6cc1412283a37f098ea7422515572c284803f882c544",
+      "sizeBytes": 496002
+    },
+    {
+      "file": "media/otaku-explainer/browser-interaction.mp4",
+      "sha256": "5d29327c3bdd207720bbcce6bcdae3048f8fbf3ff06ca58d7c4c19a81acb71cd",
+      "sizeBytes": 608079
+    },
+    {
+      "file": "media/otaku-explainer/characters/danny-phantom.webp",
+      "sha256": "d4536f952db6c3379483a601e38ec14c16ef43c41b0785494f084004c935694e",
+      "sizeBytes": 9290
+    },
+    {
+      "file": "media/otaku-explainer/characters/kaiba.png",
+      "sha256": "6ee27b8c103289ec020d0dbdde56288e06f5d7f0be179ba1218e44fbc75fae7c",
+      "sizeBytes": 219776
+    },
+    {
+      "file": "media/otaku-explainer/characters/kakashi.png",
+      "sha256": "9fc1630e3a36fa61b77a4d375dc2d132f7aa07f8c95139fdd9260dea2c6ad049",
+      "sizeBytes": 912570
+    },
+    {
+      "file": "media/otaku-explainer/characters/naruto.png",
+      "sha256": "e81cfc5d935ffd9a5e1a62cb1ab1f7ff119325cffd031207ac28a5b072bffca6",
+      "sizeBytes": 396504
+    },
+    {
+      "file": "media/otaku-explainer/characters/orochimaru.png",
+      "sha256": "0fb068e18f1c67791c0bcd39d1e468998d71ffb6cf1e0a52c5165263a337ec57",
+      "sizeBytes": 235002
+    },
+    {
+      "file": "media/otaku-explainer/characters/spongebob.webp",
+      "sha256": "f894292f55a30c804eb6642f933ef3f93c5682c7ba754b11879e7ab0e8051c93",
+      "sizeBytes": 107120
+    },
+    {
+      "file": "media/otaku-explainer/characters/yugi.png",
+      "sha256": "c8de23f5880e9f51e043ab924b62e174326f907ee4112e4e537975f41f9480c3",
+      "sizeBytes": 765608
+    },
+    {
+      "file": "media/otaku-explainer/checklist-topic-preview.png",
+      "sha256": "b8d2d97987658b4d196f95978daf75ad7b57e5e282fe1d245d061c509293bfa1",
+      "sizeBytes": 461657
+    },
+    {
+      "file": "media/otaku-explainer/checklist-video-poster.jpg",
+      "sha256": "2b75e02a394caa4167073c253e6d8d424753542aa42fc7624407f7f62178a9b2",
+      "sizeBytes": 65285
+    },
+    {
+      "file": "media/otaku-explainer/danny-apis-highlights.mp4",
+      "sha256": "6c792b60009b504349346ff1f3cc3e6c9a3d3c5e6f0cee28a5f537c7a060cb21",
+      "sizeBytes": 2456483
+    },
+    {
+      "file": "media/otaku-explainer/danny-apis.mp4",
+      "sha256": "0c507c90dad8b24d73d0d627b4fa3717eba5a441bfbe6223fbbcbe23eff36091",
+      "sizeBytes": 6741234
+    },
+    {
+      "file": "media/otaku-explainer/final-result.mp4",
+      "sha256": "612fd9bc501a27a639c4484cf8069a34ea86c1cc642f6a9fa90cbf915a8aedb1",
+      "sizeBytes": 11280337
+    },
+    {
+      "file": "media/otaku-explainer/format-page.png",
+      "sha256": "3cd5e9e00d4cfba1058e43f73e77e3af138252e0a5e3fdc6b55f39b2a6e298d9",
+      "sizeBytes": 280496
+    },
+    {
+      "file": "media/otaku-explainer/step-02.wav",
+      "sha256": "d88695bb05cbc6d8e459560ef286396679708cb5be2c4088ddae97a6bd66ba57",
+      "sizeBytes": 832344
+    },
+    {
+      "file": "media/otaku-explainer/step-03.wav",
+      "sha256": "e7c6c1ddc4654e095696d25406a6e1d3bc8284c6d944222c75d0e2b69cc4c217",
+      "sizeBytes": 520266
+    },
+    {
+      "file": "media/otaku-explainer/step-04-intake.mp4",
+      "sha256": "81c175bc93db30eda90d1461601f0af062d1854d85f77ca8d625436c9d436b70",
+      "sizeBytes": 209508
+    },
+    {
+      "file": "media/otaku-explainer/step-04.wav",
+      "sha256": "64e0dfe97c03f5bc98e272d8d538e3e5cfa80b88403385909383b78be39b2e21",
+      "sizeBytes": 606088
+    },
+    {
+      "file": "media/otaku-explainer/step-05-review.mp4",
+      "sha256": "f45b2d3bcad8c3320a4cf97c032bbdccd4427341a2f87a72121a0463bf90a8e7",
+      "sizeBytes": 316193
+    },
+    {
+      "file": "media/otaku-explainer/step-05.wav",
+      "sha256": "6f431f9fe2b40419efed57266a332583da2b8fd2753781f1ac715ea5cbc28140",
+      "sizeBytes": 582682
+    },
+    {
+      "file": "media/otaku-explainer/step-06.wav",
+      "sha256": "95648b85b9e7c9874568043cb8f0a9ec29ea48952588fda72455039f44ca46d7",
+      "sizeBytes": 703612
+    },
+    {
+      "file": "media/otaku-explainer/step-07.wav",
+      "sha256": "191a38db1ea22a7be2a975b6bc4b69fe6b268fae49c65722acedb308c4ce22a7",
+      "sizeBytes": 727018
+    },
+    {
+      "file": "media/otaku-explainer/step-08-render.mp4",
+      "sha256": "6fa9475ff7b3df6a2e3be6b31fa7ad58ada042093b2ac31d3426f83189adb37b",
+      "sizeBytes": 168493
+    },
+    {
+      "file": "media/otaku-explainer/step-08.wav",
+      "sha256": "ad088f1b8bf5884aa598ad156d2d44b7841fc5b9ffb9efc1efad0239cda81d8a",
+      "sizeBytes": 520266
+    },
+    {
+      "file": "media/otaku-explainer/step-10.wav",
+      "sha256": "10873666329c545223a24d28e09c88bfb9184a6b89fc23f63c965e3c14af671a",
+      "sizeBytes": 563178
+    },
+    {
+      "file": "media/otaku-explainer/step-11.wav",
+      "sha256": "e2fd401e7873c46304bb7b5c8a2260fa0c6b96dc78b0e32b8ee885679a79805e",
+      "sizeBytes": 516366
+    },
+    {
+      "file": "media/otaku-explainer/step-12.wav",
+      "sha256": "c314e4591a2a273c0476cc0b8a49f1cc415f1406b429e0a03740d8b881081567",
+      "sizeBytes": 574880
+    },
+    {
+      "file": "media/otaku-explainer/step-any-show.wav",
+      "sha256": "00c3d64011b8d6bb3c5eaf0133b0e0b13fd72f8c1d1bbd00c999c14e1b44b66f",
+      "sizeBytes": 1351172
+    },
+    {
+      "file": "media/otaku-explainer/terminal-execution.mp4",
+      "sha256": "5aecdb8f2d8b0b07b56cb848c4dc7963bbc04758ccee42c02d8798099db0fc6b",
+      "sizeBytes": 250679
+    },
+    {
+      "file": "media/otaku-explainer/viral-reference-proof.png",
+      "sha256": "196837e5fb398928297d9653b1a91bdd9e5124171f592192aa35527ba32381ce",
+      "sizeBytes": 2312863
+    },
+    {
+      "file": "media/shaz-puppet-runtime/browser-interaction.mp4",
+      "sha256": "4fca0b6bf687eebef687540ca033b9919c52810b5b8c526ecacb0d90354b3f8d",
+      "sizeBytes": 1088131
+    },
+    {
+      "file": "media/shaz-puppet-runtime/final-result.mp4",
+      "sha256": "bd7812e41912a0f0f9b18824a737ecb378bbc1edcac60e6c54af7c77717bb16a",
+      "sizeBytes": 3647706
+    },
+    {
+      "file": "media/shaz-puppet-runtime/format-page.png",
+      "sha256": "d45557627d2f98459eb9ad2713081c4ce8bcb9392f17f91d98a99d33dd1e1f1c",
+      "sizeBytes": 189694
+    },
+    {
+      "file": "media/shaz-puppet-runtime/living-room.png",
+      "sha256": "f5b6f3c78351028a1fd1d6b067337f2a99ed456647b5ce7608426f42088ece3e",
+      "sizeBytes": 1162210
+    },
+    {
+      "file": "media/shaz-puppet-runtime/map-photo-zone.png",
+      "sha256": "2c5d6b6520b2bab37b74a3b46a32c01d266ca520e2fca5425192312c569cb937",
+      "sizeBytes": 816277
+    },
+    {
+      "file": "media/shaz-puppet-runtime/poses/aha.png",
+      "sha256": "17fdc5a7aa0004028b265b9fa56cb4c3cb1cfe27615db7696844af6986767368",
+      "sizeBytes": 188701
+    },
+    {
+      "file": "media/shaz-puppet-runtime/poses/confident.png",
+      "sha256": "70b7ff32977f5d59342e25577b97314c6a0a1255d5b50f36954ddb7d56587832",
+      "sizeBytes": 187829
+    },
+    {
+      "file": "media/shaz-puppet-runtime/poses/point.png",
+      "sha256": "91eed535b0baf549fb1e822a85585976378a644011f122cd69094155a3772cc3",
+      "sizeBytes": 185656
+    },
+    {
+      "file": "media/shaz-puppet-runtime/poses/present.png",
+      "sha256": "dff9f56fd21b2a1b47a2e394ab4fc9c91357258c175391f85d5c6d63374bb4cd",
+      "sizeBytes": 190491
+    },
+    {
+      "file": "media/shaz-puppet-runtime/poses/think.png",
+      "sha256": "09bc76c236344009b4c2078852a33812b378615a360a5483f0231cf696e5073c",
+      "sizeBytes": 181383
+    },
+    {
+      "file": "media/shaz-puppet-runtime/pure-white.png",
+      "sha256": "f91cf55509a036596da76a95f07a4034459ff0c6b23aac48b4ff6c2661edb807",
+      "sizeBytes": 28165
+    },
+    {
+      "file": "media/shaz-puppet-runtime/runtime-receipt.png",
+      "sha256": "1414d4f57843ee5137041eac8133713672574f483c75b8d064e3c3bd2d6e121a",
+      "sizeBytes": 155714
+    },
+    {
+      "file": "media/shaz-puppet-runtime/sisters-room.png",
+      "sha256": "740f61cbd58581b3c944fc77038fd51756305083b22ae3e28df0f1f5190ec485",
+      "sizeBytes": 980093
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-02.wav",
+      "sha256": "b95a07109a7a014f98252527ec7c403acf58082e1c14c22cc9c6f2ef4f3cb98f",
+      "sizeBytes": 773830
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-03.wav",
+      "sha256": "7c92e15da0e937e0aa0a66b31b64a786bab0f7781470cf2feb4f0f2fe220945e",
+      "sizeBytes": 563178
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-04-intake.mp4",
+      "sha256": "0901a74215678f73fc95a0526a9a06c2c1405ed6471e6142dbbd4a1c966e7b4f",
+      "sizeBytes": 337028
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-04.wav",
+      "sha256": "044cb2b73b502ef5e8013de2a746652e90b544fae7672a285373624277799abc",
+      "sizeBytes": 656800
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-05-review.mp4",
+      "sha256": "18a222955b475fcdb7c131394ffa09da2c6e5e7658e566a85344c5208c7c6201",
+      "sizeBytes": 318495
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-05.wav",
+      "sha256": "30e950a17a7bd275bb3867819b469f8fad78e98fd5b02569c92d8c90808f8df8",
+      "sizeBytes": 746522
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-06.wav",
+      "sha256": "b09fd48cc91103a1a1bfb7d33564b6a7aa57efb546efca46f3296f6152e5a866",
+      "sizeBytes": 750424
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-07.wav",
+      "sha256": "e7e1afba27ad93cca0afb906a46ddab4b82c2f067f06a28645080054326cd238",
+      "sizeBytes": 762126
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-08-render.mp4",
+      "sha256": "bf63400b7578b3bd26f83c105d039fe64a7b5c08716e5a06c9298308bcd1aa78",
+      "sizeBytes": 225706
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-08.wav",
+      "sha256": "7cb23f1f386ec18c3e926ebf0f0be579cb2d54d31a8a9d41d185816ee40a0c7f",
+      "sizeBytes": 602186
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-10.wav",
+      "sha256": "71f5d999a686dac5f89fc9debe7851dadd3ac976fa7b6f432ed29be12b94636b",
+      "sizeBytes": 680206
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-11.wav",
+      "sha256": "cb518e8fbc048ec73ed943437cb15587bfa0b39ca3b545eab7b983ee3b141750",
+      "sizeBytes": 613890
+    },
+    {
+      "file": "media/shaz-puppet-runtime/step-12.wav",
+      "sha256": "03f9a2f7c2d4c4aaa43af042109c17507323c7fb07ac2dd9001186e46495b941",
+      "sizeBytes": 711414
+    },
+    {
+      "file": "media/shaz-puppet-runtime/terminal-execution.mp4",
+      "sha256": "0901a74215678f73fc95a0526a9a06c2c1405ed6471e6142dbbd4a1c966e7b4f",
+      "sizeBytes": 337028
     },
     {
       "file": "media/smoke/browser-narration.wav",
@@ -409,39 +779,144 @@
       "sizeBytes": 119249
     },
     {
+      "file": "media/talking-fish-news/assets/fixed-fish-anchor-closed.png",
+      "sha256": "9d2d5e8ddfb1a05e074266b89a4831c9b86be885a61e81b640245091adbc29ea",
+      "sizeBytes": 140501
+    },
+    {
+      "file": "media/talking-fish-news/assets/fixed-fish-anchor-open.png",
+      "sha256": "319f8401c0c63a577a9131bf950ecd3445189b79cae4fc49940184af490357fb",
+      "sizeBytes": 142061
+    },
+    {
+      "file": "media/talking-fish-news/assets/mars-miraflores-butte.png",
+      "sha256": "3bd06021d0e7882f17ad1b19e87afaf87597cc016f8ad06bab71761840822186",
+      "sizeBytes": 426544
+    },
+    {
+      "file": "media/talking-fish-news/assets/mars-polygons-panorama.jpg",
+      "sha256": "630829b314001b26b7e4648bced23794cb3d3cf3f1e1f39678fef708d48f93e2",
+      "sizeBytes": 81591
+    },
+    {
+      "file": "media/talking-fish-news/assets/underwater-studio-background.png",
+      "sha256": "3e8e56268cb35ef92d5cd582e603d558aa0c5c92cddc6177e101251ddd3569ab",
+      "sizeBytes": 153613
+    },
+    {
+      "file": "media/talking-fish-news/browser-interaction.mp4",
+      "sha256": "4f2343b52ce76d0b573d296f104be469926a79f02e0fb48b311ce8bcdadb08a1",
+      "sizeBytes": 968150
+    },
+    {
+      "file": "media/talking-fish-news/checklist-poster.jpg",
+      "sha256": "ce35636479f8a104f24614e0ec61d026320b396b9fb4918d8a51a402c91fa136",
+      "sizeBytes": 200869
+    },
+    {
+      "file": "media/talking-fish-news/creator-proof.png",
+      "sha256": "e2829720ec9a9b8521ff307f71150754a392af3703b0ae83f7462b7204643aeb",
+      "sizeBytes": 2089345
+    },
+    {
+      "file": "media/talking-fish-news/final-result.mp4",
+      "sha256": "ecef8e4dd362beaa1e841abeccf74870d0aea8f1f3959707f056605ebdc65b6e",
+      "sizeBytes": 5005512
+    },
+    {
+      "file": "media/talking-fish-news/format-page.png",
+      "sha256": "c88e58369673dd4441f7b35bff7fa48883e0339c981cc2c91ac1a46710b860c2",
+      "sizeBytes": 106605
+    },
+    {
+      "file": "media/talking-fish-news/runtime-receipt.png",
+      "sha256": "7d7d974f748b8f0fdc413dd66267a0184a077b2551d46db37baecc269991ae2d",
+      "sizeBytes": 155274
+    },
+    {
+      "file": "media/talking-fish-news/step-02.wav",
+      "sha256": "2ffec8547b0d7bc7eafee04f9ad584fa80f43eba4f76fa76c2457789fe2d96f9",
+      "sizeBytes": 941570
+    },
+    {
+      "file": "media/talking-fish-news/step-03.wav",
+      "sha256": "6960bffafd0918b3176654f6544460b6d31f6a102bd027ea6a17fe66b29b91ee",
+      "sizeBytes": 543672
+    },
+    {
+      "file": "media/talking-fish-news/step-04-intake.mp4",
+      "sha256": "f0a6780b8d100925673f9220fa32edaf8e946f455d9580b4380ad0456db87a7a",
+      "sizeBytes": 315151
+    },
+    {
+      "file": "media/talking-fish-news/step-04.wav",
+      "sha256": "002b13849e6fbc7e02f8a97c7e8f48815dbda26fa850ecf4c3f48a601d22767d",
+      "sizeBytes": 691908
+    },
+    {
+      "file": "media/talking-fish-news/step-05-review.mp4",
+      "sha256": "1d0f677c50b58aa6fe4a0f1648e1cb9b4b1923710e1c2f2a3ff1df1368cb0c7b",
+      "sizeBytes": 413263
+    },
+    {
+      "file": "media/talking-fish-news/step-05.wav",
+      "sha256": "cefd59cf5384b0139be214967ef8ad250a65423720d2550bf6b2879a5b90aac5",
+      "sizeBytes": 672404
+    },
+    {
+      "file": "media/talking-fish-news/step-06.wav",
+      "sha256": "c72dd6e534f14f346fb86d9f393ac7d6152546ff81fa2a68e5ce7caa9e982bf9",
+      "sizeBytes": 707512
+    },
+    {
+      "file": "media/talking-fish-news/step-07.wav",
+      "sha256": "82fbb8c14966b2ede2e06f42db01bedf4c86c5d64346f3af55537beebce5569b",
+      "sizeBytes": 707512
+    },
+    {
+      "file": "media/talking-fish-news/step-08-render.mp4",
+      "sha256": "1daf74fdfac87b35ec95e4111dbc469c96d6e0bd67c0742dee0b9d75539e5577",
+      "sizeBytes": 252901
+    },
+    {
+      "file": "media/talking-fish-news/step-08.wav",
+      "sha256": "4340d97301f7784e609826dd59703f997947e67bbfc9ff99fafa420c521f9615",
+      "sizeBytes": 492960
+    },
+    {
+      "file": "media/talking-fish-news/step-10.wav",
+      "sha256": "cb746f1a4eca3a52a7ac6e5d990b7782017d7be5822b5a6675b5c06d959da255",
+      "sizeBytes": 535870
+    },
+    {
+      "file": "media/talking-fish-news/step-11.wav",
+      "sha256": "95d9f66ac1a477f54b7908a9345689f6e1b88121e1bad8002f71d0ad0cdc19f1",
+      "sizeBytes": 680206
+    },
+    {
+      "file": "media/talking-fish-news/step-12.wav",
+      "sha256": "c0b983f89141ceb8d35ee8c19c7fee916679e39c2083a8a131e1a2980ba0e2e5",
+      "sizeBytes": 586584
+    },
+    {
+      "file": "media/talking-fish-news/terminal-execution.mp4",
+      "sha256": "f0a6780b8d100925673f9220fa32edaf8e946f455d9580b4380ad0456db87a7a",
+      "sizeBytes": 315151
+    },
+    {
       "file": "output-contract.json",
       "sha256": "12060438fbb9d8e46392dcab7c914887765c982809ca85c6c8286ad29ff8b651",
       "sizeBytes": 597
     },
     {
-      "file": "outputs/mugsy-explains-tutorial.mp4",
-      "sha256": "972ed12c07968742e6965b0ff8825b14ebf791c0c7d1e0929ec889cc6d062e53",
-      "sizeBytes": 20818666
-    },
-    {
-      "file": "outputs/mugsy-explains-tutorial.mp4.quality-report-contact-sheet.jpg",
-      "sha256": "f32dd94afdc4b19a6fc5f275832d92b622ff9f9288d966500af6740fdc1a66b4",
-      "sizeBytes": 198741
-    },
-    {
-      "file": "outputs/mugsy-explains-tutorial.mp4.quality-report.json",
-      "sha256": "cd8c11aff763d6a0063f3e8187834cbaa801146437d3d8a4d49a758e30d15600",
-      "sizeBytes": 1217
-    },
-    {
-      "file": "outputs/mugsy-explains-tutorial.mp4.receipt.json",
-      "sha256": "15ade94aee3e82c7d24dce2bd1eee7fa8940fd99f9ef06313d83acfdcb1c5cf6",
-      "sizeBytes": 677
-    },
-    {
       "file": "package-lock.json",
-      "sha256": "2eaffbbef1535e172cdc8a014a716a227eb953100ce1f4a38f7e134f61b8ca27",
-      "sizeBytes": 113676
+      "sha256": "52b6b29120c6316c033cb0535584840b05a3777cd7c8dfb0552a41ee326d7263",
+      "sizeBytes": 122015
     },
     {
       "file": "package.json",
-      "sha256": "a7ccfdcbdf6ac1407b5446a6d28e7b93319a082a27fe115b2e6734d013cdad8f",
-      "sizeBytes": 636
+      "sha256": "bccb96f87e63e0c5683400bde378897041c2516dff05d6d5e4a4bf08cdc28bd4",
+      "sizeBytes": 704
     },
     {
       "file": "pipeline.json",
@@ -465,7 +940,7 @@
     },
     {
       "file": "release-files.json",
-      "sha256": "f489885ace77b0abd80b3b3c984c46eba650ab4148825201adf6fd51c059c7d3",
+      "sha256": "2232ab6c4272e92f78ab792ac9dda131cf2f805debf7880fbfa95313b2e9c760",
       "sizeBytes": 450
     },
     {
@@ -475,8 +950,8 @@
     },
     {
       "file": "runner.mjs",
-      "sha256": "8b492d31d8237d9fb263d99fade1f8bb2252202731d7dce50533378ec9985d69",
-      "sizeBytes": 26427
+      "sha256": "cc46308a199295eba4a0a05eba6610bb51662894864eebb3050d0657f3b92919",
+      "sizeBytes": 24277
     },
     {
       "file": "runtime/contract.mjs",
@@ -490,13 +965,13 @@
     },
     {
       "file": "runtime/harvest.mjs",
-      "sha256": "4eab22056ce3025b2bdf9766f445d49ff61b3dc15f0ed9bd62746dd711f05a4c",
-      "sizeBytes": 44956
+      "sha256": "e9f41592f56a50492b07a5fab523d30041b20a9a3d3642d2fc20a14598e72ad3",
+      "sizeBytes": 51481
     },
     {
       "file": "runtime/hud.mjs",
-      "sha256": "d667463c60774bc32b8209e5fa478373877eecc646af8887c17677eef7a688be",
-      "sizeBytes": 11445
+      "sha256": "01ff99a184cdf8b8444f8f5519df10bd54aebf7f1e78f05d77f17fa52c4ca37a",
+      "sizeBytes": 19723
     },
     {
       "file": "runtime/index.jsx",
@@ -510,8 +985,8 @@
     },
     {
       "file": "runtime/publish.mjs",
-      "sha256": "bb3a52033f126603bbf1af8253b1353ae5b1351c6e4cef730fa2699ab18cdcba",
-      "sizeBytes": 6578
+      "sha256": "3a4d2a2439e32456c8d7116ab2b2b8c61ca3217b084bbdcf2cd7fd229de37039",
+      "sizeBytes": 6580
     },
     {
       "file": "runtime/root.jsx",
@@ -520,8 +995,8 @@
     },
     {
       "file": "runtime/tutorial-video.jsx",
-      "sha256": "fc45a4b0d0282ecb9399ead65b9d995b11f50878b540b6a6f03b774acc0c6989",
-      "sizeBytes": 34220
+      "sha256": "18f20d1471da582fc7aee8992460fef2ef3cb77d5cc0554e6a70120d80ab9834",
+      "sizeBytes": 33883
     },
     {
       "file": "runtime/voice.mjs",
@@ -530,8 +1005,8 @@
     },
     {
       "file": "scripts/verify.mjs",
-      "sha256": "c26a0fd82b054b82398e62b58e0b4e39d1a397e3d126088c8c83322faf880d73",
-      "sizeBytes": 5987
+      "sha256": "2eca445fbba13bb29b8cfba7bd73e62ee9ebe2a091fba020ea8d5d0ce3005dca",
+      "sizeBytes": 5869
     },
     {
       "file": "tests/critique.test.mjs",
@@ -540,13 +1015,13 @@
     },
     {
       "file": "tests/distribution.test.mjs",
-      "sha256": "5e605fcf532258776c0dfd86e8a9fc401a6156d9881db6045906717105cfe0a9",
-      "sizeBytes": 4208
+      "sha256": "23341687d49ced8f615e7f35c54e76860f73ba0373efc5340859b36b6514eb3f",
+      "sizeBytes": 4212
     },
     {
       "file": "tests/harvest.test.mjs",
-      "sha256": "dcf00c36db848c4e34263a01e1955638c2f510958bcd2dc630a9c7e4b27766c0",
-      "sizeBytes": 2259
+      "sha256": "c04f1fe6f775845ae75f105521a4566f9f86e668db78b08961aabd73fefba5e7",
+      "sizeBytes": 2849
     },
     {
       "file": "tests/hud.test.mjs",

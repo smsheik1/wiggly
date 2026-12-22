@@ -502,8 +502,9 @@ async function launchBrowser() {
 }
 
 export async function captureLiveFormatPage(formatMeta, outputPath, options = {}) {
+  let browser;
   try {
-    const browser = await launchBrowser();
+    browser = await launchBrowser();
     const page = await browser.newPage({
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 1
@@ -518,14 +519,18 @@ export async function captureLiveFormatPage(formatMeta, outputPath, options = {}
   } catch (err) {
     console.warn(`[harvest] Playwright screenshot fallback for ${formatMeta.slug}: ${err.message}`);
     return await renderFormatPageStill(formatMeta, outputPath);
+  } finally {
+    // An open browser keeps Node alive, so a failed capture would hang the command.
+    await browser?.close().catch(() => {});
   }
 }
 
 export async function recordLiveFormatInteraction(formatMeta, outputPath, options = {}) {
   const ffmpeg = process.env.FFMPEG || 'ffmpeg';
   const durationSeconds = options.durationSeconds || 16.0;
+  let browser;
   try {
-    const browser = await launchBrowser();
+    browser = await launchBrowser();
     const tempDir = path.join(path.dirname(outputPath), `.rec-browser-${Date.now()}`);
     mkdirSync(tempDir, { recursive: true });
 
@@ -645,6 +650,9 @@ export async function recordLiveFormatInteraction(formatMeta, outputPath, option
     }
   } catch (err) {
     console.warn(`[harvest] Playwright browser recording failed: ${err.message}`);
+  } finally {
+    // An open browser keeps Node alive, so a failed capture would hang the command.
+    await browser?.close().catch(() => {});
   }
   return null;
 }
@@ -1068,8 +1076,9 @@ export async function recordLiveAgentStep(formatMeta, outputPath, options = {}) 
   const durationSeconds = options.durationSeconds || (stage === 'render' ? 7.5 : 8.5);
   const screenshotPath = options.screenshotPath;
 
+  let browser;
   try {
-    const browser = await launchBrowser();
+    browser = await launchBrowser();
     const tempDir = path.join(path.dirname(outputPath), `.rec-agent-${stage}-${Date.now()}`);
     mkdirSync(tempDir, { recursive: true });
 
@@ -1116,6 +1125,9 @@ export async function recordLiveAgentStep(formatMeta, outputPath, options = {}) 
     }
   } catch (err) {
     console.warn(`[harvest] Playwright agent recording (${stage}) failed: ${err.message}`);
+  } finally {
+    // An open browser keeps Node alive, so a failed capture would hang the command.
+    await browser?.close().catch(() => {});
   }
   return null;
 }

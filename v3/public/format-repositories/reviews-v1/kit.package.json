@@ -1,7 +1,7 @@
 {
   "name": "wiggly-reviews-format-kit",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -12,14 +12,14 @@
     "test": "tsx tests/reviews-agent-runner.test.ts && node kit-smoke.mjs"
   },
   "dependencies": {
-    "@remotion/bundler": "4.0.473",
-    "@remotion/media": "4.0.473",
-    "@remotion/renderer": "4.0.473",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "@remotion/renderer": "4.0.551",
     "lucide-react": "0.546.0",
     "pngjs": "7.0.0",
     "react": "19.0.1",
     "react-dom": "19.0.1",
-    "remotion": "4.0.473",
+    "remotion": "4.0.551",
     "tailwindcss": "4.1.14",
     "tsx": "4.20.6"
   }

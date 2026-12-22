@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { resolve, dirname, basename } from "node:path";
 import { execFileSync } from "node:child_process";
 
-const USAGE = "Usage: node runtime/publish.mjs <inputs/distribution.json> [examples/animal-conversations-first-run/final.mp4] [--dry-run]";
+const USAGE = "Usage: node runtime/publish.mjs <inputs/distribution.json> [examples/animal-conversations-compositor/final.mp4] [--dry-run]";
 
 function sha256File(filePath) {
   const content = readFileSync(filePath);
@@ -58,7 +58,7 @@ async function main() {
 
   const mediaPath = positionalArgs[1] 
     ? resolve(positionalArgs[1]) 
-    : resolve(dirname(inputPath), "..", distConfig.media || "examples/animal-conversations-first-run/final.mp4");
+    : resolve(dirname(inputPath), "..", distConfig.media || "examples/animal-conversations-compositor/final.mp4");
 
   if (!existsSync(mediaPath)) {
     console.error(`Error: Media file not found: ${mediaPath}`);
