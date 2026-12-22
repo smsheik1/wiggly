@@ -77,7 +77,8 @@ jobs:
           npm run format:lego -- render --run=cheesecake-ci
           npm run format:lego -- inspect --run=cheesecake-ci
   build:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 has no Chromium build for Ubuntu 26.04, which ubuntu-latest now points to.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       NEXT_PUBLIC_V3_CONVEX_URL: ${{ vars.NEXT_PUBLIC_V3_CONVEX_URL || 'https://wry-viper-639.convex.cloud' }}
