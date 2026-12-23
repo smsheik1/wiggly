@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-// Missed-run alarm. The 8am batch is started by the Antigravity app, which only fires while the app is open.
-// When it was closed (Dec 5-7, 2026) no video was made for three days and nothing said so. This check runs
-// from the Mac's own scheduler (launchd, see launchd/com.wiggly.shaz-studio-alarm.plist) at 9:30am Central
+// Missed-run alarm. The 8am batch is started by launchd (launchd/com.wiggly.shaz-studio-daily.plist). When the
+// old starter died (Dec 5-7, 2026) no video was made for three days and nothing said so. This check runs
+// from its own launchd job (launchd/com.wiggly.shaz-studio-alarm.plist) at 9:30am Central
 // and messages Telegram if no run started today. A run that started and then failed is not its job: the
 // studio reports its own failures.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { getDefaultStudioHome } from "./content-ledger.mjs";
 import { escapeTelegramHtml, sendTelegramMessage } from "./telegram-approval.mjs";
 
 const STUDIO_ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const RUNS_DIR = path.resolve(STUDIO_ROOT, "../../v3/public/format-repositories/shaz-puppet-runtime-v1/agent-runs");
 export const ALARM_AFTER = Object.freeze({ hour: 9, minute: 30 });
 const TZ = "America/Chicago";
+// A run holding the lock longer than this is stuck, not busy.
+export const MAX_RUN_MS = 3 * 60 * 60 * 1000;
 
 /** Chicago calendar date (YYYY-MM-DD) and minutes since midnight. */
 export function chicagoClock(now = new Date()) {
@@ -28,14 +31,29 @@ export function chicagoClock(now = new Date()) {
 /**
  * Decides what to do. The studio names runs `daily-<UTC date>-...`; at 8am Central the UTC date equals the
  * Chicago date, so today's run starts with `daily-<Chicago date>-`.
- * Returns { action: "too-early" | "ok" | "alarm", date, runs }.
+ * Returns { action: "too-early" | "ok" | "running" | "alarm", date, runs }.
+ * "running": the batch holds the studio lock right now. When the Mac wakes late, launchd starts the 8:00 batch
+ * and this 9:30 check together, minutes before the first run folder exists.
  */
-export function checkMissedRun({ now = new Date(), runNames = [] } = {}) {
+export function checkMissedRun({ now = new Date(), runNames = [], activeRun = null } = {}) {
   const { date, minutes } = chicagoClock(now);
   // launchd fires a missed 9:30 slot when the Mac wakes; before 9:30 Central today's run may not have happened yet.
   if (minutes < ALARM_AFTER.hour * 60 + ALARM_AFTER.minute) return { action: "too-early", date, runs: [] };
   const runs = runNames.filter((n) => n.startsWith(`daily-${date}-`));
-  return { action: runs.length ? "ok" : "alarm", date, runs };
+  if (runs.length) return { action: "ok", date, runs };
+  const age = activeRun ? now.getTime() - Date.parse(activeRun.startedAt) : Number.NaN;
+  return { action: age < MAX_RUN_MS ? "running" : "alarm", date, runs };
+}
+
+/** The studio lock's owner if that process is alive, else null. */
+export function readActiveRun(lockPath = path.join(getDefaultStudioHome(), "studio.lock")) {
+  try {
+    const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    process.kill(lock.pid, 0);
+    return lock;
+  } catch {
+    return null;
+  }
 }
 
 export function lastRunDate(runNames = []) {
@@ -49,12 +67,13 @@ export function buildAlarmText({ date, lastDate }) {
     `🚨 <b>No Shaz video today (${e(date)})</b>`,
     `The 8am batch never started. Last run: ${e(lastDate ?? "none found")}.`,
     "",
-    "<b>Most likely:</b> the Antigravity app is closed, so its 8am schedule did not fire.",
+    "<b>Most likely:</b> the Mac's own scheduler (launchd) did not start the 8am job, or it stopped before making a video.",
     "",
     "<b>Fix:</b>",
-    "1. Open the Antigravity app on the Mac and leave it open.",
-    "2. In Antigravity, check that the schedule \"Animate Shaz Daily Studio\" is on.",
-    "3. Tomorrow's 8am run will then go ahead. Missed days are not made up.",
+    "1. See what happened. In Terminal run: <code>tail -40 /Users/shaz/Library/Logs/shaz-studio-daily.log</code>",
+    "2. Check the job is on: <code>launchctl list | grep shaz</code> should list com.wiggly.shaz-studio-daily.",
+    "3. If the log says the Claude login expired, run: <code>/Users/shaz/.local/bin/claude auth login</code>",
+    "4. Tomorrow's 8am run will then go ahead. Missed days are not made up.",
     "",
     "<b>Want today's video anyway?</b> In Terminal run (this posts live):",
     "<code>cd /Users/shaz/wiggly-studio-main &amp;&amp; node ops/shaz-daily-studio/studio-daily.mjs --batch=3</code>",
@@ -68,10 +87,10 @@ function listRuns(dir) {
   return fs.readdirSync(dir).filter((n) => n.startsWith("daily-"));
 }
 
-export async function main({ argv = process.argv.slice(2), now = new Date(), runsDir = RUNS_DIR, send = sendTelegramMessage, log = console.log } = {}) {
+export async function main({ argv = process.argv.slice(2), now = new Date(), runsDir = RUNS_DIR, activeRun = readActiveRun(), send = sendTelegramMessage, log = console.log } = {}) {
   const dryRun = argv.includes("--dry-run");
   const runNames = listRuns(runsDir);
-  const result = checkMissedRun({ now, runNames });
+  const result = checkMissedRun({ now, runNames, activeRun });
   if (result.action !== "alarm") {
     log(`[missed-run-alarm] ${result.date}: ${result.action}${result.runs.length ? ` (${result.runs.join(", ")})` : ""}`);
     return result;

@@ -4,7 +4,9 @@ Private automation wrapper for generating daily Animate Shaz candidate batches, 
 
 ## Morning Scheduled Run
 
-Run from the pinned clean checkout of `main` so `secrets.env` resolves from the repo root:
+macOS launchd starts it at 8:00am Central (`launchd/com.wiggly.shaz-studio-daily.plist`, log
+`~/Library/Logs/shaz-studio-daily.log`). Claude picks the story, writes the script and plans the shots; it needs a
+valid `claude auth login`. With `pickMode: "ai-now"` this posts live. By hand:
 
 ```bash
 cd /Users/shaz/wiggly-studio-main && node ops/shaz-daily-studio/studio-daily.mjs --batch=3
@@ -23,9 +25,8 @@ Key names read from `secrets.env` (or process environment):
 
 ## Missed-Run Alarm
 
-The 8am batch is started by the Antigravity app and only fires while that app is open. `missed-run-alarm.mjs`
-runs from macOS launchd at 9:30am Central (`launchd/com.wiggly.shaz-studio-alarm.plist`). If no
-`daily-<today>-*` run exists, it sends a Telegram message with the likely cause and the fix. If Telegram fails,
+`missed-run-alarm.mjs` runs from macOS launchd at 9:30am Central (`launchd/com.wiggly.shaz-studio-alarm.plist`). If no
+`daily-<today>-*` run exists and no batch is running right now, it sends a Telegram message with the likely cause and the fix. If Telegram fails,
 it shows a Mac notification instead. It does not re-run the batch. Check by hand with `--dry-run`.
 
 ## Story Director & Video Layout
