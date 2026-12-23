@@ -319,6 +319,20 @@ export function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, p
 }
 
 /**
+ * Agent options for the text-only calls (story picker and script writer). These need nothing but their
+ * prompt, so claude runs isolated: no tools, no project files, no saved session. Never use this for the
+ * story director, which must open photos (agent-bridge rejects isolated + readDirs).
+ */
+export function writerCallOptions({ writerAgent, writerModel, writerEffort }) {
+  return {
+    agent: writerAgent,
+    ...(writerModel ? { model: writerModel } : {}),
+    ...(writerEffort ? { effort: writerEffort } : {}),
+    ...(writerAgent === "claude" ? { isolated: true } : {}),
+  };
+}
+
+/**
  * Invokes the pinned operating agent to rank distinct non-duplicate events from filtered NewsMCP candidates.
  */
 export async function pickDistinctEvents({
@@ -327,6 +341,8 @@ export async function pickDistinctEvents({
   performanceNote,
   maxPicks = 9,
   writerAgent = "agy",
+  writerModel = null,
+  writerEffort = null,
   timeoutMs = 600_000,
   askAgentFn = askActiveAgent,
   maxAttempts = 2,
@@ -363,7 +379,7 @@ export async function pickDistinctEvents({
     let response;
     try {
       response = await askAgentFn(prompt, {
-        agent: writerAgent,
+        ...writerCallOptions({ writerAgent, writerModel, writerEffort }),
         timeoutMs,
         requireJson: true,
       });

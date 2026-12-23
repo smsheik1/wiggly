@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
-import { STORY_AREAS } from "../newsmcp.mjs";
+import { STORY_AREAS, writerCallOptions } from "../newsmcp.mjs";
 
 import { loadLedger, recordTopic } from "../content-ledger.mjs";
 import { CandidateSkipError } from "../errors.mjs";
@@ -144,7 +144,9 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
       },
     });
 
-    assert.equal(capturedAgentOpts.agent, "agy");
+    assert.equal(capturedAgentOpts.agent, "claude");
+    assert.equal(capturedAgentOpts.model, "claude-opus-5-5", "the picker uses the pinned writer model");
+    assert.equal(capturedAgentOpts.isolated, true);
     assert.equal(capturedAgentOpts.requireJson, true);
     assert.deepEqual(picks.map((p) => p.topic.eventId), ["evt_new_b", "evt_new_a"]);
     assert.equal(newsMcpCalls, STORY_AREAS.length, "one NewsMCP search per story area");
@@ -252,10 +254,15 @@ test("runDailyBatch alerts Telegram & stops on 0 fresh stories or AgentUnavailab
   }
 });
 
-test("loadStudioConfig reads directorAgent and studio.config.json uses agy", async () => {
+test("loadStudioConfig reads directorAgent and studio.config.json pins claude and its models", async () => {
   const cfg = await loadStudioConfig(DEFAULT_CONFIG_PATH);
-  assert.equal(cfg.directorAgent, "agy");
-  assert.equal(cfg.directorModel, null);
+  assert.equal(cfg.directorAgent, "claude");
+  // Pinned on purpose: an unset model silently follows whatever the CLI default is that day.
+  assert.equal(cfg.directorModel, "claude-opus-5-5");
+  assert.equal(cfg.writerModel, "claude-opus-5-5");
+  assert.equal(cfg.writerEffort, "high");
+  assert.equal(cfg.pickMode, "ai-now");
+  assert.equal(cfg.scriptFlow, "single");
   assert.ok(STORY_RENDER_TIMEOUT_MS >= 900_000, "render-story timeout must exceed 5 minutes");
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-cfg-test-"));
   try {
@@ -276,6 +283,13 @@ test("loadStudioConfig reads directorAgent and studio.config.json uses agy", asy
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("writer and picker calls pin the model and run claude isolated; agy options stay as they were", () => {
+  assert.deepEqual(writerCallOptions({ writerAgent: "claude", writerModel: "claude-opus-5-5", writerEffort: "high" }), {
+    agent: "claude", model: "claude-opus-5-5", effort: "high", isolated: true,
+  });
+  assert.deepEqual(writerCallOptions({ writerAgent: "agy" }), { agent: "agy" });
 });
 
 test("runDailyBatch passes extended render timeout to render-story", async () => {

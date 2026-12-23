@@ -1,6 +1,10 @@
 {
-  "writerAgent": "agy",
-  "directorAgent": "agy",
+  "writerAgent": "claude",
+  "writerModel": "claude-opus-5-5",
+  "writerEffort": "high",
+  "directorAgent": "claude",
+  "directorModel": "claude-opus-5-5",
+  "directorEffort": "high",
   "judgeAgent": "claude",
   "judgeModel": "claude-opus-5-5",
   "judgeEffort": "high",

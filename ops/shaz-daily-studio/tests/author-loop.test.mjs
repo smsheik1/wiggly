@@ -238,7 +238,7 @@ test("runDailyBatch skips failed article/3x-script stories, pulls backup NewsMCP
     assert.match(telegramBannerTexts[0], /Skipped 2 candidates/);
     assert.match(telegramBannerTexts[0], /<i>Paywalled Story<\/i> \(article-fetch\)/);
     assert.match(telegramBannerTexts[0], /<i>Bad Agent Draft Story<\/i> \(script-author\)/);
-    assert.match(telegramBannerTexts[0], /Writer: <code>agy<\/code>/);
+    assert.match(telegramBannerTexts[0], /Writer: <code>claude<\/code>/);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

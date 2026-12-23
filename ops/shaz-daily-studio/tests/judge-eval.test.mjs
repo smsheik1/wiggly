@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import { AgentUnavailableError } from "../../../v3/lib/agent-bridge.ts";
@@ -10,7 +13,7 @@ import {
   runScriptRoom,
   voiceGuideWithoutSample,
 } from "../script-room.mjs";
-import { loadStudioConfig } from "../studio-daily.mjs";
+import { DEFAULT_CONFIG_PATH, loadStudioConfig } from "../studio-daily.mjs";
 
 const CFG = { writerAgent: "agy", judgeAgent: "claude", judgeModel: "claude-opus-5-5", judgeEffort: "high", agentTimeoutMs: 60_000 };
 
@@ -97,12 +100,21 @@ test("judge must be a different agent from the writer, and fails loudly when uns
   assert.deepEqual(opts, { agent: "claude", model: "claude-opus-5-5", effort: "high", timeoutMs: 60_000, requireJson: true, isolated: true });
 });
 
-test("studio config: real file pins Claude as judge, agy as writer; same agent is rejected for the room", async () => {
+test("studio config: real file runs single-writer on claude; turning the room on with the same agent is rejected", async () => {
   const cfg = await loadStudioConfig();
-  assert.equal(cfg.writerAgent, "agy");
+  assert.equal(cfg.writerAgent, "claude");
   assert.equal(cfg.judgeAgent, "claude");
   assert.equal(cfg.judgeModel, "claude-opus-5-5");
-  assert.notEqual(cfg.judgeAgent, cfg.writerAgent);
+  assert.equal(cfg.scriptFlow, "single", "no judge runs in single flow, so writer === judge is allowed here");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "judge-cfg-"));
+  try {
+    const file = path.join(dir, "studio.config.json");
+    const live = JSON.parse(await fs.readFile(DEFAULT_CONFIG_PATH, "utf8"));
+    await fs.writeFile(file, JSON.stringify({ ...live, scriptFlow: "room" }));
+    await assert.rejects(() => loadStudioConfig(file), /writerAgent and judgeAgent are both 'claude'/);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("room refuses to start (no agent call) when the judge is the writer", async () => {

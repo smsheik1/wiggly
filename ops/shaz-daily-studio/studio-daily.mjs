@@ -23,7 +23,7 @@ import {
 } from "./errors.mjs";
 import { acquireStudioLock, assertFreeDiskSpace } from "./preflight.mjs";
 import { pruneOldRuns } from "./prune-runs.mjs";
-import { fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents } from "./newsmcp.mjs";
+import { fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents, writerCallOptions } from "./newsmcp.mjs";
 
 export { CandidateSkipError, RunStopError, ScriptAuthorError };
 import {
@@ -83,6 +83,14 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   const writerAgent = parsed?.writerAgent;
   if (writerAgent !== "agy" && writerAgent !== "claude") {
     throw new Error(`Invalid studio.config.json writerAgent '${writerAgent}': expected "agy" or "claude".`);
+  }
+  const writerModel = parsed?.writerModel === undefined ? null : parsed.writerModel;
+  if (writerModel !== null && (typeof writerModel !== "string" || !writerModel.trim())) {
+    throw new Error(`Invalid studio.config.json writerModel '${writerModel}': expected a model id or null.`);
+  }
+  const writerEffort = parsed?.writerEffort === undefined ? null : parsed.writerEffort;
+  if (writerEffort !== null && !["low", "medium", "high", "max"].includes(writerEffort)) {
+    throw new Error(`Invalid studio.config.json writerEffort '${writerEffort}': expected low, medium, high or max.`);
   }
   if (parsed?.director !== undefined && parsed.director !== "story") {
     throw new Error(
@@ -158,6 +166,8 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
     pickMode,
     noPickAction,
     writerAgent,
+    writerModel,
+    writerEffort,
     directorAgent,
     directorModel,
     directorEffort,
@@ -210,6 +220,8 @@ export async function findTopStories({
     performanceNote,
     maxPicks: Math.min(eligible.length, count * 3),
     writerAgent: cfg.writerAgent,
+    writerModel: cfg.writerModel,
+    writerEffort: cfg.writerEffort,
     timeoutMs: cfg.agentTimeoutMs,
     askAgentFn: deps.askAgentFn || askActiveAgent,
   });
@@ -473,7 +485,7 @@ export async function authorShazScript(
     let script;
     try {
       script = await askAgentFn(prompt, {
-        agent: cfg.writerAgent,
+        ...writerCallOptions(cfg),
         timeoutMs: cfg.agentTimeoutMs,
         requireJson: true,
       });
@@ -513,6 +525,7 @@ export async function authorShazScript(
         schemaVersion: 1,
         agent: cfg.writerAgent,
         writerAgent: cfg.writerAgent,
+        writerModel: cfg.writerModel ?? null,
         finalAttempt: attempt,
         maxAttempts: cfg.maxScriptAttempts,
         finalWordCount: countWords(dialogueText),

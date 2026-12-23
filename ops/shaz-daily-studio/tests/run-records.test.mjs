@@ -152,7 +152,8 @@ test("runDailyBatch never touches runDirectory before runner.mjs init and persis
         fetchArticleForTopic: async () => article,
         askAgentFn: makeRoomAgent(script),
         // Exercise the script room explicitly (the shipped config may pin the one-shot writer).
-        loadStudioConfig: async () => ({ ...(await loadStudioConfig()), scriptFlow: "room" }),
+        // The room needs a judge that is not the writer; the live config is single-flow with claude for both.
+        loadStudioConfig: async () => ({ ...(await loadStudioConfig()), scriptFlow: "room", writerAgent: "agy", writerModel: null, writerEffort: null }),
         sourceStoryMedia: async () => [],
         synthesizeShazVoice: async ({ outputPath }) => {
           await fs.writeFile(outputPath, Buffer.from("fake-wav"));
