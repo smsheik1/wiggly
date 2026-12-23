@@ -82,7 +82,7 @@ export function voiceGuideWithoutSample(guide, title) {
 }
 
 /** Judge defaults: a different model from the writer (Shaz decision 2026-11-20: Claude judges, agy writes). */
-export const JUDGE_DEFAULTS = Object.freeze({ judgeAgent: "claude", judgeModel: "claude-opus-5-5", judgeEffort: "high" });
+export const JUDGE_DEFAULTS = Object.freeze({ judgeAgent: "claude", judgeModel: "claude-opus-5-6", judgeEffort: "high" });
 
 /**
  * Agent options for every judge call. Refuses a judge that is the same agent as the writer:

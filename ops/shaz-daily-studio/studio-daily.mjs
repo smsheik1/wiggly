@@ -147,7 +147,7 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   const judgeModel = parsed?.judgeModel === undefined ? JUDGE_DEFAULTS.judgeModel : parsed.judgeModel;
   const judgeEffort = parsed?.judgeEffort === undefined ? JUDGE_DEFAULTS.judgeEffort : parsed.judgeEffort;
   if (judgeModel !== null && (typeof judgeModel !== "string" || !judgeModel.trim())) {
-    throw new Error(`Invalid studio.config.json judgeModel '${judgeModel}': expected a model id like "claude-opus-5-5".`);
+    throw new Error(`Invalid studio.config.json judgeModel '${judgeModel}': expected a model id like "claude-opus-5-6".`);
   }
   if (!["low", "medium", "high", "max"].includes(judgeEffort)) {
     throw new Error(`Invalid studio.config.json judgeEffort '${judgeEffort}': expected low, medium, high or max.`);

@@ -15,7 +15,7 @@ import {
 } from "../script-room.mjs";
 import { DEFAULT_CONFIG_PATH, loadStudioConfig } from "../studio-daily.mjs";
 
-const CFG = { writerAgent: "agy", judgeAgent: "claude", judgeModel: "claude-opus-5-5", judgeEffort: "high", agentTimeoutMs: 60_000 };
+const CFG = { writerAgent: "agy", judgeAgent: "claude", judgeModel: "claude-opus-5-6", judgeEffort: "high", agentTimeoutMs: 60_000 };
 
 function verdictJson(goodEnough) {
   const s = { instantClarity: 7, ownAngle: 7, funny: 7, relatable: 7, endingQuestion: 7, soundsLikeShaz: 7, notes: "n" };
@@ -97,14 +97,14 @@ test("judge must be a different agent from the writer, and fails loudly when uns
   assert.throws(() => judgeCallOptions({ ...CFG, judgeAgent: "agy" }), /both writer and judge/);
   assert.throws(() => judgeCallOptions({ ...CFG, judgeAgent: undefined }), /"judgeAgent"/);
   const opts = judgeCallOptions(CFG);
-  assert.deepEqual(opts, { agent: "claude", model: "claude-opus-5-5", effort: "high", timeoutMs: 60_000, requireJson: true, isolated: true });
+  assert.deepEqual(opts, { agent: "claude", model: "claude-opus-5-6", effort: "high", timeoutMs: 60_000, requireJson: true, isolated: true });
 });
 
 test("studio config: real file runs single-writer on claude; turning the room on with the same agent is rejected", async () => {
   const cfg = await loadStudioConfig();
   assert.equal(cfg.writerAgent, "claude");
   assert.equal(cfg.judgeAgent, "claude");
-  assert.equal(cfg.judgeModel, "claude-opus-5-5");
+  assert.equal(cfg.judgeModel, "claude-opus-5-6");
   assert.equal(cfg.scriptFlow, "single", "no judge runs in single flow, so writer === judge is allowed here");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "judge-cfg-"));
   try {
@@ -155,7 +155,7 @@ test("eval: right answers are trusted; the judge sees only its prompt via isolat
   assert.deepEqual(summary.pickCases, { total: 4, right: 4, needed: 3 });
   assert.equal(summary.trusted, true);
   assert.equal(summary.right, cases.length);
-  assert.deepEqual(summary.judge, { agent: "claude", model: "claude-opus-5-5", effort: "high" });
+  assert.deepEqual(summary.judge, { agent: "claude", model: "claude-opus-5-6", effort: "high" });
   assert.ok(seen.every((o) => o.agent === "claude" && o.isolated === true && o.requireJson === true));
 });
 

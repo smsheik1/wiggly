@@ -145,7 +145,7 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
     });
 
     assert.equal(capturedAgentOpts.agent, "claude");
-    assert.equal(capturedAgentOpts.model, "claude-opus-5-5", "the picker uses the pinned writer model");
+    assert.equal(capturedAgentOpts.model, "claude-opus-5-6", "the picker uses the pinned writer model");
     assert.equal(capturedAgentOpts.isolated, true);
     assert.equal(capturedAgentOpts.requireJson, true);
     assert.deepEqual(picks.map((p) => p.topic.eventId), ["evt_new_b", "evt_new_a"]);
@@ -258,8 +258,8 @@ test("loadStudioConfig reads directorAgent and studio.config.json pins claude an
   const cfg = await loadStudioConfig(DEFAULT_CONFIG_PATH);
   assert.equal(cfg.directorAgent, "claude");
   // Pinned on purpose: an unset model silently follows whatever the CLI default is that day.
-  assert.equal(cfg.directorModel, "claude-opus-5-5");
-  assert.equal(cfg.writerModel, "claude-opus-5-5");
+  assert.equal(cfg.directorModel, "claude-opus-5-6");
+  assert.equal(cfg.writerModel, "claude-opus-5-6");
   assert.equal(cfg.writerEffort, "high");
   assert.equal(cfg.pickMode, "ai-now");
   assert.equal(cfg.scriptFlow, "single");
@@ -270,7 +270,7 @@ test("loadStudioConfig reads directorAgent and studio.config.json pins claude an
     await fs.writeFile(custom, JSON.stringify({
       writerAgent: "agy",
       directorAgent: "claude",
-      directorModel: "claude-opus-5-5",
+      directorModel: "claude-opus-5-6",
       directorEffort: "medium",
       agentTimeoutMs: 600_000,
       maxScriptAttempts: 3,
@@ -278,7 +278,7 @@ test("loadStudioConfig reads directorAgent and studio.config.json pins claude an
     }));
     const loaded = await loadStudioConfig(custom);
     assert.equal(loaded.directorAgent, "claude");
-    assert.equal(loaded.directorModel, "claude-opus-5-5");
+    assert.equal(loaded.directorModel, "claude-opus-5-6");
     assert.equal(loaded.directorEffort, "medium");
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
@@ -286,8 +286,8 @@ test("loadStudioConfig reads directorAgent and studio.config.json pins claude an
 });
 
 test("writer and picker calls pin the model and run claude isolated; agy options stay as they were", () => {
-  assert.deepEqual(writerCallOptions({ writerAgent: "claude", writerModel: "claude-opus-5-5", writerEffort: "high" }), {
-    agent: "claude", model: "claude-opus-5-5", effort: "high", isolated: true,
+  assert.deepEqual(writerCallOptions({ writerAgent: "claude", writerModel: "claude-opus-5-6", writerEffort: "high" }), {
+    agent: "claude", model: "claude-opus-5-6", effort: "high", isolated: true,
   });
   assert.deepEqual(writerCallOptions({ writerAgent: "agy" }), { agent: "agy" });
 });
