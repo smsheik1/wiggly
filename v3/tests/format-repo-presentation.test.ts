@@ -145,7 +145,7 @@ for (const slug of discoveryFormatSlugs) {
 }
 assert.equal(
   packaged,
-  54,
+  55,
   "Count real downloadable packages, not Discovery cards.",
 );
 assert.deepEqual(referenceOnly, ["product-photoshoot", "hybrid-news"]);
@@ -166,5 +166,5 @@ assert.doesNotMatch(
   "Remove the incomplete two-box fallback.",
 );
 console.log(
-  "all 56 Repo presentations checked: 54 packages, 2 explicitly reference-only collections",
+  "all 57 Repo presentations checked: 55 packages, 2 explicitly reference-only collections",
 );

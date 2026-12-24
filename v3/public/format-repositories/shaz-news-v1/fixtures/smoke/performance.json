@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "shaz-performance-v1",
+  "moves": [
+    {
+      "at": 0,
+      "words": "Breaking news from Mars!",
+      "doing": "bursts in with news he is thrilled to have",
+      "move": "hit",
+      "hands": "fists",
+      "lean": "close",
+      "face": "delighted"
+    },
+    {
+      "at": 52,
+      "words": "Curiosity just found",
+      "doing": "the turn: holds us up, wait until you hear this",
+      "move": "hit",
+      "hands": "finger",
+      "lean": "very-close",
+      "face": "curious"
+    },
+    {
+      "at": 93,
+      "words": "tiny honeycomb shapes",
+      "doing": "can hardly believe it himself",
+      "move": "hit",
+      "hands": "claws",
+      "lean": "back",
+      "face": "disbelief"
+    },
+    {
+      "at": 120,
+      "words": "stretching across an entire valley",
+      "doing": "opens right up to show how far it goes",
+      "move": "hit",
+      "hands": "open",
+      "lean": "far-back",
+      "face": "delighted"
+    },
+    {
+      "at": 167,
+      "words": "Each polygon is only a few inches wide",
+      "doing": "leans in to share the best detail",
+      "move": "hit",
+      "hands": "hip",
+      "lean": "close",
+      "face": "smug"
+    },
+    {
+      "at": 217,
+      "words": "Some may be ancient mudcracks",
+      "doing": "holds up the first answer for us",
+      "move": "hit",
+      "hands": "finger-right",
+      "lean": "forward",
+      "face": "curious"
+    },
+    {
+      "at": 263,
+      "words": "others could have formed when buried water",
+      "doing": "tells us the second one, relaxed",
+      "move": "hit",
+      "hands": "tell",
+      "lean": "back",
+      "face": "happy",
+      "glance": true
+    },
+    {
+      "at": 301,
+      "words": "squeezed through the soil",
+      "doing": "drifts closer, pleased with how strange that is",
+      "move": "ease",
+      "hands": "tell",
+      "lean": "forward",
+      "face": "delighted"
+    }
+  ]
+}

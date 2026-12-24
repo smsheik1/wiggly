@@ -1,0 +1,12 @@
+{
+  "name": "wiggly-shaz-news-format-kit-core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "check": "node runner.mjs check",
+    "smoke": "node runner.mjs smoke",
+    "test": "node --import ../shaz-puppet-runtime-v1/tests/no-network.mjs --test tests/*.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

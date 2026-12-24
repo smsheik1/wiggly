@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "shaz-script-v1",
+  "sourceUrl": "https://www.nasa.gov/missions/mars-science-laboratory/curiosity-rover/nasas-curiosity-mars-rover-discovers-field-of-honeycomb-textures/",
+  "title": "Curiosity finds a field of honeycomb shapes on Mars",
+  "headline": "HONEYCOMB FOUND ON MARS",
+  "targetDurationSeconds": 15,
+  "research": {
+    "primaryInsight": "NASA's Curiosity rover found a large field of honeycomb shapes on Mars.",
+    "counterintuitiveAngle": "A whole valley on Mars looks like somebody tiled the floor.",
+    "concreteFactOrStory": "Each polygon is only a few inches wide."
+  },
+  "hook": {
+    "formula": "setup-payoff-tease",
+    "text": "Breaking news from Mars!"
+  },
+  "beats": [
+    {
+      "id": "beat-01",
+      "connector": "NONE",
+      "text": "Curiosity just found a sea of tiny honeycomb shapes stretching across an entire valley.",
+      "impliedQuestion": "How big are they?"
+    },
+    {
+      "id": "beat-02",
+      "connector": "BUT",
+      "text": "Each polygon is only a few inches wide.",
+      "impliedQuestion": "What made them?"
+    }
+  ],
+  "landing": {
+    "type": "twist",
+    "text": "Some may be ancient mudcracks, others could have formed when buried water squeezed through the soil."
+  },
+  "hashtags": [
+    "#mars",
+    "#nasa"
+  ]
+}
