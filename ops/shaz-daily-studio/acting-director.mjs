@@ -18,6 +18,7 @@ import {
   MAX_UPSET_FRAMES,
   MIN_BIG_GAP_FRAMES,
   MOVES,
+  OPENING_TURN_FRAMES,
   PERFORMANCE_FILE,
   PERFORMANCE_SCHEMA,
   PerformanceError,
@@ -38,8 +39,8 @@ export class ActingDirectorError extends StoryDirectorError {
 
 // The take the user approved on 2026-12-23 ("so much better"), as a worked example of the method.
 const WORKED_EXAMPLE = [
-  ['"Tesla\'s first privately owned Cybercab"', "shows it off, glances up at the photo", "hit / show / back / happy"],
-  ['"drove itself home,"', "arms fly open, impressed", "pop / open / far-back / delighted"],
+  ['"Tesla\'s first privately owned Cybercab"', "nosy: listens in, he can't believe his ears", "hit / listen / very-close / curious"],
+  ['"drove itself home,"', "the turn: it did WHAT? thrown back, loving it", "hit / open / far-back / delighted"],
   ['"then needed a touchscreen"', "holds us up: but wait", "hit / finger / close / curious"],
   ['"joystick to reach the driveway"', "smile drops, deadpan", "ease / finger / center / flat"],
   ['"So Matt Holm"', "settles into storytelling, other hand", "hit / tell / back / happy"],
@@ -75,7 +76,7 @@ function wordLines(words, totalFrames, shots) {
   return lines;
 }
 
-export function buildActingPrompt({ story = {}, script = null, words, totalFrames, shots = [], recent = [] }) {
+export function buildActingPrompt({ story = {}, script = null, words, totalFrames, shots = [], recent = [], recentOpenings = [] }) {
   const budget = Math.max(4, Math.floor(totalFrames / FRAMES_PER_MOVE));
   return [
     "You are the character animator for Shaz, a cartoon boy who tells news stories to kids and teens in a 9:16 short.",
@@ -97,6 +98,15 @@ export function buildActingPrompt({ story = {}, script = null, words, totalFrame
     "5. Contrast the movement too: after a busy phrase, a still one. Right before a joke lands, stillness is funnier than a gesture.",
     "   Inside a phrase use nothing, or one or two small 'ease' moves. He should be still for about a second between moves.",
     "",
+    "THE OPENING (the first 3 seconds decide whether people stay or scroll, so plan these before anything else):",
+    "- His first pose is what THIS news does to HIM. Read the first words and choose from the whole vocabulary: outraged (claws), nosy",
+    "  (listen), refusing (stop), heartbroken (heart), showing off (hips), sly approval (thumb), a secret thought (temple), a warning",
+    "  (finger), amazed (open), caught out (down), cheering (fists). Do not reach for cheering by default: most news is not a party.",
+    "  Never present the photo; it is already on the screen. The engine snaps him into it from the opposite pose, so choose a strong, clear shape.",
+    `- Find the surprising word in the opening line. On it, by frame ${OPENING_TURN_FRAMES}, he turns: a big move into different hands and the`,
+    "  OPPOSITE feeling. Proud, then 'banned': caught out. Outraged, then 'free': sly approval. The flip is the hook.",
+    "- With the sound off, the two poses alone should make someone wonder what just happened.",
+    "",
     "WHAT GOOD LOOKS LIKE (a finished video; move / hands / lean / face). Learn the thinking; do not copy the sequence:",
     ...WORKED_EXAMPLE.map(([line, doing, pick]) => `  ${line}: ${doing} -> ${pick}`),
     "",
@@ -115,6 +125,7 @@ export function buildActingPrompt({ story = {}, script = null, words, totalFrame
     "face (his eyes stay on the viewer):",
     ...table(FACES),
     `glance: optional true on a move: his eyes flick up to the photo for a moment. At most ${MAX_GLANCES} in the video, only where he refers to it.`,
+    ...(recentOpenings.length ? [`The last videos opened with ${[...new Set(recentOpenings)].join(", ")}: this one must open with something else.`] : []),
     ...(recent.length ? ["", "HIS LAST VIDEOS. Open differently, and do not repeat their run of gestures:", ...recent.map((r) => `  - ${r}`)] : []),
     "",
     "HARD RULES (an answer that breaks one is rejected):",
@@ -132,15 +143,15 @@ export function buildActingPrompt({ story = {}, script = null, words, totalFrame
     "{",
     `  "schemaVersion": "${PERFORMANCE_SCHEMA}",`,
     '  "moves": [',
-    '    { "at": 0, "words": "the phrase it covers", "doing": "what he is doing to the viewer", "move": "hit", "hands": "show", "lean": "back", "face": "happy", "glance": true },',
-    '    { "at": 66, "words": "...", "doing": "...", "move": "ease", "hands": "show", "lean": "center", "face": "happy" }',
+    '    { "at": 0, "words": "the phrase it covers", "doing": "what he is doing to the viewer", "move": "...", "hands": "...", "lean": "...", "face": "..." },',
+    '    { "at": 66, "words": "...", "doing": "...", "move": "...", "hands": "...", "lean": "...", "face": "...", "glance": true }',
     "  ]",
     "}",
   ].join("\n");
 }
 
-/** How the last few videos were acted, so the next one does not repeat them. */
-export function readRecentPerformances(runDirectory, limit = 4) {
+/** The moves of the last few videos, newest first. */
+function readRecentMoves(runDirectory, limit) {
   const parent = path.dirname(runDirectory);
   if (!fsSync.existsSync(parent)) return [];
   const names = fsSync.readdirSync(parent, { withFileTypes: true })
@@ -151,8 +162,7 @@ export function readRecentPerformances(runDirectory, limit = 4) {
     if (out.length >= limit) break;
     try {
       const { moves } = JSON.parse(fsSync.readFileSync(path.join(parent, name, PERFORMANCE_FILE), "utf8"));
-      const hands = moves.map((m) => m.hands).filter((h, i, list) => h !== list[i - 1]);
-      out.push(`opens ${moves[0].hands}/${moves[0].face}, closes ${moves.at(-1).hands}/${moves.at(-1).face}; hands: ${hands.join(" > ")}`);
+      if (moves[0].hands) out.push(moves);
     } catch {
       // A half-written sibling run says nothing about what was published.
     }
@@ -160,14 +170,26 @@ export function readRecentPerformances(runDirectory, limit = 4) {
   return out;
 }
 
+/** How the last few videos were acted, so the next one does not repeat them. */
+export function readRecentPerformances(runDirectory, limit = 4) {
+  return readRecentMoves(runDirectory, limit).map((moves) => {
+    const hands = moves.map((m) => m.hands).filter((h, i, list) => h !== list[i - 1]);
+    return `opens ${moves[0].hands}/${moves[0].face}, closes ${moves.at(-1).hands}/${moves.at(-1).face}; hands: ${hands.join(" > ")}`;
+  });
+}
+
+/** The gesture each of the last few videos opened with. */
+export const readRecentOpenings = (runDirectory, limit = 3) => readRecentMoves(runDirectory, limit).map(([first]) => first.hands);
+
 /** Asks the operating agent for the acting, checks it, retries with the exact problems, and writes performance.json. */
 export async function planPerformanceWithAgent({
-  runDirectory, script = null, story = {}, transcript, totalFrames, plan, config = {}, maxAttempts = 3, recent = null, askAgentFn = askActiveAgent,
+  runDirectory, script = null, story = {}, transcript, totalFrames, plan, config = {}, maxAttempts = 3, recent = null,
+  recentOpenings = readRecentOpenings(runDirectory), askAgentFn = askActiveAgent,
 }) {
   const words = transcript?.words;
   if (!words?.length) throw new ActingDirectorError("acting director needs a timed transcript with words.");
   const basePrompt = buildActingPrompt({
-    story, script, words, totalFrames, shots: plan.shots, recent: recent ?? readRecentPerformances(runDirectory),
+    story, script, words, totalFrames, shots: plan.shots, recent: recent ?? readRecentPerformances(runDirectory), recentOpenings,
   });
   const agent = config.directorAgent || config.writerAgent || "agy";
   const model = config.directorModel !== undefined ? config.directorModel : (agent === "claude" ? config.judgeModel : undefined);
@@ -194,7 +216,7 @@ export async function planPerformanceWithAgent({
         timeoutMs: config.agentTimeoutMs || 600_000,
         requireJson: true,
       });
-      const performance = validatePerformance(last, { totalFrames, words, shots: plan.shots });
+      const performance = validatePerformance(last, { totalFrames, words, shots: plan.shots, recentOpenings });
       attempts.push({ attempt, ok: true, durationMs: Date.now() - startedAt });
       await fs.writeFile(path.join(runDirectory, PERFORMANCE_FILE), `${JSON.stringify(performance, null, 2)}\n`);
       await fs.writeFile(path.join(runDirectory, ACTING_RECEIPT_FILE), `${JSON.stringify({

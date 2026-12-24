@@ -10,7 +10,8 @@ import { AgentUnavailableError } from "../../../v3/lib/agent-bridge.ts";
 import sharp from "../../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/sharp.mjs";
 import { FACES, HANDS, LEANS, MOVES } from "../../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/performance.mjs";
 import {
-  ACTING_RECEIPT_FILE, ActingDirectorError, buildActingPrompt, directStoryWithAgent, planPerformanceWithAgent, readRecentPerformances,
+  ACTING_RECEIPT_FILE, ActingDirectorError, buildActingPrompt, directStoryWithAgent, planPerformanceWithAgent, readRecentOpenings,
+  readRecentPerformances,
 } from "../acting-director.mjs";
 import { CandidateSkipError } from "../errors.mjs";
 
@@ -27,7 +28,7 @@ const PLAN = {
 };
 const move = (at, kind, hands, lean, face) => ({ at, words: "...", doing: "tells us", move: kind, hands, lean, face });
 const GOOD = { moves: [
-  move(0, "hit", "show", "back", "happy"),
+  move(0, "hit", "thumb", "back", "happy"),
   move(60, "hit", "finger", "close", "curious"),
   move(108, "ease", "finger", "center", "flat"),
   move(156, "pop", "open", "far-back", "delighted"),
@@ -120,4 +121,18 @@ test("directs the shots first, then the acting over them; without acting no plan
   assert.match(prompts[1], /photo 3 fits/);
   await assert.rejects(direct({ moves: [] }), ActingDirectorError);
   await assert.rejects(fs.access(path.join(run, "story-plan.json")));
+});
+
+test("a video that opens like a recent one is sent back", async () => {
+  const run = await makeRun();
+  const recent = path.join(path.dirname(run), "daily-2026-12-13-before");
+  await fs.mkdir(recent);
+  await fs.writeFile(path.join(recent, "performance.json"), JSON.stringify(GOOD));
+  assert.deepEqual(readRecentOpenings(run), ["thumb"]);
+  const prompts = [];
+  const answers = [GOOD, { moves: GOOD.moves.map((m, i) => (i ? m : { ...m, hands: "listen" })) }];
+  const { performance } = await ask(run, async (prompt) => { prompts.push(prompt); return answers.shift(); });
+  assert.match(prompts[0], /opened with thumb/);
+  assert.match(prompts[1], /like a recent video/);
+  assert.equal(performance.moves[0].hands, "listen");
 });

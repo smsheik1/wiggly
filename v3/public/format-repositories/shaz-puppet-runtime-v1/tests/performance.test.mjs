@@ -20,7 +20,7 @@ const TOTAL = 360;
 const CUES = Array.from({ length: 60 }, (_, i) => ({ timeSeconds: i * 0.25, symbol: "ABCDEFGHIJKX"[i % 12] }));
 const move = (at, kind, hands, lean, face, more = {}) => ({ at, doing: "tells us", move: kind, hands, lean, face, ...more });
 const GOOD = [
-  move(0, "hit", "show", "back", "happy", { glance: true }),
+  move(0, "hit", "thumb", "back", "happy", { glance: true }),
   move(60, "hit", "finger", "close", "curious"),
   move(108, "ease", "finger", "center", "flat"),
   move(156, "pop", "open", "far-back", "delighted"),
@@ -45,13 +45,31 @@ test("rejects acting that breaks the rules the approved takes follow", () => {
   rejects(edit(1, { hands: "constructor" }), /must be one of/);
   rejects(edit(1, { doing: " " }), /must say what he is doing/);
   rejects(edit(6, { face: "sincere" }), /must end on a happy face/);
-  rejects(edit(1, { hands: "show" }), /same hands/);
+  rejects(edit(1, { hands: "thumb" }), /same hands/);
   rejects(edit(2, { lean: "close" }), /nothing would move/);
   rejects(edit(2, { at: 72 }), /he needs 16 to finish/);
   rejects(GOOD.filter((_, i) => i !== 2 && i !== 1), /nothing moves for/);
   rejects(edit(3, { face: "worried" }), new RegExp(`keep serious moments to ${MAX_UPSET_FRAMES}`));
   rejects(GOOD.map((m) => ({ ...m, face: "happy" })), /different faces/);
   assert.throws(() => validatePerformance(null, { totalFrames: TOTAL, words: WORDS }), PerformanceError);
+});
+
+// Bug class (Dec 24, 2026): every video opened with Shaz presenting the photo in one pose for 2.5 to 3 seconds, and he
+// blinked a third of a second in.
+test("the opening acts instead of presenting, turns within 3 seconds, and differs from recent videos", () => {
+  rejects(edit(0, { hands: "show" }), /only presents the photo/);
+  rejects(edit(0, { move: "ease" }), /must be a big move/);
+  rejects(edit(1, { face: "happy" }), /opening never turns/);
+  rejects(GOOD, /like a recent video/, { recentOpenings: ["fists", "thumb"] });
+  check(GOOD, { recentOpenings: ["fists"] });
+});
+
+test("he snaps into his first pose at once, eyes open", () => {
+  const all = frames();
+  const travel = Math.abs(all[0].lf - all[16].lf) + Math.abs(all[0].rf - all[16].rf);
+  assert.ok(travel > 90, `his arms only travel ${travel} degrees`);
+  assert.ok(Math.abs(all[0].m - all[16].m) > 4, "his body barely moves");
+  assert.ok(all.slice(0, 18).every((f) => f.E !== 5), "he blinks while people decide to stay");
 });
 
 // Bug class (Dec 24, 2026): the steering-wheel pose was used for a puppy, a game controller and "Mario Kart".

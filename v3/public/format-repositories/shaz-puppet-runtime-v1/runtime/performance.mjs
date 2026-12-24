@@ -95,7 +95,10 @@ export const MAX_GLANCES = 2;
 export const MAX_STILL_FRAMES = 96; // 4s without any move reads as frozen
 const GLANCE_GAZE = [-0.03, 0.17]; // up at the photo
 const GLANCE_FRAMES = 18;
-const FIRST_MOVE_FRAME = 5; // he is already in the scene, then starts his first move
+const FIRST_MOVE_FRAME = 3; // he snaps into his first pose at once: people decide to stay or scroll right here
+// The opening. Until Dec 24, 2026 he stood in one presenting pose for the first 2.5 to 3 seconds of every video.
+export const OPENING_TURN_FRAMES = 72; // his feeling flips on the surprising word within 3 seconds
+export const NOT_OPENING_HANDS = Object.freeze(["show", "show-right", "tell", "hip"]);
 
 export class PerformanceError extends Error {
   constructor(problems) {
@@ -123,9 +126,9 @@ export function visibleFrames(from, to, shots = []) {
 
 /**
  * Checks the agent's acting against every hard rule and returns the tidy version, or throws PerformanceError with the
- * full list of problems so the agent can fix them.
+ * full list of problems so the agent can fix them. `recentOpenings`: the first gesture of the last few videos.
  */
-export function validatePerformance(raw, { totalFrames, words, shots = [] }) {
+export function validatePerformance(raw, { totalFrames, words, shots = [], recentOpenings = [] }) {
   const problems = [];
   const moves = raw?.moves;
   if (!Array.isArray(moves) || moves.length === 0) throw new PerformanceError(["'moves' must be a non-empty array"]);
@@ -150,6 +153,12 @@ export function validatePerformance(raw, { totalFrames, words, shots = [] }) {
   if (problems.length || tidy.includes(null)) throw new PerformanceError(problems);
 
   if (tidy[0].at !== 0) problems.push("moves[0].at must be 0");
+  if (!MOVES[tidy[0].move].big) problems.push("moves[0] opens the video, so it must be a big move (hit, pop or drop)");
+  if (NOT_OPENING_HANDS.includes(tidy[0].hands)) problems.push(`moves[0] opens with '${tidy[0].hands}', which only presents the photo; open with what the news does to HIM (not ${NOT_OPENING_HANDS.join(", ")})`);
+  if (recentOpenings.includes(tidy[0].hands)) problems.push(`moves[0] opens with '${tidy[0].hands}' like a recent video; open with something other than ${[...new Set(recentOpenings)].join(", ")}`);
+  if (!tidy.some((m, i) => i > 0 && m.at <= OPENING_TURN_FRAMES && MOVES[m.move].big && m.face !== tidy[0].face)) {
+    problems.push(`the opening never turns: put a big move with a different face on the surprising word, at frame ${OPENING_TURN_FRAMES} or earlier`);
+  }
   tidy.forEach((m, i) => {
     const prev = tidy[i - 1];
     if (!prev) return;
@@ -261,17 +270,18 @@ export function buildPerformanceFrames({ moves, totalFrames, words, cues }) {
   const nudged = moves.map((m, i) => i > 0 && m.hands === moves[i - 1].hands && !(i > 1 && m.hands === moves[i - 2].hands && i % 2));
   const targets = moves.map((m, i) => targetPose(m, nudged[i]));
   const first = targets[0];
-  const start = { ...first.pose, m: 2, mh: 2, hr: 0, hy: 0.1 };
-  for (const k of ["lf", "rf"]) if (Math.abs(start[k]) > 100) start[k] -= Math.sign(start[k]) * 10;
+  // Frame 1 is the opposite of his first pose (arms down against arms up, close against far), so the snap reads.
+  const before = targetPose({ hands: moves[0].hands === "down" ? "open" : "down", lean: first.pose.m > 1 ? "back" : "very-close" }, false);
+  const start = before.pose;
   const steps = moves.map((m, i) => ({
     ...MOVES[m.move],
     start: i === 0 ? FIRST_MOVE_FRAME : odd(Math.max(FIRST_MOVE_FRAME, m.at + 1 - MOVES[m.move].lead)),
     pose: targets[i].pose,
   }));
 
-  const left = [[1, first.L]];
-  const leftTurn = [[1, first.turnLeft]];
-  const right = [[1, first.R]];
+  const left = [[1, before.L]];
+  const leftTurn = [[1, 0]];
+  const right = [[1, before.R]];
   const face0 = FACES[moves[0].face];
   const eyes = [[1, face0.E]];
   const brows = [[1, face0.B]];
@@ -284,19 +294,20 @@ export function buildPerformanceFrames({ moves, totalFrames, words, cues }) {
     const s = steps[i].start;
     const face = FACES[m.face];
     const faceChanged = i > 0 && m.face !== moves[i - 1].face;
+    const swap = s + (m.move === "drop" ? 2 : 4);
+    const from = targets[i - 1] ?? before;
+    handChanges(left, from.L, targets[i].L, swap, 12);
+    leftTurn.push([swap, targets[i].turnLeft]);
+    handChanges(right, from.R, targets[i].R, swap, 11);
     if (i > 0) {
-      const swap = s + (m.move === "drop" ? 2 : 4);
-      handChanges(left, targets[i - 1].L, targets[i].L, swap, 12);
-      leftTurn.push([swap, targets[i].turnLeft]);
-      handChanges(right, targets[i - 1].R, targets[i].R, swap, 11);
       eyes.push([swap, face.E]);
       brows.push([swap, face.B]);
       browHeight.push([swap, face.by]);
       pupils.push([swap, face.P ?? 1]);
       mood.push([s, Boolean(face.upset)]);
     }
-    // Blinks hide the change of thought. A slow turn closes his eyes a little longer.
-    if (m.move === "slow") blinks.push([s + 2, s + 7]);
+    // Blinks hide the change of thought. A slow turn closes his eyes a little longer. Never on the opening snap.
+    if (i === 0) { /* eyes on the viewer from the first frame */ } else if (m.move === "slow") blinks.push([s + 2, s + 7]);
     else if (m.move === "drop") blinks.push([s, s + 1]);
     else if (steps[i].big || faceChanged) blinks.push([s + 2, s + 5]);
     if (m.glance) {
