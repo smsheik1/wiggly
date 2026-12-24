@@ -240,7 +240,7 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Turn your brand into a Lego music video: one original song, a miniature world, and three cinematic scenes.",
     lastUpdated: "September 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-lego-music-video",
-    repositoryHref: "https://github.com/smsheik1/wiggly-lego-music-video/releases/download/v0.1.0/wiggly-lego-music-video-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-lego-music-video/releases/download/v0.1.1/wiggly-lego-music-video-format-kit.zip",
     manifestPath: "format-repositories/lego-music-video-v1/format.json",
     whatStays: ["A brand ad told through a song", "One coherent Lego world and recurring hero object", "Three lyric-led moving scenes", "Vertical video with brand identity and lyric captions"],
     whatChanges: ["The brand and buyer truth", "The music direction and lyrics", "The miniature world and its characters", "The three visual events and final payoff"],

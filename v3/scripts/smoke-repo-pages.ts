@@ -115,7 +115,7 @@ try {
         assert.equal(response?.status(), 200, `${slug}: page must load.`);
         if (slug === "my-pixar-story") {
           await page.locator("#install").waitFor();
-          assert.equal(await page.locator("#examples video").count(), 1, `${slug}: finished example must be visible.`);
+          assert.equal(await page.locator("#film video").count(), 1, `${slug}: finished example must be visible.`);
           assert.equal(await page.locator('#install a[download][href$=".skill"]').count(), 1, `${slug}: skill download must be available.`);
           assert.equal(await page.locator('#install a[download][href$=".zip"]').count(), 1, `${slug}: kit download must be available.`);
           for (const link of await page.locator("#install a[download]").all()) {

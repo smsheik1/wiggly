@@ -17,9 +17,16 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
   // A cold production load can expose the server-rendered input before its client handlers initialize.
-  await page.goto(`${origin}/discover`, { waitUntil: "networkidle" });
-  await page.getByRole("searchbox", { name: "Search finished ads" }).fill("Batman Arkham Conversations");
-  await page.waitForFunction(() => document.querySelectorAll("article").length === 3);
+  // Streaming example videos keep the network busy, so retry the search until it filters instead of waiting for idle.
+  await page.goto(`${origin}/discover`, { waitUntil: "domcontentloaded" });
+  const search = page.getByRole("searchbox", { name: "Search finished ads" });
+  let filtered = false;
+  for (let attempt = 0; attempt < 10 && !filtered; attempt++) {
+    await search.fill("");
+    await search.fill("Batman Arkham Conversations");
+    filtered = await page.waitForFunction(() => document.querySelectorAll("article").length === 3, null, { timeout: 3_000 }).then(() => true, () => false);
+  }
+  assert.ok(filtered, "Discover search must filter to the three Batman Arkham examples.");
   assert.equal(await page.locator('h3[id^="shelf-"]').innerText(), "Batman Arkham Conversations");
   const cardVideo = page.locator("article video").first();
   const cardDimensions = await cardVideo.evaluate(video => ({ width: video.clientWidth, height: video.clientHeight }));

@@ -2282,7 +2282,7 @@ export const discoveryCatalog: DiscoveryEntry[] = [
       durationLabel: "20 sec",
       aspectRatio: "9:16",
     },
-    format: { slug: "lego-music-video", name: "Lego Music Video", version: "0.1.0", owner: "Wiggly Studio" },
+    format: { slug: "lego-music-video", name: "Lego Music Video", version: "0.1.1", owner: "Wiggly Studio" },
   })),
   {
     id: "talking-fish-news-mars-tiles",
