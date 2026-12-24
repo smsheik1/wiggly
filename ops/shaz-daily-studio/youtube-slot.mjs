@@ -6,17 +6,30 @@ const TZ = "America/Chicago";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
-/**
- * The moment to publish on YouTube: noon Central today, but never less than 24 hours and a minute after the last post.
- * Returns null when that moment is already here, meaning post now.
- */
-export function youtubeSlot({ now = new Date(), lastPostAt = null } = {}) {
+/** Today at `hour` o'clock Central. */
+function centralToday(hour, now) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(now).map((p) => [p.type, Number(p.value)]),
   );
   const thisMinute = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
-  const noon = thisMinute + (YOUTUBE_POST_HOUR * 60 - parts.hour * 60 - parts.minute) * MINUTE_MS;
+  return thisMinute + (hour * 60 - parts.hour * 60 - parts.minute) * MINUTE_MS;
+}
+
+/**
+ * When the day's other videos go out on Instagram and TikTok: 1 PM, then 6 PM Central, so they don't compete with each
+ * other. After a late run they still keep three hours between them. `index` 0 is the second video of the day.
+ */
+export function extraVideoSlot(index, now = new Date()) {
+  return new Date(Math.max(centralToday(13 + 5 * index, now), now.getTime() + 3 * (index + 1) * 60 * MINUTE_MS));
+}
+
+/**
+ * The moment to publish on YouTube: noon Central today, but never less than 24 hours and a minute after the last post.
+ * Returns null when that moment is already here, meaning post now.
+ */
+export function youtubeSlot({ now = new Date(), lastPostAt = null } = {}) {
+  const noon = centralToday(YOUTUBE_POST_HOUR, now);
   const last = lastPostAt ? Date.parse(lastPostAt) : Number.NaN;
   const due = Number.isFinite(last) ? Math.max(noon, last + DAY_MS + MINUTE_MS) : noon;
   return due <= now.getTime() + MINUTE_MS ? null : new Date(due);

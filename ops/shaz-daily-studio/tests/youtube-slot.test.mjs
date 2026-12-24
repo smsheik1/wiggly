@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { publishVideoToAllChannels } from "../buffer-publisher.mjs";
-import { youtubeSlot } from "../youtube-slot.mjs";
+import { extraVideoSlot, youtubeSlot } from "../youtube-slot.mjs";
 
 // Bug class (Dec 15, 17 and 24, 2026): Buffer refused the YouTube post because it came a few minutes less than 24 hours
 // after the day before.
@@ -68,4 +68,34 @@ test("a post already waiting in Buffer counts as the last one", async () => {
   const { created, fetchFn } = fakeBuffer([{ status: "scheduled", sentAt: null, dueAt: "2026-12-25T18:00:00Z" }]);
   await publish(fetchFn, { spaceOutYouTube: true });
   assert.equal(created.youtube.dueAt, "2026-12-26T18:01:00.000Z");
+});
+
+test("the day's other videos wait for 1 PM and 6 PM Central, and stay three hours apart after a late run", () => {
+  const morning = new Date("2026-12-25T14:20:31Z");
+  assert.deepEqual([0, 1].map((i) => iso(extraVideoSlot(i, morning))), ["2026-12-25T19:00:00.000Z", "2026-12-26T00:00:00.000Z"]);
+  const evening = new Date("2026-12-25T23:00:00Z");
+  assert.deepEqual([0, 1].map((i) => iso(extraVideoSlot(i, evening))), ["2026-12-26T02:00:00.000Z", "2026-12-26T05:00:00.000Z"]);
+});
+
+test("an extra video is scheduled on Instagram and TikTok, never sent to YouTube, and posts now once its time has passed", async () => {
+  const run = async (postAt) => {
+    const { created, fetchFn } = fakeBuffer([]);
+    const res = await publishVideoToAllChannels({
+      videoUrl: "https://example.com/v.mp4", title: "Extra", caption: "Words.", spaceOutYouTube: true, apiKey: "test-key", fetchFn,
+      nowFn: () => new Date("2026-12-25T14:20:31Z"),
+      checkpoint: { postAt, channels: { youtube: { service: "youtube", status: "skipped" } } },
+    });
+    assert.equal(res.success, true);
+    assert.equal(created.youtube, undefined);
+    assert.equal(res.channelStates.youtube.status, "skipped");
+    return [created.instagram, created.tiktok];
+  };
+  for (const post of await run("2026-12-25T19:00:00.000Z")) {
+    assert.equal(post.mode, "customScheduled");
+    assert.equal(post.dueAt, "2026-12-25T19:00:00.000Z");
+  }
+  for (const post of await run("2026-12-25T13:00:00.000Z")) {
+    assert.equal(post.mode, "shareNow");
+    assert.equal(post.dueAt, undefined);
+  }
 });

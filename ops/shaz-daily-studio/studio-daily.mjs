@@ -14,6 +14,7 @@ import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./not
 import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
 import { speakWithNames } from "./name-voice.mjs";
 import { roomChoices } from "./rooms.mjs";
+import { extraVideoSlot } from "./youtube-slot.mjs";
 import { loadLearnedWeights } from "./story-learning.mjs";
 import { describeRanking, rateStories, shortlist } from "./story-ranking.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
@@ -163,11 +164,17 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   // pickMode "telegram": wait for Shaz to tap Pick & Post (noPickAction decides what happens at 8pm).
   // pickMode "ai-now": post the top-ranked video right away; Telegram only hears about problems.
   const pickMode = parsed?.pickMode === undefined ? "telegram" : parsed.pickMode;
+  // postAll: in ai-now mode the other videos of the day go out too, on Instagram and TikTok (YouTube takes one a day).
+  const postAll = parsed?.postAll ?? false;
+  if (typeof postAll !== "boolean") {
+    throw new Error(`Invalid studio.config.json postAll '${postAll}': expected true or false.`);
+  }
   if (pickMode !== "telegram" && pickMode !== "ai-now") {
     throw new Error(`Invalid studio.config.json pickMode '${pickMode}': expected "telegram" or "ai-now".`);
   }
   return {
     pickMode,
+    postAll,
     noPickAction,
     writerAgent,
     writerModel,
@@ -1209,6 +1216,7 @@ async function produceGroundedCandidateRun({
   ledgerPath,
   isCustomTopic = false,
   newsMcpCalls = 0,
+  earlierToday = [], // videos already made in this batch
   d,
 }) {
   const runDirectory = d.resolveRunDirectory(root, runId);
@@ -1219,14 +1227,20 @@ async function produceGroundedCandidateRun({
   try {
     const article = isCustomTopic ? null : await d.fetchArticleForTopic(story.topic);
     if (!isCustomTopic) usage.recordArticleFetch(1);
-    const rooms = await d.roomChoices({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) });
+    // Today's earlier videos are not published yet, so they are left out by hand: no two alike on the same day.
+    const roomsToday = new Set(earlierToday.map((c) => c.script?.roomId));
+    const rooms = (await d.roomChoices({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) }))
+      .filter((room) => !roomsToday.has(room.id));
     const script = await d.authorShazScript(story.topic, {
       article,
       config: cfg,
       askAgentFn: d.askAgentFn,
       allowUngroundedCustomTopic: isCustomTopic,
       rooms,
-      recentScripts: await d.loadRecentScripts({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) }),
+      recentScripts: [
+        ...earlierToday.map((c) => c.dialogueText).reverse(),
+        ...await d.loadRecentScripts({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) }),
+      ],
     });
     // The writer picks the room that fits the story; without a usable answer, the one unseen for longest.
     const room = rooms.find((r) => r.id === script.roomId) ?? rooms[0] ?? null;
@@ -1932,6 +1946,46 @@ async function completeBatchDecisionAndPublish({
 }
 
 /**
+ * Posts the day's other videos to Instagram and TikTok, spread over the afternoon. YouTube is left out: Buffer allows
+ * one a day there and the top video has it. A video that fails is reported and does not hold back the next one.
+ */
+async function publishOtherVideos({ others, mode, noTelegram, ledgerPath, env, d }) {
+  const posted = [];
+  for (const [index, video] of others.entries()) {
+    const postAt = extraVideoSlot(index);
+    console.log(`\n➕ Also posting #${video.candidateNumber} ("${video.script.title}") to Instagram and TikTok at ${centralTime(postAt.toISOString())}`);
+    try {
+      await finalizeUploadPublishAndCleanup({
+        runId: video.runId,
+        runDirectory: video.runDirectory,
+        rawMasterVideo: video.rawMasterVideo,
+        verticalVideoPath: video.verticalVideoPath,
+        masterVideoSha256: video.masterVideoSha256 ?? null,
+        qualityReport: video.qualityReport ?? null,
+        verticalGate: video.verticalGate ?? null,
+        title: video.script.title,
+        dialogueText: buildPostCaption(video.script, video.dialogueText),
+        tags: video.script.hashtags || null,
+        story: video.story,
+        mode,
+        publishState: { postAt: postAt.toISOString(), channels: { youtube: { service: "youtube", status: "skipped" } } },
+        noTelegram,
+        ledgerPath,
+        env,
+        deps: d,
+      });
+      posted.push(video.runId);
+    } catch (err) {
+      const { canAlert, headline, error } = classifyRunError(err);
+      shoutFailure(`Posting "${video.script.title}"`, error, `Retry: node ops/shaz-daily-studio/studio-daily.mjs --resume-publish=${video.runId}`);
+      // A half-failed post has already sent its own message.
+      if (canAlert && !noTelegram) await notifyFatalStudioAlert(d.sendTelegramMessage, headline, error, env);
+    }
+  }
+  return posted;
+}
+
+/**
  * Waits for Buffer posts to finish fetching and reach `"sent"`, then deletes the temporary Convex blob.
  * Falls back safely to the 7-day Convex TTL failsafe if Buffer errors or remains `"sending"`.
  */
@@ -2004,6 +2058,7 @@ async function finalizeUploadPublishAndCleanup({
   pick = null,
   pickedMessageId = null,
   pickedChatId = null,
+  publishState = null, // e.g. { postAt, channels: { youtube: { status: "skipped" } } }
   noTelegram = false,
   ledgerPath,
   env = process.env,
@@ -2090,6 +2145,7 @@ async function finalizeUploadPublishAndCleanup({
     tags,
     story,
     media: mediaReceipt,
+    publishState,
     pickedMessageId,
     pickedChatId,
     noTelegram,
@@ -2506,6 +2562,7 @@ export async function runDailyBatch({
           cfg,
           isCustomTopic: isCustomTopics,
           newsMcpCalls: candidates.length === 0 ? 1 : 0,
+          earlierToday: candidates,
           d,
         });
       } catch (err) {
@@ -2662,18 +2719,32 @@ export async function runDailyBatch({
       });
     }
 
-    const batchOutcome = await completeBatchDecisionAndPublish({
-      decision,
-      candidates,
-      skips,
-      pendingBatchPath,
-      ledgerPath,
-      env,
-      noTelegram,
-      routineNotices,
-      noPickAction: cfg.noPickAction,
-      d,
-    });
+    const others = aiPicksNow && cfg.postAll ? candidates.filter((c) => c.runId !== decision.runId) : [];
+    let batchOutcome = null;
+    let winnerError = null;
+    try {
+      batchOutcome = await completeBatchDecisionAndPublish({
+        decision,
+        candidates,
+        skips,
+        pendingBatchPath,
+        ledgerPath,
+        env,
+        noTelegram,
+        routineNotices,
+        noPickAction: cfg.noPickAction,
+        d,
+      });
+    } catch (err) {
+      // One channel said no: the other videos can still go out. Anything bigger (no upload, bad key) stops here.
+      if (!others.length || err?.code !== "PUBLISH_CHANNEL_INCOMPLETE") throw err;
+      winnerError = err;
+    }
+    if (others.length) {
+      const alsoPosted = await publishOtherVideos({ others, mode: decision.mode, noTelegram, ledgerPath, env, d });
+      if (batchOutcome) batchOutcome.alsoPosted = alsoPosted;
+    }
+    if (winnerError) throw winnerError;
     await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(shoutOnFail("Deleting old runs (disk will fill up)"));
     return batchOutcome;
   } catch (err) {

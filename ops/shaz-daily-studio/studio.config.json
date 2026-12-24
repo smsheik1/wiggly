@@ -10,6 +10,7 @@
   "judgeEffort": "high",
   "scriptFlow": "single",
   "pickMode": "ai-now",
+  "postAll": true,
   "noPickAction": "post-top",
   "agentTimeoutMs": 600000,
   "maxScriptAttempts": 3,

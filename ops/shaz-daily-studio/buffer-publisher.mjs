@@ -294,6 +294,7 @@ export async function publishVideoToInstagram({
   videoUrl,
   caption,
   mode = "shareNow",
+  dueAt = null,
   apiKey,
   fetchFn = fetch,
 }) {
@@ -317,7 +318,8 @@ export async function publishVideoToInstagram({
     input: {
       channelId: targetChannelId,
       text: caption.trim(),
-      mode,
+      mode: dueAt ? "customScheduled" : mode,
+      ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
       schedulingType: "automatic",
       needsApproval: false,
       metadata: {
@@ -344,6 +346,7 @@ export async function publishVideoToInstagram({
     channelId: targetChannelId,
     postId: post.id,
     status: post.status,
+    ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
   };
 }
 
@@ -449,6 +452,7 @@ export async function publishVideoToTikTok({
   videoUrl,
   title,
   mode = "shareNow",
+  dueAt = null,
   apiKey,
   fetchFn = fetch,
 }) {
@@ -473,7 +477,8 @@ export async function publishVideoToTikTok({
     input: {
       channelId: targetChannelId,
       text: cleanTitle,
-      mode,
+      mode: dueAt ? "customScheduled" : mode,
+      ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
       schedulingType: "automatic",
       needsApproval: false,
       metadata: {
@@ -499,6 +504,7 @@ export async function publishVideoToTikTok({
     channelId: targetChannelId,
     postId: post.id,
     status: post.status,
+    ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
   };
 }
 
@@ -548,7 +554,8 @@ export function deriveStoryHashtags(title = "", script = {}) {
  * @param {string[]} [options.tags] - Hashtags
  * @param {"shareNow" | "addToQueue"} [options.mode="shareNow"] - Immediate dispatch or queue
  * @param {boolean} [options.spaceOutYouTube=false] - Hold YouTube for its daily slot (youtube-slot.mjs) instead of posting now
- * @param {Object} [options.checkpoint] - Prior `publish-state.json` snapshot when resuming
+ * @param {Object} [options.checkpoint] - Prior `publish-state.json` snapshot when resuming; `postAt` schedules
+ *   Instagram and TikTok, and a channel with status "skipped" is left out
  * @param {boolean} [options.retryUnknownWhenMissing=false] - True in `--resume-publish` to retry once confirmed missing
  * @param {number} [options.maxAttempts=3] - Max attempts per failing channel
  * @param {number[]} [options.retryDelaysMs] - Backoff schedule between failed channel retries
@@ -591,6 +598,9 @@ export async function publishVideoToAllChannels({
     channels: { ...(checkpoint?.channels || {}) },
   };
 
+  // `postAt` in the checkpoint holds Instagram and TikTok for a later time. Once it has passed (a resume), post now.
+  const postAt = Date.parse(state.postAt) > nowFn().getTime() + 60_000 ? new Date(state.postAt) : null;
+
   const postedChannels = {};
   const pendingChannels = [];
 
@@ -618,6 +628,7 @@ export async function publishVideoToAllChannels({
       publishOnce: (channelId) =>
         publishVideoToInstagram({
           channelId,
+          dueAt: postAt,
           videoUrl,
           caption: `${cleanTitle}\n\n${caption.trim()}\n\n${tagString}`.trim(),
           mode,
@@ -659,6 +670,7 @@ export async function publishVideoToAllChannels({
       publishOnce: (channelId) =>
         publishVideoToTikTok({
           channelId,
+          dueAt: postAt,
           videoUrl,
           title: `${cleanTitle} ${tagString}`.slice(0, 150).trim(),
           mode,
@@ -670,6 +682,7 @@ export async function publishVideoToAllChannels({
 
   for (const spec of specs) {
     const existing = state.channels[spec.service];
+    if (existing?.status === "skipped") continue; // left out on purpose, also when resuming
     if (existing?.status === "posted" && existing.postId) {
       postedChannels[spec.service] = {
         success: true,
