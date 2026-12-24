@@ -1,5 +1,5 @@
-// When the daily short goes out on YouTube. Buffer lets this YouTube channel publish 1 post per 24 hours (Instagram 50,
-// TikTok 30). The studio finishes at a slightly different minute every morning, so posting right away was refused
+// When the daily short goes out on YouTube. On Buffer's free plan a YouTube channel gets 1 post per 24 hours (3 on a paid
+// plan; Instagram 50, TikTok 30). The studio finishes at a slightly different minute every morning, so posting right away was refused
 // whenever today was a few minutes earlier than yesterday (Dec 15, 17 and 24, 2026). A fixed time keeps posts a day apart.
 export const YOUTUBE_POST_HOUR = 12; // noon Central
 const TZ = "America/Chicago";
@@ -17,7 +17,7 @@ function centralToday(hour, now) {
 }
 
 /**
- * When the day's other videos go out on Instagram and TikTok: 1 PM, then 6 PM Central, so they don't compete with each
+ * When the day's other videos go out: 1 PM, then 6 PM Central, so they don't compete with each
  * other. After a late run they still keep three hours between them. `index` 0 is the second video of the day.
  */
 export function extraVideoSlot(index, now = new Date()) {
@@ -25,12 +25,12 @@ export function extraVideoSlot(index, now = new Date()) {
 }
 
 /**
- * The moment to publish on YouTube: noon Central today, but never less than 24 hours and a minute after the last post.
+ * The moment to publish on YouTube: noon Central today (or `from`, for the day's other videos), but never less than 24 hours and a minute after the last post.
  * Returns null when that moment is already here, meaning post now.
  */
-export function youtubeSlot({ now = new Date(), lastPostAt = null } = {}) {
-  const noon = centralToday(YOUTUBE_POST_HOUR, now);
+export function youtubeSlot({ now = new Date(), from = null, lastPostAt = null } = {}) {
+  const start = from ? from.getTime() : centralToday(YOUTUBE_POST_HOUR, now);
   const last = lastPostAt ? Date.parse(lastPostAt) : Number.NaN;
-  const due = Number.isFinite(last) ? Math.max(noon, last + DAY_MS + MINUTE_MS) : noon;
+  const due = Number.isFinite(last) ? Math.max(start, last + DAY_MS + MINUTE_MS) : start;
   return due <= now.getTime() + MINUTE_MS ? null : new Date(due);
 }

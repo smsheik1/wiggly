@@ -57,6 +57,7 @@ const fakeDeps = ({ tempRoot, sentForms = [], telegramTexts = [], published = []
     published.push(args);
     return { success: true, channels: { youtube: { success: true, service: "youtube", postId: "p1", status: "sent" } }, pending: [] };
   },
+  youtubePostsPerDay: async () => 1,
   getBufferPostsStatus: async () => ({ allSent: true, hasError: false, pendingIds: [], posts: [] }),
   deletePublishVideo: async () => ({ deleted: true }),
   recordShown: async () => {},
@@ -138,9 +139,11 @@ test("one refused channel does not hold back the day's other videos, and no two 
           offered.push(rooms.map((r) => r.id).join(""));
           return { title: topic.title, headline: topic.title, roomId: rooms[0].id };
         },
+        youtubePostsPerDay: async () => 3,
         // The first two are refused by one channel; the third is fine.
         publishVideoToAllChannels: async (args) => {
           tried.push(args.title);
+          assert.deepEqual(args.checkpoint.channels, {}, "with three YouTube posts a day, no video skips YouTube");
           if (args.title.startsWith("Three")) return deps.publishVideoToAllChannels(args);
           return { success: false, channels: {}, pending: [], failed: [{ service: "tiktok", lastError: "no" }], unknown: [] };
         },

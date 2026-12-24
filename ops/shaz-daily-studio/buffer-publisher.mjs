@@ -350,8 +350,33 @@ export async function publishVideoToInstagram({
   };
 }
 
-/** When the last YouTube post went up, or is due to: Buffer counts 24 hours from it. */
-async function lastPostTime({ organizationId, channelId, now, apiKey, fetchFn }) {
+/** How many posts a day Buffer takes for this channel. YouTube: 1 on Buffer's free plan, 3 on a paid one (Dec 2026). */
+async function dailyLimit({ channelId, apiKey, fetchFn }) {
+  const data = await executeBufferGraphQL({
+    query: "query DailyLimit($input: DailyPostingLimitsInput!) { dailyPostingLimits(input: $input) { channelId limit } }",
+    variables: { input: { channelIds: [channelId] } },
+    apiKey,
+    fetchFn,
+  });
+  const limit = data?.dailyPostingLimits?.find((entry) => entry.channelId === channelId)?.limit;
+  if (!Number.isInteger(limit) || limit < 1) throw new Error("Buffer did not say how many YouTube posts a day it allows.");
+  return limit;
+}
+
+/** How many videos a day YouTube can take through Buffer right now. */
+export async function youtubePostsPerDay({ apiKey, fetchFn = fetch } = {}) {
+  const { channels } = await getBufferChannels({ apiKey, fetchFn });
+  const youtube = channels.filter((c) => c.service === "youtube");
+  const channel = youtube.find((c) => c.name.toLowerCase().includes("shaz")) || youtube[0];
+  return channel ? dailyLimit({ channelId: channel.id, apiKey, fetchFn }) : 0;
+}
+
+/**
+ * The YouTube post the next one must stay 24 hours away from: the latest one when Buffer allows 1 a day, the third
+ * latest when it allows 3. Posts still waiting in Buffer count. Null when there is room anyway.
+ */
+async function blockingPostTime({ organizationId, channelId, now, apiKey, fetchFn }) {
+  const limit = await dailyLimit({ channelId, apiKey, fetchFn });
   const data = await executeBufferGraphQL({
     query: `query LastPosts($input: PostsInput!) {
       posts(input: $input, first: 50) { edges { node { status sentAt dueAt } } }
@@ -368,7 +393,7 @@ async function lastPostTime({ organizationId, channelId, now, apiKey, fetchFn })
   const times = (data?.posts?.edges || []).map(({ node }) => (
     node.status === "sent" ? node.sentAt : ["scheduled", "sending"].includes(node.status) ? node.dueAt : null
   )).filter(Boolean);
-  return times.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
+  return times.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-limit) ?? null;
 }
 
 /**
@@ -555,7 +580,7 @@ export function deriveStoryHashtags(title = "", script = {}) {
  * @param {"shareNow" | "addToQueue"} [options.mode="shareNow"] - Immediate dispatch or queue
  * @param {boolean} [options.spaceOutYouTube=false] - Hold YouTube for its daily slot (youtube-slot.mjs) instead of posting now
  * @param {Object} [options.checkpoint] - Prior `publish-state.json` snapshot when resuming; `postAt` schedules
- *   Instagram and TikTok, and a channel with status "skipped" is left out
+ *   the video for later, and a channel with status "skipped" is left out
  * @param {boolean} [options.retryUnknownWhenMissing=false] - True in `--resume-publish` to retry once confirmed missing
  * @param {number} [options.maxAttempts=3] - Max attempts per failing channel
  * @param {number[]} [options.retryDelaysMs] - Backoff schedule between failed channel retries
@@ -598,7 +623,7 @@ export async function publishVideoToAllChannels({
     channels: { ...(checkpoint?.channels || {}) },
   };
 
-  // `postAt` in the checkpoint holds Instagram and TikTok for a later time. Once it has passed (a resume), post now.
+  // `postAt` in the checkpoint holds the video for a later time. Once it has passed (a resume), post now.
   const postAt = Date.parse(state.postAt) > nowFn().getTime() + 60_000 ? new Date(state.postAt) : null;
 
   const postedChannels = {};
@@ -650,7 +675,8 @@ export async function publishVideoToAllChannels({
           dueAt: spaceOutYouTube
             ? youtubeSlot({
               now: nowFn(),
-              lastPostAt: await lastPostTime({ organizationId: organization.id, channelId, now: nowFn(), apiKey, fetchFn }),
+              from: postAt,
+              lastPostAt: await blockingPostTime({ organizationId: organization.id, channelId, now: nowFn(), apiKey, fetchFn }),
             })
             : null,
           videoUrl,

@@ -55,7 +55,7 @@ import {
   sendApprovalVideo,
   sendTelegramMessage,
 } from "./telegram-approval.mjs";
-import { publishVideoToAllChannels, getBufferPostsStatus } from "./buffer-publisher.mjs";
+import { publishVideoToAllChannels, youtubePostsPerDay, getBufferPostsStatus } from "./buffer-publisher.mjs";
 import { uploadPublishVideo, deletePublishVideo } from "./media-host.mjs";
 import { redactSecrets } from "./secrets.mjs";
 import { execute, resolveRunDirectory, sha256, writeJson } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/run-common.mjs";
@@ -164,7 +164,7 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   // pickMode "telegram": wait for Shaz to tap Pick & Post (noPickAction decides what happens at 8pm).
   // pickMode "ai-now": post the top-ranked video right away; Telegram only hears about problems.
   const pickMode = parsed?.pickMode === undefined ? "telegram" : parsed.pickMode;
-  // postAll: in ai-now mode the other videos of the day go out too, on Instagram and TikTok (YouTube takes one a day).
+  // postAll: in ai-now mode the other videos of the day go out too (YouTube takes one a day on Buffer's free plan).
   const postAll = parsed?.postAll ?? false;
   if (typeof postAll !== "boolean") {
     throw new Error(`Invalid studio.config.json postAll '${postAll}': expected true or false.`);
@@ -1184,6 +1184,7 @@ function resolveStudioDeps(deps = {}) {
     uploadPublishVideo,
     deletePublishVideo,
     publishVideoToAllChannels,
+    youtubePostsPerDay,
     getBufferPostsStatus,
     checkPublicVideoReachable: async (url) => {
       if (!url) return false;
@@ -1946,14 +1947,20 @@ async function completeBatchDecisionAndPublish({
 }
 
 /**
- * Posts the day's other videos to Instagram and TikTok, spread over the afternoon. YouTube is left out: Buffer allows
- * one a day there and the top video has it. A video that fails is reported and does not hold back the next one.
+ * Posts the day's other videos, spread over the afternoon: always to Instagram and TikTok, and to YouTube for as many
+ * as Buffer allows a day there (1 on its free plan, so only the top video; 3 on a paid plan, so all of them).
+ * A video that fails is reported and does not hold back the next one.
  */
 async function publishOtherVideos({ others, mode, noTelegram, ledgerPath, env, d }) {
   const posted = [];
+  const youtubeSlots = await d.youtubePostsPerDay({}).catch((err) => {
+    shoutFailure("Asking Buffer how many YouTube posts it allows", err, "Today's other videos go to Instagram and TikTok only. Check https://publish.buffer.com.");
+    return 1;
+  });
   for (const [index, video] of others.entries()) {
     const postAt = extraVideoSlot(index);
-    console.log(`\n➕ Also posting #${video.candidateNumber} ("${video.script.title}") to Instagram and TikTok at ${centralTime(postAt.toISOString())}`);
+    const onYouTube = index + 1 < youtubeSlots;
+    console.log(`\n➕ Also posting #${video.candidateNumber} ("${video.script.title}") to Instagram${onYouTube ? ", YouTube" : ""} and TikTok at ${centralTime(postAt.toISOString())}`);
     try {
       await finalizeUploadPublishAndCleanup({
         runId: video.runId,
@@ -1968,7 +1975,10 @@ async function publishOtherVideos({ others, mode, noTelegram, ledgerPath, env, d
         tags: video.script.hashtags || null,
         story: video.story,
         mode,
-        publishState: { postAt: postAt.toISOString(), channels: { youtube: { service: "youtube", status: "skipped" } } },
+        publishState: {
+          postAt: postAt.toISOString(),
+          channels: onYouTube ? {} : { youtube: { service: "youtube", status: "skipped" } },
+        },
         noTelegram,
         ledgerPath,
         env,

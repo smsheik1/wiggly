@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { publishVideoToAllChannels } from "../buffer-publisher.mjs";
+import { publishVideoToAllChannels, youtubePostsPerDay } from "../buffer-publisher.mjs";
 import { extraVideoSlot, youtubeSlot } from "../youtube-slot.mjs";
 
 // Bug class (Dec 15, 17 and 24, 2026): Buffer refused the YouTube post because it came a few minutes less than 24 hours
@@ -24,7 +24,7 @@ test("posts now when noon has passed and the last post is old enough", () => {
   assert.equal(youtubeSlot({ now: new Date("2026-12-25T19:00:00Z") }), null);
 });
 
-function fakeBuffer(lastPosts) {
+function fakeBuffer(lastPosts, limit = 1) {
   const created = {};
   const fetchFn = async (_url, init) => {
     const { query, variables } = JSON.parse(init.body);
@@ -32,6 +32,7 @@ function fakeBuffer(lastPosts) {
     if (query.includes("GetChannels")) {
       return reply({ channels: ["instagram", "youtube", "tiktok"].map((service) => ({ id: service, name: service, service, isDisconnected: false })) });
     }
+    if (query.includes("DailyLimit")) return reply({ dailyPostingLimits: [{ channelId: "youtube", limit }] });
     if (query.includes("LastPosts")) {
       assert.deepEqual(variables.input.filter.channelIds, ["youtube"]);
       return reply({ posts: { edges: lastPosts.map((node) => ({ node })) } });
@@ -98,4 +99,18 @@ test("an extra video is scheduled on Instagram and TikTok, never sent to YouTube
     assert.equal(post.mode, "shareNow");
     assert.equal(post.dueAt, undefined);
   }
+});
+
+test("with three YouTube posts a day, the third latest post is the one to stay clear of", async () => {
+  const sent = ["2026-12-24T18:00:30Z", "2026-12-24T19:00:30Z", "2026-12-25T00:00:30Z"].map((sentAt) => ({ status: "sent", sentAt }));
+  const { created, fetchFn } = fakeBuffer(sent, 3);
+  assert.equal(await youtubePostsPerDay({ apiKey: "k", fetchFn }), 3);
+  await publish(fetchFn, { spaceOutYouTube: true });
+  assert.equal(created.youtube.dueAt, "2026-12-25T18:01:30.000Z");
+
+  // The second video of the day, once the noon one is waiting in Buffer.
+  const next = fakeBuffer([...sent, { status: "scheduled", dueAt: "2026-12-25T18:01:30Z" }], 3);
+  await publish(next.fetchFn, { spaceOutYouTube: true, checkpoint: { postAt: "2026-12-25T19:00:00.000Z", channels: {} } });
+  assert.equal(next.created.youtube.dueAt, "2026-12-25T19:01:30.000Z");
+  assert.equal(next.created.tiktok.dueAt, "2026-12-25T19:00:00.000Z");
 });

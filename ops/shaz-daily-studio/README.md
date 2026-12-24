@@ -86,7 +86,8 @@ line. The chosen room is `roomId` in `script.json`, copied to `room.png` in the 
 - `"pickMode": "ai-now"`: the top-ranked video is posted right away. Telegram only hears about problems
   (a crash, a post that failed or was refused, no run today). Recorded as `mode: "ai-pick"` so the AI's picks stay apart from Shaz's.
 - `"postAll": true` (with `ai-now`): the day's other videos go to Instagram and TikTok too, at 1 PM and 6 PM Central.
-  YouTube only gets the top one, because Buffer allows one YouTube post a day.
+  YouTube gets as many as Buffer allows a day, which the studio asks every morning: 1 on Buffer's free plan (the top
+  video), 3 on a paid plan (all of them, no change needed here).
 - `"pickMode": "telegram"` (default): wait for Shaz to tap Pick & Post; `noPickAction` decides what happens at 8pm.
 
 ## Script Room (`scriptFlow` in `studio.config.json`)
