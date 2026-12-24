@@ -119,6 +119,8 @@ export async function getFormatRepoPagePresentation(
           ? "Install the skill and connect your coding agent. The agent plans the story, builds 4K character lineup sheets, and renders the finished film through the Producer node."
           : slug === "repo-builder"
           ? "Bring a reference and review the blueprint with your coding agent. This baseline guides analysis and Repo authoring; it does not promise an exact clone or automatically publish the result. Existing gameplay is sourced or supplied, not recreated."
+          : slug === "shaz-news"
+          ? "Your agent brings you three real stories. You pick one, approve the script, and add a voice. It finds the photos, directs Shaz and makes the video on your Mac."
           : format.packagePath
           ? "The agent reads this version’s instructions, checks the requirements, and walks you through the approved workflow. Review the inputs and estimate before starting."
           : "This collection contains saved examples, but does not yet include a runnable Repo.",

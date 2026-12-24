@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "fixed": [
+    {
+      "path": "assets/gestures.jpg",
+      "label": "Shaz and his moves",
+      "role": "18 gestures, 9 expressions and 6 ways to lean, all timed to the words"
+    },
+    {
+      "path": "../shaz-puppet-runtime-v1/assets/backgrounds/living-room.png",
+      "label": "Living room",
+      "role": "The room he stands in unless you choose another"
+    },
+    {
+      "path": "../shaz-puppet-runtime-v1/assets/backgrounds/sisters-room.png",
+      "label": "Sister's room",
+      "role": "A second room. Two more are in the kit, or use your own picture"
+    }
+  ],
+  "notIncluded": [
+    "Shaz's real voice",
+    "news photos",
+    "the example videos on the website"
+  ]
+}

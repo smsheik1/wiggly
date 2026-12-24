@@ -1,0 +1,11 @@
+{
+  "id": "shaz-news",
+  "version": "0.1.0",
+  "title": "Shaz News",
+  "summary": "Turn a real news story into a 30-second vertical short: Shaz tells it, reacts to it and acts it out under the story's photos.",
+  "mediaType": "video",
+  "services": [],
+  "providerCost": "$0 with your own voice recording",
+  "officialRuntime": "runner.mjs",
+  "officialRenderer": "../shaz-puppet-runtime-v1/runtime/render-story.mjs"
+}

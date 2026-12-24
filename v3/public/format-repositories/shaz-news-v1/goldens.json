@@ -1,0 +1,28 @@
+{
+  "purpose": "Two real stories made with this kit, unzipped into an empty folder: different scripts, photos, shots and acting, one renderer.",
+  "contactSheet": "goldens/gta-pregnancy-test/contact-sheet.jpg",
+  "examples": [
+    {
+      "id": "gta-pregnancy-test",
+      "title": "GTA 6 on a pregnancy test",
+      "role": "Gaming news with a cheeky joke",
+      "whyItWorks": [
+        "The first nine words are the whole story, and they are absurd.",
+        "He brags, then freezes: the turn lands inside three seconds.",
+        "The closing question takes two words to answer."
+      ],
+      "knownWeaknesses": ["Uses Shaz's own voice, which is not in the kit. Yours will sound like you."]
+    },
+    {
+      "id": "sonic-evangelion",
+      "title": "Sonic races the saddest teenagers in anime",
+      "role": "Explaining something unfamiliar to a casual viewer",
+      "whyItWorks": [
+        "It tells you who the kids are before it jokes about them.",
+        "His hype dies on the word 'saddest', which sets up the whole video.",
+        "The photos show the real karts, kids and robot he talks about."
+      ],
+      "knownWeaknesses": ["No photo showed Hello Kitty, so that line plays over a pilot instead. Uses Shaz's own voice, which is not in the kit."]
+    }
+  ]
+}

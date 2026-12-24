@@ -16,6 +16,7 @@ import {
   FormatRepoIncludedAssets,
 } from "@/features/discovery/FormatRepoPageSections";
 import { FormatRepoRunSummary } from "@/features/discovery/FormatRepoRunSummary";
+import { ShazNewsActing } from "@/features/discovery/ShazNewsActing";
 import { FormatRepoTrust } from "@/features/discovery/FormatRepoTrust";
 import {
   FormatRepoPackageConnections,
@@ -75,6 +76,7 @@ export default async function FormatPage({
   const isAuthoringKit = heroProof.role === "workflow-illustration";
   const creator = getDiscoveryCreatorByName(format.creator);
   const isPixarStory = slug === "my-pixar-story";
+  const isShazNews = slug === "shaz-news";
   const heroIsLandscapeVideo =
     !isPixarStory &&
     heroProof.media.kind === "video" &&
@@ -170,7 +172,7 @@ export default async function FormatPage({
                 href="#examples"
                 className="inline-flex min-h-12 items-center gap-2 rounded-md border-2 border-[#080817] bg-[#080817] px-5 text-sm font-black text-white shadow-[4px_4px_0_#52d6ff]"
               >
-                {isAuthoringKit ? "See workflow & evidence" : "See examples"}
+                {isAuthoringKit ? "See workflow & evidence" : isShazNews ? "Watch with sound" : "See examples"}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </a>
               {format.handoff ? <DiscoveryFormatHandoff format={format} /> : null}
@@ -284,6 +286,8 @@ export default async function FormatPage({
         </section>
       ) : null}
 
+      {isShazNews ? <ShazNewsActing entries={format.proofEntries} /> : null}
+
       {slug === "my-pixar-story" ? (
         <PixarStoryAdviblySections film={format.proofEntries[0]} films={format.proofEntries} />
       ) : (
@@ -302,7 +306,7 @@ export default async function FormatPage({
         </>
       )}
 
-      {isPixarStory ? null : (
+      {isPixarStory || isShazNews ? null : (
       <section
         id="examples"
         className="scroll-mt-6 border-y-2 border-[#080817] bg-[#fffdf8] px-4 py-12 sm:px-8 sm:py-16"

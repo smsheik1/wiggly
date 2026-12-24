@@ -390,6 +390,7 @@ const shelvedEntries = shelves.flatMap((shelf) => shelf.entries);
 const approvedRepoOrder = [
   ["my-pixar-story", "My Pixar Story"],
   ["two-d-character-animation", "Animate Shaz"],
+  ["shaz-news", "Shaz News"],
   ["product-stories", "3D Breakdown"],
   ["lego-music-videos", "Lego Music Video"],
   ["character-conversations", "Animal Conversations"],

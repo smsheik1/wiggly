@@ -1,0 +1,18 @@
+{
+  "Checked by the kit": [
+    "The first sentence is 14 words or fewer.",
+    "The script ends on a question and links to its source.",
+    "The words sound like a person: no stock AI phrases.",
+    "Every photo is at least 600 x 400 and has a source.",
+    "Cuts land between words, and on the end of a phrase whenever one is close enough.",
+    "Shaz changes feeling in the first three seconds, never stands still for more than four, and ends happy.",
+    "The finished video is 1080 x 1920, as long as the voice, clearly audible, and never frozen for two seconds."
+  ],
+  "Judged by you": [
+    "Would a stranger know what this is about in three seconds, with the sound off?",
+    "Is every fact true, and does the source say so?",
+    "Do the photos show the thing he is talking about?",
+    "Is it funny, and does his acting fit the words?",
+    "Would you watch to the end?"
+  ]
+}

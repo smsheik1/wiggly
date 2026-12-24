@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "providers": [
+    {
+      "name": "Your voice",
+      "model": "a recording, or your own Cartesia voice",
+      "environmentVariables": ["CARTESIA_API_KEY"],
+      "optional": true,
+      "purpose": "Record the script yourself for free. The key is only needed if you want your own Cartesia voice to read it. Shaz's real voice is private and is not included."
+    }
+  ],
+  "localTools": ["Apple silicon Mac", "Node.js 20 or newer", "ffmpeg and ffprobe", "Xcode Command Line Tools", "A coding agent that can search the web and look at pictures"],
+  "optionalTools": [],
+  "notes": [
+    "Your coding agent finds the story, writes the script and directs the video. No separate AI key is needed.",
+    "Transcription, lip-sync, drawing and checks all run on your Mac.",
+    "The kit does not post anything. It gives you the video and the post text."
+  ]
+}

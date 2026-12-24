@@ -79,9 +79,9 @@ const shelf = discoveryShelves.find(
 );
 assert.equal(shelf?.entries[0]?.format.slug, "animal-conversations");
 assert.equal(
-  discoveryShelves[4],
+  discoveryShelves[5],
   shelf,
-  "Animal Conversations should be fifth in the approved Discover Repo order.",
+  "Animal Conversations should be sixth in the approved Discover Repo order.",
 );
 assert.equal(shelf?.title, "Animal Conversations");
 
