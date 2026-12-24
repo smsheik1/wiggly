@@ -43,6 +43,8 @@ export function controlsForFrame(frame, p) {
     "Shaz_Master-P": key({ rotation: r3(m), position: [0, 0, 0], scale: [1, 1], skew: 0 }),
     "Body_Main-P": key({ position: [r3(0.0055 * m), r3(-0.004 * Math.abs(m) + p.dy), 0] }),
     "Collar-P": key({ rotation: r3(m * 0.9), position: [r3(0.04 - 0.018 * m), r3(-0.03 - 0.012 * Math.max(0, m)), 0], scale: [1.02, 1] }),
+    // The pocket stays square on the hoodie and only drifts against the lean, as the artist keys it.
+    "Pouch-P": key({ rotation: r3(-0.39 * m), position: [r3(0.005 * m), r3(-0.013 * m), 0], scale: [1, 1], skew: 0 }),
     "Arms_Master-P": key({ rotation: r3(m * 0.25), position: [r3(-0.015 * m), r3(-0.06 - 0.01 * Math.max(0, m)), 0] }),
     "Head_Movement-P": key({
       rotation: r3(p.hr + neckTurn(mh)),
@@ -105,10 +107,13 @@ export function performanceRecipe(manifest, frames) {
   };
 }
 
-// How the two body bones answer to a lean, on top of the drawn pose at BASE_FRAME.
+// The hoodie's own shape is the artist's puppet at rest: an unbent bell, chest narrow, waist wide, pocket square on.
+const REST_FRAME = 1;
+// How the two body bones answer to each degree of lean, measured from 135 of the artist's Ep05 poses: the chest bends
+// with the lean, 1.33 degrees for each one, and its length keeps the shoulder line tucked under the collar.
 const BONE_RESPONSE = {
-  Bone: { orientation: 0.35, length: -0.07 },
-  Bone_1: { orientation: 6.3, length: 0.045, radius: -0.025 },
+  Bone: { orientation: (m) => -0.19 * m, length: (m) => 0.045 * Math.max(0, -m) },
+  Bone_1: { orientation: (m) => 1.33 * m, length: (m) => 0.035 * m, radius: (m) => 0.012 * m },
 };
 
 /** A private copy of the manifest whose body bones bend with each lean; the shared one is never changed. */
@@ -119,13 +124,13 @@ export function manifestWithBends(manifest, bends) {
   for (const node of scene.nodes.filter((n) => ["CurveModule", "OffsetModule", "BendyBoneModule"].includes(n.type))) {
     for (const [, name] of JSON.stringify(node.attrs).matchAll(/"col":"([^"]+)"/g)) {
       const column = columns.get(name);
-      const value = sampleScalarColumn(column, BASE_FRAME);
+      const value = sampleScalarColumn(column, REST_FRAME);
       if (column.type !== 3 || value == null) throw new Error(`performance cannot bend ${node.name}`);
       const attribute = Object.entries(node.attrs.children).find(([, list]) => list[0]?.attributes?.col === column.name)?.[0];
-      const response = BONE_RESPONSE[node.name]?.[attribute] ?? 0;
+      const response = BONE_RESPONSE[node.name]?.[attribute] ?? (() => 0);
       column.points = bends.map((lean, i) => ({
         frames: [i + 1],
-        value: value + (node.name === "Bone" ? r3(-0.03 * lean) : r3(0.04 * lean)) * response,
+        value: r3(value + response(lean)),
         constantSegment: true,
       }));
     }

@@ -64,15 +64,3 @@ export function pocket({current,rest}){
   return {x:sx,y:sy}
  }
 }
-
-// Continue the straight side seams beyond the crop in local garment space.
-export function longBody(shape){
- const sample=torso(shape)
- return point=>{
-  const q=sample(point)
-  const t=Math.min(1,Math.max(0,(q.y+80)/500))
-  q.x+=.083*t*t*(3-2*t)*(q.x+360)
-  if(q.y>640)q.y=640+195*Math.tanh((q.y-640)/195)
-  return q
- }
-}

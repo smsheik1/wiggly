@@ -127,6 +127,34 @@ test("draws a frame with a see-through background and both hands inside the phon
   assert.ok(solid > 960 * 540 * 0.1);
 });
 
+// Bug class (Dec 24, 2026): the hoodie was squeezed and piped straight below the chest, and rested on a leaning drawing,
+// so his waist did not look like the artist's puppet.
+test("the hoodie keeps the artist's bell shape: waist wider than chest, sides never pinch in", async () => {
+  const manifest = await loadManifest(path.join(ROOT, "rig-v2/runtime.json"));
+  // Arms straight out, so each row below them holds the body alone.
+  const pose = { hr: 0, hy: 0, dy: 0, la: -60, lf: -10, lw: 0, ra: 50, rf: 10, rw: 0, gx: 0, gy: 0, by: 0.09, E: 1, P: 1, B: 9, L: 1, R: 1, M: 1 };
+  const shaz = preparePerformance({ root: ROOT, manifest, frames: [{ ...pose, m: 0, mh: 0 }], width: 960, height: 540 });
+  const { input, raw } = await shaz.draw(0);
+  const width = (y) => {
+    let n = 0;
+    for (let x = 0; x < raw.width; x += 1) if (input[(y * raw.width + x) * 4 + 3] > 128) n += 1;
+    return n;
+  };
+  const rows = [420, 440, 460, 480, 500, 520].map(width);
+  for (let i = 1; i < rows.length; i += 1) assert.ok(rows[i] >= rows[i - 1] - 1, `the body narrows on the way down: ${rows}`);
+  assert.ok(rows.at(-1) > rows[0] * 1.1, `the waist should be clearly wider than the chest: ${rows}`);
+});
+
+test("the chest bends with the lean, as the artist keys it, and is straight at rest", async () => {
+  const manifest = await loadManifest(path.join(ROOT, "rig-v2/runtime.json"));
+  const { scenes: [scene] } = manifestWithBends(manifest, [0, 6, -6]);
+  const bone = scene.nodes.find((n) => n.name === "Bone_1" && n.type === "BendyBoneModule");
+  const name = bone.attrs.children.orientation[0].attributes.col;
+  const [rest, right, left] = scene.columns.find((c) => c.name === name).points.map((p) => p.value);
+  assert.ok(Math.abs(rest) < 4, `bent ${rest} degrees at rest`);
+  assert.ok(right - rest > 6 && rest - left > 6);
+});
+
 test("a performed story plan holds shots only", () => {
   const words = WORDS.map((w, i) => ({ ...w, text: i % 5 === 4 ? `w${i}.` : `w${i}` }));
   const media = ["a", "b", "c", "d", "e", "f"].map((n) => `media/${n}.png`);

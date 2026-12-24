@@ -1,4 +1,4 @@
-import { longBody, pocket } from "./performance_mapping.mjs";
+import { pocket, torso } from "./performance_mapping.mjs";
 import sharp from "sharp";
 
 import { sampleNode } from "./runtime_channels.mjs";
@@ -307,14 +307,14 @@ async function warpRaster(buffer, asset, deformation, performanceRig = false) {
     * Math.max(asset.canvas.width, asset.canvas.height) / 2;
   const margin = Math.ceil((maximumDisplacement + radialExpansion) * RASTER_SCALE) + 4;
   const outputWidth = sourceWidth + margin * 2;
-  const outputHeight = sourceHeight + margin * 2 + (performanceRig && isTorso ? 155 : 0);
+  const outputHeight = sourceHeight + margin * 2;
   const output = Buffer.alloc(outputWidth * outputHeight * 4);
   const origin = {
     x: asset.modelOrigin.x - margin / RASTER_SCALE,
     y: asset.modelOrigin.y - margin / RASTER_SCALE,
   };
   let mapPoint = isTorso ? nearestSegmentMapping : closedCageMapping;
-  if (performanceRig) mapPoint = isTorso ? longBody(deformation) : pocket(deformation);
+  if (performanceRig) mapPoint = isTorso ? torso(deformation) : pocket(deformation);
   for (let y = 0; y < outputHeight; y += 1) {
     for (let x = 0; x < outputWidth; x += 1) {
       const destinationModel = {
