@@ -72,7 +72,7 @@ Run commands from the downloaded kit's `v3` directory.
 
 ## Distribution (Optional)
 
-Once finalized, the agent can distribute the video across YouTube Shorts, Instagram Reels, TikTok, and X:
+Once finalized, prepare posts for YouTube Shorts, Instagram Reels, TikTok, and X. The packaged `runtime/publish.mjs` checks the video and copy but does not post anything:
 
 1. **Author platform-tailored copy in `inputs/distribution.json`:**
    - **YouTube Shorts:** Punchy title (≤100 chars), categoryId (`20` for Gaming), duration ≤60s.
@@ -85,10 +85,10 @@ Once finalized, the agent can distribute the video across YouTube Shorts, Instag
    ```
 3. **Present copy to user and obtain explicit approval:**
    - Never publish live to social media without human sign-off (`approvalRequired: true`).
-4. **Dispatch:**
-   - If `BUFFER_API_KEY` is provided, publish live via Buffer MCP or CLI.
-   - If unconfigured, the runtime validates assets and logs a graceful `unconfigured_environment` receipt.
-   - Receipts are saved to `<video-path>.distribution.json`.
+4. **Posting:**
+   - Without `--dry-run`, `runtime/publish.mjs` records the checked post as `ready-to-post` in `<video-path>.distribution.json`. It never posts, with or without `BUFFER_API_KEY`.
+   - Post with the user's own connected Buffer MCP tools, or give the user the video and copy to post by hand.
+   - Say it is posted only after Buffer or the user confirms it.
 
 ## Behavioral Guardrails
 - **Human in the Loop:** Never publish without explicit confirmation from the user.

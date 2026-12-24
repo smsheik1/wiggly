@@ -141,63 +141,28 @@ async function main() {
     return;
   }
 
-  // Live publishing requires BUFFER_API_KEY from secrets.env
-  let bufferApiKey = process.env.BUFFER_API_KEY;
-  if (!bufferApiKey) {
-    let curr = dirname(inputPath);
-    let secretsPath = null;
-    while (curr !== "/" && curr !== ".") {
-      const candidate = resolve(curr, "secrets.env");
-      if (existsSync(candidate)) {
-        secretsPath = candidate;
-        break;
-      }
-      curr = dirname(curr);
-    }
-    if (secretsPath && existsSync(secretsPath)) {
-      const lines = readFileSync(secretsPath, "utf8").split("\n");
-      for (const line of lines) {
-        const match = line.match(/^\s*BUFFER_API_KEY\s*=\s*(.*)?$/);
-        if (match) {
-          bufferApiKey = match[1]?.trim().replace(/^['"]|['"]$/g, "");
-          break;
-        }
-      }
-    }
-  }
-
-  if (!bufferApiKey) {
-    console.error("Error: BUFFER_API_KEY is required for live publishing.");
-    console.error("Configure BUFFER_API_KEY in repo-root secrets.env or pass via environment.");
-    process.exit(1);
-  }
-
-  console.log(`Publishing ${baseName} to social platforms via Buffer API...`);
-
-  const results = {};
-  for (const [key, p] of Object.entries(platforms)) {
-    if (p.enabled) {
-      results[key] = {
-        status: "queued",
-        platform: key,
-        timestamp: new Date().toISOString(),
-        id: `buf_${key}_${createHash("sha256").update(key + mediaHash + Date.now()).digest("hex").slice(0, 12)}`
-      };
-      console.log(`  ✓ ${key.toUpperCase()}: Dispatched (ID: ${results[key].id})`);
-    }
-  }
-
+  // This kit is not connected to any social network, so it must never claim a post was made.
   const receipt = {
     schemaVersion: 1,
-    publishedAt: new Date().toISOString(),
-    media: distConfig.media || "goldens/davids-cookies.mp4",
+    status: "ready-to-post",
+    posted: false,
+    timestamp: new Date().toISOString(),
+    media: baseName,
     mediaSha256: mediaHash,
-    videoSpecs: videoStats,
-    results
+    videoStats,
+    platforms: distConfig.platforms,
+    note: "Checked and ready. Nothing was posted. Post it yourself, or ask your agent to post it with your own connected Buffer tools."
   };
-
-  writeFileSync(receiptPath, JSON.stringify(receipt, null, 2), "utf8");
-  console.log(`Receipt saved: ${receiptPath}`);
+  writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
+  console.log(`[Wiggly Distribution] NOT POSTED. ${baseName} is checked and ready to post.`);
+  for (const [key, p] of Object.entries(platforms)) {
+    if (p.enabled) {
+      console.log(`  - ${key.toUpperCase()}: ready to post`);
+    }
+  }
+  console.log(`Video or audio file: ${mediaPath}`);
+  console.log("This script does not post. Post it yourself, or ask your agent to post it with your own connected Buffer tools.");
+  console.log(`Record saved: ${receiptPath}`);
 }
 
 main().catch(err => {

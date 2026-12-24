@@ -141,7 +141,7 @@ export async function getAnimalConversationsTrustData(): Promise<AnimalConversat
       { label: "Audio intake", path: "runtime/intake.mjs" },
       { label: "Guided workflow", path: "runtime/workflow.mjs" },
       { label: "Verified export", path: "runtime/export.mjs" },
-      { label: "Social distribution", path: "runtime/publish.mjs" },
+      { label: "Social post check", path: "runtime/publish.mjs" },
     ].map(async (file) => ({
       ...file,
       content: await readFile(path.join(repoRoot, file.path), "utf8"),

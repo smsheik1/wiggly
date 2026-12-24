@@ -24,7 +24,7 @@
     },
     {
       "id": "distribute-episode",
-      "output": "Author platform-tailored copy for YouTube Shorts, Instagram Reels, TikTok, and X, present for review, and dispatch to connected channels via runtime/publish.mjs. Writes live receipts to outputs/episode.distribution.json.",
+      "output": "Author platform-tailored copy for YouTube Shorts, Instagram Reels, TikTok, and X, present for review, and check it with runtime/publish.mjs, which records ready-to-post in outputs/episode.distribution.json. The script does not post; post by hand or with the user's own connected Buffer tools.",
       "approvalRequired": true
     }
   ]

@@ -64,7 +64,8 @@ export function ShazPuppetRuntimeConnections({
           </div>
           <div>
             <p className="text-sm font-bold leading-6">
-              Simultaneous headless publishing to YouTube Shorts, Instagram Reels, TikTok, and X.
+              Optional. Your agent can post finished videos through your own connected Buffer tools.
+              The kit&apos;s own script only prepares and checks the post.
             </p>
             <code className="mt-2 block break-all text-xs text-[#596176]">
               BUFFER_API_KEY

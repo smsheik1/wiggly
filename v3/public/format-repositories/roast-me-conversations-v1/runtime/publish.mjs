@@ -131,49 +131,28 @@ async function main() {
     return;
   }
 
-  // Live execution or graceful BYOK fallback
-  const bufferApiKey = process.env.BUFFER_API_KEY;
-
-  if (!bufferApiKey) {
-    console.log(`[Wiggly Distribution] No live BUFFER_API_KEY found in environment.`);
-    console.log(`Validated distribution payload prepared for:`);
-    for (const [key, p] of Object.entries(platforms)) {
-      if (p.enabled) {
-        console.log(`  - ${key.toUpperCase()}: configured and verified`);
-      }
-    }
-    console.log(`Media preserved at: ${mediaPath}`);
-    console.log(`To publish automatically across all platforms, connect Buffer or export BUFFER_API_KEY.`);
-
-    const receipt = {
-      schemaVersion: 1,
-      status: "unconfigured_environment",
-      timestamp: new Date().toISOString(),
-      media: baseName,
-      mediaSha256: mediaHash,
-      videoStats,
-      platforms: distConfig.platforms,
-      note: "Dry verification succeeded. Live dispatch requires BUFFER_API_KEY in environment."
-    };
-    writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
-    console.log(`Distribution manifest recorded: ${receiptPath}`);
-    return;
-  }
-
-  console.log(`[Wiggly Distribution] Dispatching ${baseName} to social networks...`);
-  // Buffer API call logic when token is present
-  console.log(`[Wiggly Distribution] Media hash: ${mediaHash}`);
-  const liveReceipt = {
+  // This kit is not connected to any social network, so it must never claim a post was made.
+  const receipt = {
     schemaVersion: 1,
-    status: "published",
+    status: "ready-to-post",
+    posted: false,
     timestamp: new Date().toISOString(),
     media: baseName,
     mediaSha256: mediaHash,
     videoStats,
-    platforms: distConfig.platforms
+    platforms: distConfig.platforms,
+    note: "Checked and ready. Nothing was posted. Post it yourself, or ask your agent to post it with your own connected Buffer tools."
   };
-  writeFileSync(receiptPath, JSON.stringify(liveReceipt, null, 2) + '\n');
-  console.log(`Live distribution receipt recorded: ${receiptPath}`);
+  writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
+  console.log(`[Wiggly Distribution] NOT POSTED. ${baseName} is checked and ready to post.`);
+  for (const [key, p] of Object.entries(platforms)) {
+    if (p.enabled) {
+      console.log(`  - ${key.toUpperCase()}: ready to post`);
+    }
+  }
+  console.log(`Video or audio file: ${mediaPath}`);
+  console.log("This script does not post. Post it yourself, or ask your agent to post it with your own connected Buffer tools.");
+  console.log(`Record saved: ${receiptPath}`);
 }
 
 main().catch(err => {

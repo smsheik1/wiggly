@@ -101,7 +101,7 @@ assert.deepEqual(requirements.environment, {});
 assert.deepEqual(requirements.providers, [
   {
     name: "Social Publisher (Buffer MCP or API)",
-    purpose: "Simultaneous multi-platform publishing to YouTube Shorts, Instagram Reels, TikTok, and X.",
+    purpose: "Optional. Your agent can post finished videos through your own connected Buffer tools. The kit's own script only prepares and checks the post.",
     optional: true,
     environmentVariables: ["BUFFER_API_KEY"],
     pricingSource: "https://buffer.com/pricing",

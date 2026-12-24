@@ -166,7 +166,7 @@ Total: $0 Wiggly provider cost
 
 ## Multi-Platform Social Distribution (Optional)
 
-When a video meme is finalized and approved, the agent can distribute it across YouTube Shorts, Instagram Reels, TikTok, and X via the packaged `runtime/publish.mjs` CLI or connected Buffer MCP tools:
+When a video meme is finalized and approved, prepare posts for YouTube Shorts, Instagram Reels, TikTok, and X. The packaged `runtime/publish.mjs` checks the video and copy but does not post anything:
 
 1. **Author platform-tailored copy in `inputs/distribution.json`:**
    - **YouTube Shorts:** Punchy title (≤100 chars), categoryId (`23` for Comedy), duration ≤60s.
@@ -177,7 +177,7 @@ When a video meme is finalized and approved, the agent can distribute it across 
    ```sh
    node runtime/publish.mjs --dry-run inputs/distribution.json goldens/bear-secret.mp4
    ```
-3. **Live dispatch requires explicit human sign-off:**
+3. **Posting requires explicit human sign-off:**
    - Confirm target channels and copy with the user (`approvalRequired: true`).
-   - Execute with connected Buffer MCP tools or `node runtime/publish.mjs inputs/distribution.json outputs/final.mp4`.
-   - Generates a verified distribution receipt (`<video>.distribution.json`) with zero secret leakage.
+   - Run `node runtime/publish.mjs inputs/distribution.json outputs/final.mp4` to record the checked post as `ready-to-post` in `<video>.distribution.json`.
+   - Post with the user's own connected Buffer MCP tools, or give the user the video and copy to post by hand. Say it is posted only after Buffer or the user confirms it.

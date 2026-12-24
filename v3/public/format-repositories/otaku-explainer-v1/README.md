@@ -11,7 +11,7 @@ An agent can operate the package without an OpenRouter planning call. Start with
 1. Download and unzip the **Runnable Format Kit**.
 2. Open its `v3` folder and run `npm install`.
 3. Run `npm run smoke`. This free local test proves the renderer, assets, FFmpeg, Remotion, and audio mix work.
-4. Add provider keys (`FISH_STUDIO_APIKEY`, `BUFFER_API_KEY`) to `secrets.env` or export in environment.
+4. Add the provider key (`FISH_STUDIO_APIKEY`) to `secrets.env` or export in environment.
 5. Tell Claude or Codex: “Read `public/format-repositories/otaku-explainer-v1/SKILL.md` and use the packaged renderer. Do not rebuild it.”
 
 The kit contains the real runner, renderer, dependencies, rules, layouts, and required assets. A fresh agent may write a new scene plan or story-world pack, but it must not recreate the renderer or timing pipeline.
