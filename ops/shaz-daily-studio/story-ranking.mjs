@@ -1,13 +1,13 @@
 // Which story should Shaz do? Wide search -> rate -> plain math -> final check (newsmcp.mjs picker).
 //
 // Claude only answers small questions about each story; the ORDER is arithmetic, so it can be read,
-// logged and checked against real views later. The weights come from a blind test on 32 published videos
+// logged and checked against real views later. The STARTING weights come from a blind test on 32 published videos
 // (2026-12-23): Claude rated the headlines without seeing views, then ratings were compared with views
 // against Shaz's other videos at the same age (rank correlation):
 //   gaming +0.44 (chance 0.5%), known +0.27, wild +0.18, mine +0.08, fight -0.09
 //   gaming x2 + known + wild: +0.46, and positive on TikTok, Instagram and YouTube separately.
-// 32 videos is a small sample. "mine" and "fight" are rated and saved but do not count yet, and neither does
-// the number of newsrooms (never saved before now), so `node tools/check-ranking.mjs` can re-test them all.
+// They were chosen on those same videos, so expect less than +0.46 on new ones (about +0.3 in a fair test).
+// story-learning.mjs moves the weights a little every day as new videos get views.
 import { AgentOutputError, AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
 
 export const QUESTIONS = Object.freeze({
@@ -17,15 +17,16 @@ export const QUESTIONS = Object.freeze({
   mine: "Does it touch something the viewer owns, plays, pays for or does every day? 0 = no, 3 = directly.",
   fight: "Is there a clear villain, victim or clash people take sides on? 0 = none, 3 = obvious outrage.",
 });
-export const WEIGHTS = Object.freeze({ gaming: 2, known: 1, wild: 1 });
+export const START_WEIGHTS = Object.freeze({ gaming: 2, known: 1, wild: 1, mine: 0, fight: 0 });
 /** Below this the viewer asks "who is that?" (Shaz, 2026-12-23). */
 export const MIN_KNOWN = 1;
 /** Gaming stories fill most of the shortlist; the best few from every other area always get a look. */
 export const SHORTLIST_PER_AREA = Object.freeze({ games: 14, other: 5 });
 const KEYS = Object.keys(QUESTIONS);
 
-export function storyScore(ratings) {
-  return Object.entries(WEIGHTS).reduce((sum, [key, weight]) => sum + weight * ratings[key], 0);
+export function storyScore(ratings, weights = START_WEIGHTS) {
+  const points = KEYS.reduce((sum, key) => sum + weights[key] * ratings[key], 0);
+  return Math.round(points * 10) / 10;
 }
 
 export function buildRatingPrompt(stories) {
@@ -43,7 +44,7 @@ Return ONLY JSON, one row per story, numbers in this order: {"rows": [[<story nu
 }
 
 /** Adds `ratings` and `score` to every story. Retries once; a story the agent skipped twice is left out loudly. */
-export async function rateStories({ stories, callOptions = {}, timeoutMs = 600_000, askAgentFn = askActiveAgent, maxAttempts = 2, warn = console.warn }) {
+export async function rateStories({ stories, weights = START_WEIGHTS, callOptions = {}, timeoutMs = 600_000, askAgentFn = askActiveAgent, maxAttempts = 2, warn = console.warn }) {
   if (!stories.length) return [];
   const rated = new Map();
   let lastError = null;
@@ -57,7 +58,7 @@ export async function rateStories({ stories, callOptions = {}, timeoutMs = 600_0
         const values = Array.isArray(row) ? row.slice(1) : [];
         if (!story || values.length !== KEYS.length || !values.every((v) => Number.isInteger(v) && v >= 0 && v <= 3)) continue;
         const ratings = Object.fromEntries(KEYS.map((key, i) => [key, values[i]]));
-        rated.set(story.eventId, { ...story, ratings, score: storyScore(ratings) });
+        rated.set(story.eventId, { ...story, ratings, score: storyScore(ratings, weights) });
       }
     } catch (err) {
       if (!(err instanceof AgentOutputError) || err instanceof AgentUnavailableError) throw err;
@@ -87,5 +88,5 @@ export function shortlist(rated, { perArea = SHORTLIST_PER_AREA, tieBreak } = {}
 
 export function describeRanking(stories, limit = 12) {
   return stories.slice(0, limit).map((s, i) =>
-    `  ${String(i + 1).padStart(2)}. ${String(s.score).padStart(2)} pts (${KEYS.map((k) => `${k} ${s.ratings[k]}`).join(", ")}; ${s.newsrooms} newsrooms) ${s.title}`).join("\n");
+    `  ${String(i + 1).padStart(2)}. ${String(s.score).padStart(4)} pts (${KEYS.map((k) => `${k} ${s.ratings[k]}`).join(", ")}; ${s.newsrooms} newsrooms) ${s.title}`).join("\n");
 }

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Do the story ratings still predict views? Rates every measured video's headline blind (Claude never sees
 // the views), then compares each question with real views against Shaz's other videos at the same age.
-// Run it every few weeks and move WEIGHTS in story-ranking.mjs only when a clear pattern holds:
+// The weights adjust themselves daily (story-learning.mjs); run this to see the whole picture:
 //   node ops/shaz-daily-studio/tools/check-ranking.mjs
 import fs from "node:fs/promises";
 import { judgeChannel } from "../performance-note.mjs";
 import { STATS_CHANNELS, getDefaultPostStatsPath } from "../post-stats.mjs";
 import { writerCallOptions } from "../newsmcp.mjs";
-import { QUESTIONS, WEIGHTS, rateStories } from "../story-ranking.mjs";
+import { learnWeights } from "../story-learning.mjs";
+import { QUESTIONS, rateStories } from "../story-ranking.mjs";
 import { loadStudioConfig } from "../studio-daily.mjs";
 
 function ranks(values) {
@@ -31,10 +32,11 @@ if (import.meta.main) {
     return { ...video, eventId: video.runId, title: video.storyTitle, snippet: "", views: found.length ? Math.exp(found.reduce((s, r) => s + Math.log(r), 0) / found.length) : null };
   }).filter((v) => v.views && v.title);
   const config = await loadStudioConfig();
-  const rated = await rateStories({ stories: measured, callOptions: writerCallOptions(config), timeoutMs: config.agentTimeoutMs });
+  const { weights } = learnWeights(videos);
+  const rated = await rateStories({ stories: measured, weights, callOptions: writerCallOptions(config), timeoutMs: config.agentTimeoutMs });
   const views = rated.map((v) => v.views);
   console.log(`${rated.length} videos. 1 = predicts views perfectly, 0 = no link. Under about 0.3 is probably luck.\n`);
-  console.log(`score today (${JSON.stringify(WEIGHTS)}): ${rankCorrelation(rated.map((v) => v.score), views).toFixed(2)}`);
+  console.log(`score today (${JSON.stringify(weights)}): ${rankCorrelation(rated.map((v) => v.score), views).toFixed(2)}`);
   for (const key of Object.keys(QUESTIONS)) console.log(`${key}: ${rankCorrelation(rated.map((v) => v.ratings[key]), views).toFixed(2)}`);
   const known = rated.filter((v) => v.newsrooms > 0);
   if (known.length >= 10) console.log(`newsrooms (${known.length} videos): ${rankCorrelation(known.map((v) => v.newsrooms), known.map((v) => v.views)).toFixed(2)}`);

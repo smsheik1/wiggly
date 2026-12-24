@@ -13,6 +13,7 @@ import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
 import { speakWithNames } from "./name-voice.mjs";
+import { loadLearnedWeights } from "./story-learning.mjs";
 import { describeRanking, rateStories, shortlist } from "./story-ranking.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
 import { ArticleFetchError, fetchArticleForTopic, USER_AGENT as STUDIO_USER_AGENT } from "./article-fetch.mjs";
@@ -217,9 +218,11 @@ export async function findTopStories({
     return [];
   }
 
-  // Claude rates every story on a few questions; plain math ranks them (story-ranking.mjs).
+  // Claude rates every story on a few questions; plain math ranks them (story-ranking.mjs) with weights
+  // that keep learning from real views (story-learning.mjs).
   const rated = await rateStoriesFn({
     stories: eligible,
+    weights: await (deps.loadLearnedWeights || loadLearnedWeights)({ env, now }),
     callOptions: writerCallOptions(cfg),
     timeoutMs: cfg.agentTimeoutMs,
     askAgentFn: deps.askAgentFn || askActiveAgent,

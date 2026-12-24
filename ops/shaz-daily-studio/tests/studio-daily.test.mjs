@@ -123,6 +123,7 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
       deps: {
         newsMcpApiKey: "test-key",
         waitFn: async () => {},
+        loadLearnedWeights: async () => ({ gaming: 2, known: 1, wild: 1, mine: 0, fight: 0 }),
         fetchFn: async () => (newsMcpCalls += 1, {
           ok: true,
           json: async () => ({

@@ -47,13 +47,15 @@ it shows a Mac notification instead. It does not re-run the batch. Check by hand
 1. **Search wide** (`newsmcp.mjs`): games, tech and entertainment, each searched twice: newest, and biggest of the last
    two days. About 200 stories.
 2. **Rate** (`story-ranking.mjs`): Claude answers five small questions per story, 0-3 (gaming, known, wild, mine, fight).
-3. **Rank with plain math:** gaming x2 + known + wild. Names nobody knows are dropped. Ties go to the faster-spreading story.
+3. **Rank with plain math:** points = weight x rating, added up. The weights start at gaming x2 + known + wild. Names nobody knows are dropped. Ties go to the faster-spreading story.
 4. **Final check** (`newsmcp.mjs` picker): removes repeats, unproven accusations, stories where people get hurt, and
    stories with nothing to react to. At most 5 games and 2 of each other area.
 
-The weights come from a blind test on 32 published videos. Re-test them every few weeks with
-`node ops/shaz-daily-studio/tools/check-ranking.mjs` and change `WEIGHTS` only when a clear pattern holds. The day's
-top 12 with their points are in the run log; ratings are saved in `story.json` and `post-stats.json`.
+**It keeps learning** (`story-learning.mjs`): every morning, after the view numbers are refreshed, the weights are worked
+out again from every video at least three days old. Topic is only part of a result, so each video moves them a little,
+and one viral hit is capped. The starting weights come from a blind test on 32 older videos. The run log shows today's
+weights and the top 12 with their points. `node ops/shaz-daily-studio/tools/check-ranking.mjs` shows how well each
+question predicts views overall.
 
 ## Names (`name-voice.mjs`)
 
