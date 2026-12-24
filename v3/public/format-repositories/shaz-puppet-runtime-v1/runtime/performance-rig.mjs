@@ -32,6 +32,31 @@ function handOffset(side, drawing) {
   return side === "L" ? [-0.32, 0.54, 0.08] : [0.17, 0.53, 0.08];
 }
 
+// Where the artist puts each shoulder for the three things an arm does: hand on hip, hanging, hand up. The forearm's
+// bend says which one it is, and in between the shoulder travels with it. [Arm_MOVE-P, Arm_Pivot-P], from Ep05.
+const SHOULDER = {
+  L: { hip: [[-0.07, -0.06], [-0.2, 1.02]], down: [[-0.07, -0.06], [0, 0]], up: [[-0.06, -0.02], [-0.56, 0.35]] },
+  R: { hip: [[0.3, 0.39], [0.19, 0.05]], down: [[0.13, -0.28], [0, 0]], up: [[0.16, 0.05], [-0.03, 0.28]] },
+};
+const FULL_BEND = 100;
+const LEAN_IN_RIDE = [0.28, 1.02];
+const RIGHT_ARM_TURN = 35.3; // `ra` is counted from the hand-on-hip drawing
+
+function shoulder(side, forearm, lean) {
+  const toHip = (side === "L" ? forearm : -forearm) / FULL_BEND;
+  const { down, ...ends } = SHOULDER[side];
+  const end = toHip > 0 ? ends.hip : ends.up;
+  const amount = Math.min(1, Math.abs(toHip));
+  const spots = down.map((from, i) => [...from.map((v, axis) => v + (end[i][axis] - v) * amount), 0]);
+  // Leaning in swings the chest over the far shoulder, so that shoulder rides up and out to stay outside the hoodie.
+  if (side === "L") {
+    const ride = Math.min(1, Math.max(0, lean / 6)) * (1 - amount);
+    spots[1][0] -= LEAN_IN_RIDE[0] * ride;
+    spots[1][1] += LEAN_IN_RIDE[1] * ride;
+  }
+  return spots.map((spot) => spot.map(r3));
+}
+
 /** Every rig control for one frame of the performance. */
 export function controlsForFrame(frame, p) {
   const key = (value) => ({ frame, interpolation: "hold", ...value });
@@ -39,6 +64,8 @@ export function controlsForFrame(frame, p) {
     rotation: r3(turn), position: handOffset(side, drawing), scale: [handScale(drawing), handScale(drawing)],
   });
   const { m, mh } = p;
+  const [leftMove, leftPivot] = shoulder("L", p.lf, m);
+  const [rightMove, rightPivot] = shoulder("R", p.rf, m);
   return {
     "Shaz_Master-P": key({ rotation: r3(m), position: [0, 0, 0], scale: [1, 1], skew: 0 }),
     "Body_Main-P": key({ position: [r3(0.0055 * m), r3(-0.004 * Math.abs(m) + p.dy), 0] }),
@@ -50,10 +77,12 @@ export function controlsForFrame(frame, p) {
       rotation: r3(p.hr + neckTurn(mh)),
       position: [r3(0.008 * Math.max(0, -mh) - 0.02 * mh), r3(p.hy + neckDrop(mh) + p.dy), 0],
     }),
-    "Left_Arm_Pivot-P": key({ rotation: r3(p.la) }),
+    "Left_Arm_MOVE-P": key({ rotation: 0, position: leftMove }),
+    "Left_Arm_Pivot-P": key({ rotation: r3(p.la), position: leftPivot }),
     "Left_Forearm_Pivot-P": key({ rotation: r3(p.lf) }),
     "Left_Hand-P": hand("L", p.lw, p.L),
-    "Right_Arm_Pivot-P": key({ rotation: r3(p.ra) }),
+    "Right_Arm_MOVE-P": key({ rotation: 0, position: rightMove }),
+    "Right_Arm_Pivot-P": key({ rotation: r3(p.ra + RIGHT_ARM_TURN), position: rightPivot }),
     "Right_Forearm_Pivot-P": key({ rotation: r3(p.rf) }),
     "Right_Hand-P": hand("R", p.rw, p.R),
     Left_Pupil: key({ rotation: 0, position: [r3(p.gx), r3(p.gy), 0] }),
@@ -110,10 +139,10 @@ export function performanceRecipe(manifest, frames) {
 // The hoodie's own shape is the artist's puppet at rest: an unbent bell, chest narrow, waist wide, pocket square on.
 const REST_FRAME = 1;
 // How the two body bones answer to each degree of lean, measured from 135 of the artist's Ep05 poses: the chest bends
-// with the lean, 1.33 degrees for each one, and its length keeps the shoulder line tucked under the collar.
+// with the lean, 1.33 degrees for each one (up to 5, where the shoulder line would poke past the collar), and its length keeps the shoulder line tucked under the collar.
 const BONE_RESPONSE = {
   Bone: { orientation: (m) => -0.19 * m, length: (m) => 0.045 * Math.max(0, -m) },
-  Bone_1: { orientation: (m) => 1.33 * m, length: (m) => 0.035 * m, radius: (m) => 0.012 * m },
+  Bone_1: { orientation: (m) => 1.33 * Math.min(5, m), length: (m) => 0.035 * m, radius: (m) => 0.012 * m },
 };
 
 /** A private copy of the manifest whose body bones bend with each lean; the shared one is never changed. */

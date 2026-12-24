@@ -132,7 +132,7 @@ test("draws a frame with a see-through background and both hands inside the phon
 test("the hoodie keeps the artist's bell shape: waist wider than chest, sides never pinch in", async () => {
   const manifest = await loadManifest(path.join(ROOT, "rig-v2/runtime.json"));
   // Arms straight out, so each row below them holds the body alone.
-  const pose = { hr: 0, hy: 0, dy: 0, la: -60, lf: -10, lw: 0, ra: 50, rf: 10, rw: 0, gx: 0, gy: 0, by: 0.09, E: 1, P: 1, B: 9, L: 1, R: 1, M: 1 };
+  const pose = { hr: 0, hy: 0, dy: 0, la: -85, lf: -10, lw: 0, ra: 65, rf: 10, rw: 0, gx: 0, gy: 0, by: 0.09, E: 1, P: 1, B: 9, L: 1, R: 1, M: 1 };
   const shaz = preparePerformance({ root: ROOT, manifest, frames: [{ ...pose, m: 0, mh: 0 }], width: 960, height: 540 });
   const { input, raw } = await shaz.draw(0);
   const width = (y) => {
@@ -143,6 +143,27 @@ test("the hoodie keeps the artist's bell shape: waist wider than chest, sides ne
   const rows = [420, 440, 460, 480, 500, 520].map(width);
   for (let i = 1; i < rows.length; i += 1) assert.ok(rows[i] >= rows[i - 1] - 1, `the body narrows on the way down: ${rows}`);
   assert.ok(rows.at(-1) > rows[0] * 1.1, `the waist should be clearly wider than the chest: ${rows}`);
+});
+
+// Bug class (Dec 24, 2026): both shoulders stayed at their hand-on-hip spot, so a hanging arm stood clear of the body and
+// looked about to fall off. The artist moves the shoulder into the hoodie when the arm hangs.
+test("a hanging arm stays joined to his body at every lean", async () => {
+  const manifest = await loadManifest(path.join(ROOT, "rig-v2/runtime.json"));
+  const leans = Object.values(LEANS).map(({ m }) => m);
+  const { la, lf, L, ra, rf, R } = HANDS.down;
+  const pose = { hr: 0, hy: 0.06, dy: 0, la, lf, lw: 0, ra, rf, rw: 0, gx: 0, gy: 0, by: 0, E: 1, P: 1, B: 9, L, R, M: 1 };
+  const shaz = preparePerformance({ root: ROOT, manifest, frames: leans.map((m) => ({ ...pose, m, mh: m })), width: 960, height: 540 });
+  for (const [i, lean] of leans.entries()) {
+    const { input, raw } = await shaz.draw(i);
+    for (let y = 340; y <= 440; y += 10) { // from under the collar to the bottom stripe
+      let pieces = 0;
+      for (let x = 1; x < raw.width; x += 1) {
+        const solid = (at) => input[(y * raw.width + at) * 4 + 3] > 128;
+        if (solid(x) && !solid(x - 1)) pieces += 1;
+      }
+      assert.equal(pieces, 1, `lean ${lean}: there is a gap between arm and body at row ${y}`);
+    }
+  }
 });
 
 test("the chest bends with the lean, as the artist keys it, and is straight at rest", async () => {
