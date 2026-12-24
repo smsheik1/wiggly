@@ -56,7 +56,7 @@ function makeValidGroundedScript(url = "https://news.example.com/gta6-date", tit
     ],
     hook: {
       formula: "surprising-stat",
-      text: "Rockstar just confirmed GTA six launches in 12 days on console, and your home storage drive is officially cooked right now.",
+      text: "Rockstar just confirmed GTA six launches in 12 days on console. And your home storage drive is officially cooked right now.",
     },
     visualQueries: [
       "Grand Theft Auto VI key art official",

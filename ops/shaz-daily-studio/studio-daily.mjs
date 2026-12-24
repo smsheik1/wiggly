@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
 import { directStoryWithAgent } from "./acting-director.mjs";
-import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
+import { JUDGE_DEFAULTS, KEEP_WATCHING_RULES, WRITER_HARD_RULES, checkOpening, loadVoiceGuide, runScriptRoom, stripStageMarks } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
 import { speakWithNames } from "./name-voice.mjs";
@@ -263,7 +263,7 @@ export function buildStoryContext(topic, { now = new Date(), article = null } = 
   return buildAuthorPrompt(topic, { now, article, contextOnly: true });
 }
 
-export function buildAuthorPrompt(topic, { now = new Date(), article = null, contextOnly = false } = {}) {
+export function buildAuthorPrompt(topic, { now = new Date(), article = null, contextOnly = false, voiceGuide = "", recentScripts = [] } = {}) {
   const title = topic.title || "Breaking Story";
   const snippet = topic.snippet || "";
   const sourceUrl = String(article?.url || topic.link || topic?.sources?.[0] || "").trim();
@@ -331,8 +331,24 @@ ${describeAiTellsForPrompt()}`;
   if (contextOnly) return storyContext;
 
   return `You are Shaz, an internet-native animator and gaming commentator.
-Write an authentic, punchy, funny 30-second script about this breaking news:
+Write an authentic, punchy, funny 30-second script about this breaking news.
+${voiceGuide ? `
+THE VOICE GUIDE BELOW IS THE TARGET. Its approved samples are scripts Shaz loved. Match that voice and follow every lesson. Pick Shaz's own angle first, then write every line toward it.
+<<<VOICE GUIDE
+${voiceGuide}
+VOICE GUIDE>>>
+` : ""}
+THE STORY:
 ${storyContext}
+
+${KEEP_WATCHING_RULES}
+
+${WRITER_HARD_RULES}
+
+STAY FRESH. This is a daily show and the same people watch every day. The approved samples teach the voice; never reuse their jokes or stock phrases. At most one of "Be honest", "Somewhere a..." and "That's like..." may appear in a script, and only when it is clearly the best line.${recentScripts.length ? `
+These are the latest videos. Don't reuse their jokes, comparisons, sentence openings or closing question style:
+${recentScripts.map((text) => `- ${text}`).join("\n")}` : ""}
+Before you answer, write three complete versions in your head, each with a different angle, and output only the one Shaz would love most. No [pause] marks.
 
 Output ONLY valid JSON following this exact schema:
 {
@@ -360,7 +376,7 @@ Output ONLY valid JSON following this exact schema:
   ],
   "hook": {
     "formula": "<CHOOSE: uncomfortable-truth | surprising-stat | personal-confession | setup-payoff-tease>",
-    "text": "<string: 15-25 words, zero AI buzzwords like delve/revolutionize/game-changer>",
+    "text": "<string: 15-25 words in total. First sentence: at most 12 words, the wildest part. Then Shaz's reaction>",
     "cardHeadline": "<3-5 WORD CARD HEADLINE>",
     "cardBadge": "<1-2 WORD BADGE>"
   },
@@ -420,6 +436,25 @@ Rules:
 9. NAMES: say a person's, company's or place's name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "a German health insurer", "the studio's boss"). Never more than one unfamiliar name in a script, and introduce it in a few words. The viewer must never think "who is that?".`;
 }
 
+/** The spoken words of the latest published videos, newest first, so the writer doesn't repeat itself. */
+export async function loadRecentScripts({ ledgerPath, runDirectoryOf, count = 7 }) {
+  const { entries } = await loadLedger(ledgerPath);
+  const runIds = entries
+    .filter((e) => e?.published?.runId && e.published.at)
+    .sort((a, b) => Date.parse(b.published.at) - Date.parse(a.published.at))
+    .slice(0, count)
+    .map((e) => e.published.runId);
+  const texts = await Promise.all(runIds.map(async (id) => {
+    // Old run folders get cleaned up; a missing one just isn't in the list.
+    const raw = await fs.readFile(path.join(runDirectoryOf(id), "script.json"), "utf8").catch((err) => {
+      if (err.code === "ENOENT") return null;
+      throw err;
+    });
+    return raw && compileDialogueText(JSON.parse(raw));
+  }));
+  return texts.filter(Boolean);
+}
+
 const AUTHOR_RECEIPT_SYMBOL = Symbol("shazAuthorReceipt");
 const SCRIPT_ROOM_SYMBOL = Symbol("shazScriptRoom");
 
@@ -454,6 +489,7 @@ export async function authorShazScript(
     askAgentFn = askActiveAgent,
     allowUngroundedCustomTopic = false,
     rooms = [],
+    recentScripts = [],
   } = {},
 ) {
   const cfg = config || await loadStudioConfig();
@@ -481,7 +517,7 @@ export async function authorShazScript(
   }
 
   const authoringStartedAt = Date.now();
-  const basePrompt = buildAuthorPrompt(topic, { now, article });
+  const basePrompt = buildAuthorPrompt(topic, { now, article, voiceGuide: await loadVoiceGuide(), recentScripts });
   const promptSha256 = crypto.createHash("sha256").update(basePrompt, "utf8").digest("hex");
   const attempts = [];
   let lastError = null;
@@ -524,6 +560,10 @@ export async function authorShazScript(
 
     lastPayload = script;
     try {
+      for (const part of [script?.hook, ...(script?.beats || []), script?.landing]) {
+        if (part?.text) part.text = stripStageMarks(part.text);
+      }
+      checkOpening(script);
       validateScript(script, {
         topic,
         now,
@@ -1147,6 +1187,7 @@ function resolveStudioDeps(deps = {}) {
         return false;
       }
     },
+    loadRecentScripts: typeof deps.resolveRunDirectory === "function" || hasMockTelegram ? async () => [] : loadRecentScripts,
     roomChoices: typeof deps.resolveRunDirectory === "function" || hasMockTelegram ? async () => [] : roomChoices,
     recordShown,
     recordTopic,
@@ -1185,6 +1226,7 @@ async function produceGroundedCandidateRun({
       askAgentFn: d.askAgentFn,
       allowUngroundedCustomTopic: isCustomTopic,
       rooms,
+      recentScripts: await d.loadRecentScripts({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) }),
     });
     // The writer picks the room that fits the story; without a usable answer, the one unseen for longest.
     const room = rooms.find((r) => r.id === script.roomId) ?? rooms[0] ?? null;

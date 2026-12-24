@@ -94,7 +94,7 @@ test("runDailyBatch never touches runDirectory before runner.mjs init and persis
     ],
     hook: {
       formula: "surprising-stat",
-      text: "Nintendo quietly shipped firmware update 2.0 on Tuesday without screaming from a rooftop stage showcase like usual.",
+      text: "Nintendo quietly shipped firmware update 2.0 on Tuesday. No screaming from a rooftop stage showcase like usual.",
     },
     visualQueries: [
       "Nintendo Switch docked console close up",

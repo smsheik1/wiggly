@@ -44,7 +44,7 @@ function draft(angle, { landing = "Are you paying $69.99 on day one or waiting u
     ],
     hook: {
       formula: "surprising-stat",
-      text: hook || "Rockstar just confirmed GTA six launches in 12 days on console, and your home storage drive is officially cooked right now.",
+      text: hook || "Rockstar just confirmed GTA six launches in 12 days on console. And your home storage drive is officially cooked right now.",
     },
     beats: [
       { connector: "THEREFORE", text: "Clear out 120GB right now because the base digital edition alone costs $69.99 worldwide." },
@@ -214,7 +214,7 @@ test("not good enough -> one rewrite with the judge's notes -> good -> ships the
     },
     rewrite: (prompt) => {
       assert.match(prompt, /Make the storage joke land/);
-      return { drafts: [draft("Storage is the real boss fight, sharper", { hook: "GTA six is 120 gigs, so your PS5 is about to delete your whole childhood in 12 days." })] };
+      return { drafts: [draft("Storage is the real boss fight, sharper", { hook: "GTA six is 120 gigs. So your PS5 is about to delete your whole childhood in 12 days." })] };
     },
     paperwork: () => PAPERWORK,
   });

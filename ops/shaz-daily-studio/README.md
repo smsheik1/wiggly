@@ -96,6 +96,14 @@ Weekly review: `node tools/review-script-feedback.mjs` (summary) or `--propose` 
 edits, written to `~/.wiggly/shaz-daily-studio/voice-guide-proposals/<date>.md`; never edits the guide itself).
 `[pause]` marks are stripped before voice until pause timing ships. `"scriptFlow": "single"` keeps the old one-shot writer.
 
+## How Scripts Keep People Watching
+
+The live flow is `"scriptFlow": "single"`. Since 2026-12-24 that writer also gets `voice-guide.md` (the scripts Shaz
+loved), `KEEP_WATCHING_RULES` (first sentence at most 12 words and the wildest part; a turn at about 10 seconds) and its
+last 7 posted scripts, so it doesn't repeat itself. Before, it got none of these. In a blind test on 10 stories the new
+scripts won every time on stopping the scroll and being sent to a friend. Real check: average watch time in
+`post-stats.json` (before: about 13 s on TikTok, 11 s on Instagram).
+
 ## Learning From Views (`post-stats.mjs` + `performance-note.mjs`)
 
 Every morning the studio pulls each video's views from Buffer into `~/.wiggly/shaz-daily-studio/post-stats.json`

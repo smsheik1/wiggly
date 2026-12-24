@@ -171,6 +171,7 @@ export function normalizeDraft(raw, { topic, article, index }) {
 }
 
 function validateSpoken(script, { topic, now, article, requireGroundedClaims, limits }) {
+  checkOpening(script);
   validateScript(script, {
     topic,
     now,
@@ -195,7 +196,32 @@ export const WRITER_HARD_RULES = `HARD RULES (the judge rejects drafts that brea
 5. ESCALATE. Each beat is sharper or sillier than the last. The biggest laugh is near the end, and it gets [pause] right after it.
 6. VIVID, EVERYDAY COMPARISONS beat abstract ones: "my landlord says the same thing about rent".
 7. NO "WHO IS THAT?" NAMES. Say a name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "the studio's boss"). At most one unfamiliar name per script, introduced in a few words.
+8. JOKES MAY EXAGGERATE, FACTS MAY NOT. A silly comparison is fine because nobody believes it. Never state an invented event, motive or quote about a real person or company as if it happened ("he rushed it out to win a bet"). If the article doesn't say it, it must be obviously a joke.
+9. THE STORY STILL LANDS. After one watch, a stranger could tell a friend what happened and why people care, in one sentence. Name the actual thing once if it is famous or has a plain name ("State of Decay 3", "a butter chicken chalupa"); a joke never replaces the fact it is about.
 Before you output, reread every sentence of every draft and ask: "Is this a joke or a reaction?" If it's information, rewrite it.`;
+
+/**
+ * What keeps people watching (2026-12-24). Measured on 34 posted videos: people left after about 13 of 33 seconds,
+ * opening lines ran 18-20 words (7 seconds), and the most-watched openings told players what is happening to them.
+ */
+export const KEEP_WATCHING_RULES = `KEEP PEOPLE WATCHING (this decides how many people ever see the video):
+1. THE FIRST SENTENCE HAS AT MOST 12 WORDS and says the wildest part of the story outright. A stranger who is about to swipe must get it in 3 seconds with no background. Build it on something everyone knows (a famous game, a famous company, "you"). Never open on an unknown name, a city, a date, a statistic, or the setup. The approved samples have the right voice, but some of their first sentences are too long.
+   Good: "Xbox is banning GTA 6 players from chat over an achievement." / "Sony deleted its own Christmas post because fans roasted it."
+   Bad: "PlayStation Germany asked fans which games they unwrapped under the Christmas tree, while Sony plans to stop selling discs." (setup first, 19 words)
+2. THEN REACT, don't explain. The second sentence is Shaz's take, plus only the one fact the joke needs.
+3. A TURN AT WORDS 22-32. That is about 10 seconds in, when most people leave. Something new that makes the story worse, weirder or funnier lands there ("And here's the part that got me..." said in your own words). Hold back your second-best fact for it. Never put background there.
+4. NEVER FEEL FINISHED before the closing question. Each sentence makes the viewer want the next one, and the biggest laugh comes near the end.`;
+
+export const MAX_OPENING_WORDS = 14;
+
+/** The one part of KEEP_WATCHING_RULES a machine can check. A little looser than the prompt, so a good line isn't lost. */
+export function checkOpening(script) {
+  const first = String(script?.hook?.text || "").split(/(?<=[.!?]["\u201d]?)\s+/u)[0];
+  const words = countWords(first);
+  if (words > MAX_OPENING_WORDS) {
+    throw new Error(`the first sentence has ${words} words ("${first}"). Use at most 12: say the wildest part of the story outright, no setup`);
+  }
+}
 
 const DRAFT_SHAPE = `{
   "drafts": [
@@ -235,6 +261,8 @@ TASK: write ${draftCount} complete drafts of a ~30-second script about this stor
 - Every line must land instantly for a casual viewer. No niche jargon, no metaphors that need decoding.
 - Facts only from the article. 2-5 claims, at least one targeting "hook", each with an exact quote from the article.
 - You may put [pause] right after a punchline word that needs a beat of silence.
+
+${KEEP_WATCHING_RULES}
 
 ${WRITER_HARD_RULES}
 
@@ -298,6 +326,8 @@ ${best.text}
 
 JUDGE NOTES (fix every one):
 ${judgeNotes}
+
+${KEEP_WATCHING_RULES}
 
 ${WRITER_HARD_RULES}
 
