@@ -320,13 +320,13 @@ test("refreshPostStats saves what kind of video it was and keeps it after the ru
 test("readRunFacts reads area, hook style and length from a run folder, preferring story-render-report.json", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "run-facts-"));
   try {
-    assert.deepEqual(await readRunFacts(dir), { area: null, franchise: null, hookStyle: null, lengthSeconds: null, ratings: null, newsrooms: null });
+    assert.deepEqual(await readRunFacts(dir), { area: null, franchise: null, hookStyle: null, lengthSeconds: null, ratings: null, room: null, newsrooms: null });
     await fs.writeFile(path.join(dir, "story.json"), JSON.stringify({ area: "tech", franchise: "Valve" }));
     await fs.writeFile(path.join(dir, "script.json"), JSON.stringify({ hook: { formula: "surprising-stat" } }));
     await fs.writeFile(path.join(dir, "render-report.json"), JSON.stringify({ durationSeconds: 34.0833 }));
-    assert.deepEqual(await readRunFacts(dir), { area: "tech", franchise: "Valve", hookStyle: "surprising-stat", lengthSeconds: 34.1, ratings: null, newsrooms: null });
+    assert.deepEqual(await readRunFacts(dir), { area: "tech", franchise: "Valve", hookStyle: "surprising-stat", lengthSeconds: 34.1, ratings: null, room: null, newsrooms: null });
     await fs.writeFile(path.join(dir, "story-render-report.json"), JSON.stringify({ durationSeconds: 32.25 }));
-    assert.deepEqual(await readRunFacts(dir), { area: "tech", franchise: "Valve", hookStyle: "surprising-stat", lengthSeconds: 32.3, ratings: null, newsrooms: null });
+    assert.deepEqual(await readRunFacts(dir), { area: "tech", franchise: "Valve", hookStyle: "surprising-stat", lengthSeconds: 32.3, ratings: null, room: null, newsrooms: null });
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

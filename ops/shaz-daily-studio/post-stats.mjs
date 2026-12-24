@@ -280,6 +280,8 @@ export async function readRunFacts(runDir) {
       : null,
     // How the story was ranked, so tools/check-ranking.mjs can test the ranking against real views.
     ratings: story?.ratings && typeof story.ratings === "object" ? story.ratings : null,
+    // Which room was behind Shaz, so rooms.mjs does not repeat it soon.
+    room: typeof script?.roomId === "string" ? script.roomId : null,
     newsrooms: typeof story?.newsrooms === "number" ? story.newsrooms : null,
   };
   return facts;
@@ -389,6 +391,7 @@ export async function refreshPostStats({
       area: keep("area"),
       franchise: keep("franchise"),
       hookStyle: keep("hookStyle"),
+      room: keep("room"),
       lengthSeconds: keep("lengthSeconds"),
       ratings: keep("ratings"),
       newsrooms: keep("newsrooms"),

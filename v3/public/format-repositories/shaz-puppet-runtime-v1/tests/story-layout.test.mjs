@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import { STORY_LAYOUT as ROOM_LAYOUT, STORY_ROOM_FILE, STORY_ROOM_SIZE, storyBackground } from "../runtime/render-story.mjs";
 import { loadManifest } from "../runtime/rig-v2-renderer.mjs";
 import { loadPoseRegistry } from "../runtime/run-common.mjs";
 import { loadPerformanceApprovalsSync } from "../runtime/pose-approvals.mjs";
@@ -169,4 +170,24 @@ test("story encode args cap bitrate so 30-36s videos clear the 15 MB deliverable
   const maxrateK = Number.parseInt(argValue("-maxrate"), 10);
   assert.ok(Number.isFinite(maxrateK) && maxrateK <= 3200, `expected -maxrate <= 3200k, got ${argValue("-maxrate")}`);
   assert.ok(Boolean(argValue("-bufsize")), "expected -bufsize for VBV cap");
+});
+
+test("a run's own room is what gets drawn behind Shaz, exactly between the photo and the desk", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "story-room-"));
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const pixel = async (y) => {
+    const { data, info } = await (await storyBackground({ root, runDirectory: dir, layout: ROOM_LAYOUT })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    return [...data.subarray((y * info.width + 5) * 3, (y * info.width + 5) * 3 + 3)];
+  };
+  const room = (width, height) => sharp({ create: { width, height, channels: 3, background: "#0000ff" } }).png().toFile(path.join(dir, STORY_ROOM_FILE));
+  try {
+    assert.notDeepEqual(await pixel(1200), [0, 0, 255]);
+    await room(STORY_ROOM_SIZE.width, STORY_ROOM_SIZE.height);
+    assert.deepEqual(await pixel(ROOM_LAYOUT.seamY), [0, 0, 255]);
+    assert.deepEqual(await pixel(ROOM_LAYOUT.deskTopY - 1), [0, 0, 255]);
+    await room(100, 100);
+    await assert.rejects(pixel(1200), /must be 1080x860/);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

@@ -307,7 +307,7 @@ Output ONLY valid JSON in this shape (exactly one draft):
 ${DRAFT_SHAPE}`;
 }
 
-export function buildPaperworkPrompt({ storyContext, script }) {
+export function buildPaperworkPrompt({ storyContext, script, rooms = [] }) {
   const spoken = [
     `HOOK: ${script.hook.text}`,
     ...script.beats.map((b) => `${b.id.toUpperCase()}: ${b.text}`),
@@ -327,8 +327,7 @@ Output ONLY valid JSON:
   "hook": { "cardHeadline": "<3-5 words>", "cardBadge": "<1-2 words>" },
   "beats": [ ${script.beats.map((b) => `{ "id": "${b.id}", "shotTypeSuggestion": "<talk-to-camera | b-roll | chibi-commentary | text-card>", "cardHeadline": "<3-5 words>", "cardBadge": "<1-2 words>" }`).join(", ")} ],
   "visualQueries": ["<7 exact image searches for the named products, companies, people and moments in this script, in the order they are mentioned>"],
-  "backgroundId": "<living-room | map-photo-zone | sisters-room>",
-  "hashtags": ["#<3-5 lowercase topic tags>"]
+${rooms.length ? `  "roomId": "<the room behind Shaz that fits this story best, or is funniest for it: ${rooms.map((r) => `${r.id} (${r.about})`).join(" | ")}>",\n` : ""}  "hashtags": ["#<3-5 lowercase topic tags>"]
 }`;
 }
 
@@ -441,6 +440,7 @@ export async function runScriptRoom(topic, {
   storyContext,
   voiceGuide,
   requireGroundedClaims = true,
+  rooms = [],
   randomFn = Math.random,
   log = console,
 } = {}) {
@@ -582,7 +582,7 @@ export async function runScriptRoom(topic, {
   let finalScript = null;
   let paperErr = null;
   for (let a = 1; a <= limits.maxPaperworkAttempts && !finalScript; a += 1) {
-    const prompt = buildPaperworkPrompt({ storyContext, script: winner.script })
+    const prompt = buildPaperworkPrompt({ storyContext, script: winner.script, rooms })
       + (paperErr ? `\n\nYour previous answer failed: ${paperErr}. Fix it.` : "");
     const out = await ask("paperwork", prompt);
     if (out?.__agentError) { paperErr = out.__agentError; continue; }
@@ -598,13 +598,12 @@ export async function runScriptRoom(topic, {
         b.cardBadge = extra.cardBadge;
       }
       merged.visualQueries = out.visualQueries;
-      merged.backgroundId = out.backgroundId;
+      merged.roomId = out.roomId;
       merged.hashtags = out.hashtags;
       if (!merged.headline || merged.headline.length > 32) throw new Error("headline must be 1-32 characters");
       if (!Array.isArray(merged.visualQueries) || merged.visualQueries.length < 5) {
         throw new Error("visualQueries must list at least 5 image searches (7 wanted)");
       }
-      if (!merged.backgroundId) throw new Error("backgroundId is required");
       if (!Array.isArray(merged.hashtags) || merged.hashtags.length === 0) throw new Error("hashtags are required");
       for (const b of merged.beats) {
         if (!b.shotTypeSuggestion) throw new Error(`${b.id} needs a shotTypeSuggestion`);

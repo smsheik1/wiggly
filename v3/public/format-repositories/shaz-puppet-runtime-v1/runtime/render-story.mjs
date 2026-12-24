@@ -247,6 +247,31 @@ export function storyPhotoSource(runDirectory, media) {
   return path.join(runDirectory, media);
 }
 
+/** A run may bring its own room behind Shaz: <run>/room.png, exactly the visible band between the seam and the desk. */
+export const STORY_ROOM_FILE = "room.png";
+export const STORY_ROOM_SIZE = Object.freeze({
+  width: STORY_LAYOUT.width,
+  height: STORY_LAYOUT.deskTopY - STORY_LAYOUT.seamY,
+});
+
+/** The full frame behind Shaz: the run's own room, or the layout's registered background. */
+export async function storyBackground({ root, runDirectory, layout }) {
+  const { width: W, height: H } = layout;
+  const room = path.join(runDirectory, STORY_ROOM_FILE);
+  if (!fsSync.existsSync(room)) {
+    return sharp(path.join(root, "assets", "backgrounds", `${layout.backgroundId}.png`)).extract(layout.backgroundCrop).resize(W, H);
+  }
+  const { width, height } = await sharp(room).metadata();
+  const want = { width: W, height: layout.deskTopY - layout.seamY };
+  if (width !== want.width || height !== want.height) {
+    throw new Error(`${STORY_ROOM_FILE} is ${width}x${height}; the room behind Shaz must be ${want.width}x${want.height}`);
+  }
+  const picture = await sharp(room).flatten({ background: "#ffffff" }).png().toBuffer();
+  const placed = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } } })
+    .composite([{ input: picture, left: 0, top: layout.seamY }]).png().toBuffer();
+  return sharp(placed);
+}
+
 /** The run's photos, in order (media/broll-NN.png). */
 export function listStoryMedia(runDirectory) {
   const dir = path.join(runDirectory, "media");
@@ -337,8 +362,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
     : null;
   const { drawRig, placement, placeShaz } = performed ?? await prepareShazStage({ root, manifest: v.manifest, neutralPose, layout });
 
-  const background = path.join(root, "assets", "backgrounds", `${layout.backgroundId}.png`);
-  const bg = await toPixels(sharp(background).extract(layout.backgroundCrop).resize(W, H));
+  const bg = await toPixels(await storyBackground({ root, runDirectory, layout }));
   const seam = await toPixels(sharp({ create: { width: W, height: layout.seamHeight, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } } }));
   const desk = await toPixels(sharp(Buffer.from(generateStoryDeskSvg({ width: W, height: H - layout.deskTopY }))));
   const shazBottom = placement.top + layout.rigHeight * placement.scale;

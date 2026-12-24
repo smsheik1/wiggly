@@ -13,6 +13,7 @@ import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
 import { speakWithNames } from "./name-voice.mjs";
+import { roomChoices } from "./rooms.mjs";
 import { loadLearnedWeights } from "./story-learning.mjs";
 import { describeRanking, rateStories, shortlist } from "./story-ranking.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
@@ -41,7 +42,7 @@ import { countWords, validateScript } from "../../v3/public/format-repositories/
 import { describeAiTellsForPrompt } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/ai-tells.mjs";
 import { assertScriptAligned } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/script-alignment.mjs";
 import { synthesizeShazVoice } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/voice.mjs";
-import { STORY_LAYOUT, STORY_OUTPUT_FILE, STORY_REPORT_FILE } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/render-story.mjs";
+import { STORY_LAYOUT, STORY_OUTPUT_FILE, STORY_REPORT_FILE, STORY_ROOM_FILE } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/render-story.mjs";
 import {
   computeChicagoDeadline,
   editTelegramMessageCaption,
@@ -405,7 +406,6 @@ Output ONLY valid JSON following this exact schema:
     "type": "question",
     "text": "<string: 10-18 words>"
   },
-  "backgroundId": "<CHOOSE: living-room | map-photo-zone | sisters-room>",
   "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"]
 }
 Rules:
@@ -415,10 +415,9 @@ Rules:
 4. visualQueries MUST list 7 different image searches (at least 5) for the named people, products, companies, places and moments in THIS story, in the order the script mentions them. Use the real names (e.g. "Xie Na actress Hong Kong street photo", not "celebrity photo"). Never add filler words like key art, 16:9, 4k, press, official or screenshot unless the story is about that.
 5. Pacing & Voice: write short, punchy sentences in Shaz's irreverent gaming commentary voice. Never sound like corporate PR.
 6. Temporal grounding: All timeframes must be accurate relative to ${formattedToday}.
-7. backgroundId: Choose one of "living-room" (warm lounge gaming news), "map-photo-zone" (clean purple studio for specs/hardware), or "sisters-room" (pink comic room).
-8. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
-9. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.
-10. NAMES: say a person's, company's or place's name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "a German health insurer", "the studio's boss"). Never more than one unfamiliar name in a script, and introduce it in a few words. The viewer must never think "who is that?".`;
+7. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
+8. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.
+9. NAMES: say a person's, company's or place's name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "a German health insurer", "the studio's boss"). Never more than one unfamiliar name in a script, and introduce it in a few words. The viewer must never think "who is that?".`;
 }
 
 const AUTHOR_RECEIPT_SYMBOL = Symbol("shazAuthorReceipt");
@@ -454,6 +453,7 @@ export async function authorShazScript(
     config = null,
     askAgentFn = askActiveAgent,
     allowUngroundedCustomTopic = false,
+    rooms = [],
   } = {},
 ) {
   const cfg = config || await loadStudioConfig();
@@ -473,6 +473,7 @@ export async function authorShazScript(
       askAgentFn,
       storyContext: buildStoryContext(topic, { now, article }),
       requireGroundedClaims,
+      rooms,
     });
     Object.defineProperty(script, AUTHOR_RECEIPT_SYMBOL, { value: receipt, enumerable: false, configurable: true });
     Object.defineProperty(script, SCRIPT_ROOM_SYMBOL, { value: room, enumerable: false, configurable: true });
@@ -1146,6 +1147,7 @@ function resolveStudioDeps(deps = {}) {
         return false;
       }
     },
+    roomChoices: typeof deps.resolveRunDirectory === "function" || hasMockTelegram ? async () => [] : roomChoices,
     recordShown,
     recordTopic,
     sleepFn: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -1163,6 +1165,7 @@ async function produceGroundedCandidateRun({
   story,
   runId,
   cfg,
+  ledgerPath,
   isCustomTopic = false,
   newsMcpCalls = 0,
   d,
@@ -1175,12 +1178,19 @@ async function produceGroundedCandidateRun({
   try {
     const article = isCustomTopic ? null : await d.fetchArticleForTopic(story.topic);
     if (!isCustomTopic) usage.recordArticleFetch(1);
+    const rooms = await d.roomChoices({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) });
     const script = await d.authorShazScript(story.topic, {
       article,
       config: cfg,
       askAgentFn: d.askAgentFn,
       allowUngroundedCustomTopic: isCustomTopic,
+      rooms,
     });
+    // The writer picks the room that fits the story; without a usable answer, the one unseen for longest.
+    const room = rooms.find((r) => r.id === script.roomId) ?? rooms[0] ?? null;
+    if (room) script.roomId = room.id;
+    else delete script.roomId;
+    console.log(`  🛋️ Room: ${room ? `${room.id} (${room.about})` : "the usual living room"}`);
     const dialogueText = d.compileDialogueText(script);
     const receipt = script?.[AUTHOR_RECEIPT_SYMBOL] || {
       schemaVersion: 1,
@@ -1290,6 +1300,7 @@ async function produceGroundedCandidateRun({
 
     // Write traceability records into runDirectory ONLY after `runner.mjs init` creates it
     await fs.mkdir(runDirectory, { recursive: true });
+    if (room) await fs.copyFile(room.file, path.join(runDirectory, STORY_ROOM_FILE));
     await d.writeJson(path.join(runDirectory, "story.json"), storyRecord);
     if (articleRecord) {
       await d.writeJson(path.join(runDirectory, "article.json"), articleRecord);
@@ -2102,6 +2113,7 @@ export async function runDailyStudio({
       console.log(`  Selected Story: "${story.topic.title}" (${story.source})`);
       try {
         produced = await produceGroundedCandidateRun({
+          ledgerPath,
           story,
           runId,
           cfg,
@@ -2431,6 +2443,7 @@ export async function runDailyBatch({
       let produced;
       try {
         produced = await produceGroundedCandidateRun({
+          ledgerPath,
           story,
           runId,
           cfg,
