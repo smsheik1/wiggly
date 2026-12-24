@@ -161,7 +161,7 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
     throw new Error(`Invalid studio.config.json noPickAction '${noPickAction}': expected "post-top" or "skip".`);
   }
   // pickMode "telegram": wait for Shaz to tap Pick & Post (noPickAction decides what happens at 8pm).
-  // pickMode "ai-now": post the top-ranked video right away; Telegram still gets the videos, without buttons.
+  // pickMode "ai-now": post the top-ranked video right away; Telegram only hears about problems.
   const pickMode = parsed?.pickMode === undefined ? "telegram" : parsed.pickMode;
   if (pickMode !== "telegram" && pickMode !== "ai-now") {
     throw new Error(`Invalid studio.config.json pickMode '${pickMode}': expected "telegram" or "ai-now".`);
@@ -1801,6 +1801,7 @@ async function completeBatchDecisionAndPublish({
   ledgerPath,
   env,
   noTelegram = false,
+  routineNotices = true, // false: Telegram only hears about problems
   noPickAction = "skip",
   d,
 }) {
@@ -1897,7 +1898,7 @@ async function completeBatchDecisionAndPublish({
   const pendingNote = postResult.pending?.length > 0
     ? `\n<i>Not connected in Buffer: ${escapeTelegramHtml(postResult.pending.map((p) => p.service).join(", "))}</i>`
     : "";
-  if (!noTelegram && (decision?.messageId || winner.approval?.messageId)) {
+  if (!noTelegram && routineNotices && (decision?.messageId || winner.approval?.messageId)) {
     await sendNotice((a) => d.editTelegramMessageCaption(a), {
       chatId: winner.approval?.chatId,
       messageId: decision?.messageId || winner.approval?.messageId,
@@ -1908,7 +1909,7 @@ async function completeBatchDecisionAndPublish({
     }, { what: "Posted", env });
   }
 
-  if (!noTelegram) {
+  if (!noTelegram && routineNotices) {
     await sendNotice((a) => d.sendTelegramMessage(a), {
       text:
         `🎉 <b>DAILY POST LIVE!</b>${decision?.mode === "deadline-auto-pick" ? " (auto-picked: no pick by 8pm)" : decision?.mode === "ai-pick" ? " (AI pick)" : ""}\n\n` +
@@ -2439,6 +2440,9 @@ export async function runDailyBatch({
     const cfg = await d.loadStudioConfig();
     // --auto-approve (CLI) or pickMode "ai-now" (config): no waiting for a Telegram pick.
     const aiPicksNow = autoApprove || cfg.pickMode === "ai-now";
+    // Nobody picks, so nobody needs previews or "it's live" messages. Telegram only hears about problems, and a
+    // Telegram hiccup while sending a preview can no longer stop the day's post.
+    const routineNotices = !noTelegram && (dryRun || !aiPicksNow);
     lock = await d.acquireStudioLock({ env, mode: "batch" });
     await d.assertFreeDiskSpace({ minFreeDiskMb: cfg.minFreeDiskMb, env, statfsFn: d.statfsFn });
 
@@ -2515,7 +2519,7 @@ export async function runDailyBatch({
       }
 
       let approval = null;
-      if (!noTelegram) {
+      if (routineNotices) {
         console.log(`  Dispatching Candidate ${candidateNumber} to Telegram...`);
         approval = await d.sendApprovalVideo({
           videoPath: produced.verticalVideoPath,
@@ -2560,7 +2564,7 @@ export async function runDailyBatch({
 
     const batchId = `batch-${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 8)}`;
 
-    if (!noTelegram) {
+    if (routineNotices) {
       try {
         const countLabel = candidates.length === 1 ? "CANDIDATE" : "CANDIDATES";
         const shortfallNote = candidates.length < targetCount
@@ -2666,6 +2670,7 @@ export async function runDailyBatch({
       ledgerPath,
       env,
       noTelegram,
+      routineNotices,
       noPickAction: cfg.noPickAction,
       d,
     });

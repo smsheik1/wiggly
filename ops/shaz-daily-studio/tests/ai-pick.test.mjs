@@ -10,8 +10,8 @@ import { loadStudioConfig, runDailyBatch } from "../studio-daily.mjs";
 import { sendApprovalVideo } from "../telegram-approval.mjs";
 
 // Guardrail: pickMode "ai-now" posts the top-ranked video right away. It must never wait on a Telegram pick,
-// never show Pick & Post buttons nobody will read, and must record the post as the AI's pick (not Shaz's).
-test("pickMode ai-now posts the top video right away, with no Pick buttons and no Telegram wait", async () => {
+// never send previews nobody asked for (a Telegram hiccup there used to stop the post), and must record the post as the AI's pick (not Shaz's).
+test("pickMode ai-now posts the top video right away, with no Telegram previews, messages or wait", async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "studio-ai-pick-"));
   const origLog = console.log;
   console.log = () => {};
@@ -83,14 +83,9 @@ test("pickMode ai-now posts the top video right away, with no Pick buttons and n
     assert.equal(published.length, 1);
     assert.match(published[0].text ?? JSON.stringify(published[0]), /Top Story HEADLINE/);
 
-    // Both videos still reach Telegram for a look, but with no Pick & Post buttons.
-    assert.equal(sentForms.length, 2);
-    for (const form of sentForms) {
-      assert.equal(form.get("reply_markup"), null, "no Pick & Post buttons in ai-now mode");
-      assert.match(form.get("caption"), /AI picks and posts today's video/);
-    }
-    assert.match(telegramTexts.join("\n"), /AI is posting the top video now: #1 <b>Top Story<\/b>/);
-    assert.doesNotMatch(telegramTexts.join("\n"), /tap <b>🚀 Pick/);
+    // Telegram is for problems only: no previews, no "ready for review", no "it's live".
+    assert.equal(sentForms.length, 0);
+    assert.deepEqual(telegramTexts, []);
 
     const runs = (await fs.readdir(tempRoot)).filter((n) => n.startsWith("daily-"));
     const deliveries = [];

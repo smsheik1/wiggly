@@ -83,8 +83,8 @@ line. The chosen room is `roomId` in `script.json`, copied to `room.png` in the 
 
 ## Who Picks the Video (`pickMode` in `studio.config.json`)
 
-- `"pickMode": "ai-now"`: the top-ranked video is posted right away. Telegram still gets every video (no buttons)
-  and a note saying which one is going live. Recorded as `mode: "ai-pick"` so the AI's picks stay apart from Shaz's.
+- `"pickMode": "ai-now"`: the top-ranked video is posted right away. Telegram only hears about problems
+  (a crash, a post that failed or was refused, no run today). Recorded as `mode: "ai-pick"` so the AI's picks stay apart from Shaz's.
 - `"pickMode": "telegram"` (default): wait for Shaz to tap Pick & Post; `noPickAction` decides what happens at 8pm.
 
 ## Script Room (`scriptFlow` in `studio.config.json`)
