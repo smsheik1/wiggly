@@ -18,7 +18,7 @@ assert.match(
 
 const profile = getDiscoveryFormatProfile("talking-fish-news");
 assert.ok(profile?.handoff);
-assert.equal(profile.version, "1.0.0");
+assert.equal(profile.version, "1.0.1");
 assert.equal(profile.technicalHref, "/format-lab/talking-fish-news");
 const handoff = buildDiscoveryHandoffPrompt(profile, "https://wiggly.agentenamel.com");
 assert.match(handoff, /latest published Wiggly Format/);

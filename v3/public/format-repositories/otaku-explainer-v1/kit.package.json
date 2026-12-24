@@ -1,7 +1,7 @@
 {
   "name": "wiggly-otaku-explainer-format-kit",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.2.1-experiment",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -15,12 +15,12 @@
     "test": "tsx tests/otaku-format-runtime.test.ts && node kit-smoke.mjs"
   },
   "dependencies": {
-    "@remotion/bundler": "4.0.473",
-    "@remotion/media": "4.0.473",
-    "@remotion/renderer": "4.0.473",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "@remotion/renderer": "4.0.551",
     "react": "19.0.1",
     "react-dom": "19.0.1",
-    "remotion": "4.0.473",
+    "remotion": "4.0.551",
     "tsx": "4.20.6"
   }
 }

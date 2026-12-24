@@ -17,7 +17,7 @@ assert.equal(
 
 const profile = getDiscoveryFormatProfile("reviews");
 assert.ok(profile?.handoff, "Reviews should offer a runnable agent handoff.");
-assert.equal(profile.version, "1.0.0");
+assert.equal(profile.version, "1.0.1");
 assert.equal(profile.technicalHref, "/format-lab/reviews");
 assert.equal(
   profile.handoff.firstQuestion,

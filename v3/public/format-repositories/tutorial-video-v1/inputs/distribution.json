@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "episode": "examples/animal-conversations-first-run/input.json",
-  "media": "examples/animal-conversations-first-run/final.mp4",
+  "episode": "examples/animal-conversations-compositor/input.json",
+  "media": "examples/animal-conversations-compositor/final.mp4",
   "mode": "shareNow",
   "platforms": {
     "youtube": {

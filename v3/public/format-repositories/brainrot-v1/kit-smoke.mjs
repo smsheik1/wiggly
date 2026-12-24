@@ -36,7 +36,7 @@ const runner = readFileSync("scripts/brainrot-format.ts", "utf8");
 assert.match(skill, /What website should I use for this Brainrot ad\?/);
 assert.match(skill, /Ask one question at a time/);
 assert.match(skill, /Do not ask about budget/);
-assert.match(skill, /Step 1 of 5: Research/);
+assert.match(skill, /Step 1 of 6: Research/);
 assert.match(skill, /Ready to make the two voices\?/);
 assert.match(runner, /--approve-voice/);
 assert.match(runner, /generateFishBrainrotDialogue/);

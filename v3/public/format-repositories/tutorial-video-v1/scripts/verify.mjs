@@ -25,8 +25,8 @@ for (const file of requiredFiles) assert.ok(existsSync(path.join(root, file)), `
 const manifest = readJson("KIT-MANIFEST.json");
 const format = readJson("format.json");
 const inputContract = readJson("input-contract.json");
-assert.equal(manifest.formatVersion, "0.4.0");
-assert.equal(format.version, "0.4.0");
+assert.equal(manifest.formatVersion, "0.4.1");
+assert.equal(format.version, "0.4.1");
 assert.equal(format.slug, "tutorial-video");
 const requirements = readJson("requirements.json");
 assert.deepEqual(requirements.providers.map((p) => p.name), ["Fish Audio", "Social Publisher (Buffer MCP or API)"]);
@@ -89,4 +89,4 @@ assert.equal(blind.providerCalls, 0);
 assert.equal(blind.outputSha256, "66196f9f005cba7b2ae973b5f07842425a371f00aff894d835ec0dd88c6819fd");
 
 execFileSync(process.execPath, ["runner.mjs", "smoke"], { cwd: root, stdio: "inherit" });
-console.log("Tutorial Video 0.4.0 verification passed: strict free Fish narration, real compositor, source-master rejection, two inputs, zero-provider tests, receipts, and end-to-end smoke.");
+console.log("Tutorial Video 0.4.1 verification passed: strict free Fish narration, real compositor, source-master rejection, two inputs, zero-provider tests, receipts, and end-to-end smoke.");

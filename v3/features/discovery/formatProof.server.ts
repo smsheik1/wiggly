@@ -191,7 +191,8 @@ const formatConfigs: FormatProfileConfig[] = [
     lastUpdated: "September 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-tutorial-video",
     manifestPath: "format-repositories/tutorial-video-v1/format.json",
-    repositoryHref: "https://github.com/smsheik1/wiggly-tutorial-video/releases/download/v0.4.0/wiggly-tutorial-video-format-kit-0.4.0.zip",
+    historicalProofVersions: ["0.4.0"],
+    repositoryHref: "https://github.com/smsheik1/wiggly-tutorial-video/releases/download/v0.4.1/wiggly-tutorial-video-format-kit-0.4.1.zip",
     technicalHref: "/format-repositories/tutorial-video-v1/PROOF-REPORT.md",
     whatStays: [
       "The finished Wiggly result appears before the explanation",
@@ -264,9 +265,10 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Turn one real current story into a short deadpan fish report built from source proof.",
     lastUpdated: "August 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-talking-fish-news",
-    repositoryHref: "https://github.com/smsheik1/wiggly-talking-fish-news/releases/download/v1.0.0/wiggly-talking-fish-news-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-talking-fish-news/releases/download/v1.0.1/wiggly-talking-fish-news-format-kit.zip",
     technicalHref: "/format-lab/talking-fish-news",
     manifestPath: "format-repositories/talking-fish-news-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: [
       "The fixed fish anchor and underwater desk",
       "Four evidence-backed report beats",
@@ -362,7 +364,7 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Turn one evidence-backed product story into a fast, impossible-to-film 3D explanation.",
     lastUpdated: "July 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-three-d-breakdown",
-    repositoryHref: "https://github.com/smsheik1/wiggly-three-d-breakdown/releases/download/v1.6.0/wiggly-three-d-breakdown-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-three-d-breakdown/releases/download/v1.6.1/wiggly-three-d-breakdown-format-kit.zip",
     technicalHref: "/format-lab/three-d-breakdown",
     manifestPath: "format-repositories/three-d-breakdown-v1/format.json",
     historicalProofVersions: ["1.5.0"],
@@ -431,9 +433,10 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Teach a real idea through a familiar story world people already understand.",
     lastUpdated: "July 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-otaku-explainer",
-    repositoryHref: "https://github.com/smsheik1/wiggly-otaku-explainer/releases/download/v1.2.0-experiment/wiggly-cartoon-explainer-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-otaku-explainer/releases/download/v1.2.1-experiment/wiggly-cartoon-explainer-format-kit.zip",
     technicalHref: "/format-lab/cartoon-explainer",
     manifestPath: "format-repositories/otaku-explainer-v1/format.json",
+    historicalProofVersions: ["1.2.0-experiment"],
     whatStays: [
       "A curious lead",
       "A clear expert",
@@ -675,7 +678,7 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Give Shaz a voice track and pick a room, or turn breaking cultural trends into animated multi-shot commentary Shorts. The kit reads the words locally, lip-syncs the mouth, scouts live scoops ($0), and gives a fresh agent five artist-reviewed gestures for the moments that matter.",
     lastUpdated: "September 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-shaz-puppet-runtime",
-    repositoryHref: "https://github.com/smsheik1/wiggly-shaz-puppet-runtime/releases/download/v0.5.0/wiggly-shaz-puppet-runtime-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-shaz-puppet-runtime/releases/download/v0.5.1/wiggly-shaz-puppet-runtime-format-kit.zip",
     manifestPath: "format-repositories/shaz-puppet-runtime-v1/format.json",
     historicalProofVersions: ["0.2.0", "0.4.0"],
     whatStays: [
@@ -793,9 +796,10 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Turn one sharp buyer truth into a familiar reaction clip people understand instantly.",
     lastUpdated: "July 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-video-meme",
-    repositoryHref: "https://github.com/smsheik1/wiggly-video-meme/releases/download/v1.0.0/wiggly-video-meme-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-video-meme/releases/download/v1.0.1/wiggly-video-meme-format-kit.zip",
     technicalHref: "/format-lab/video-meme",
     manifestPath: "format-repositories/video-meme-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: [
       "A recognizable reaction",
       "One brand-specific buyer truth",
@@ -836,9 +840,10 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Turn a voice-led pitch into a branded visual people can follow with sound on or off.",
     lastUpdated: "July 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-visualizer",
-    repositoryHref: "https://github.com/smsheik1/wiggly-visualizer/releases/download/v1.0.0/wiggly-visualizer-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-visualizer/releases/download/v1.0.1/wiggly-visualizer-format-kit.zip",
     technicalHref: "/format-lab/visualizer",
     manifestPath: "format-repositories/visualizer-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: ["One clear spoken idea", "Animated audio bars", "Readable captions"],
     whatChanges: ["The brand", "The script", "The colors", "The buyer action"],
     handoff: {
@@ -873,6 +878,7 @@ const formatConfigs: FormatProfileConfig[] = [
     lastUpdated: "July 2026",
     technicalHref: "/format-lab/were-sorry",
     manifestPath: "format-repositories/were-sorry-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: ["An official statement", "Three proof-backed confessions", "A regret-nothing signoff"],
     whatChanges: ["The brand", "The evidence", "The apology", "The punchline"],
     handoff: {
@@ -906,6 +912,7 @@ const formatConfigs: FormatProfileConfig[] = [
     lastUpdated: "July 2026",
     technicalHref: "/format-lab/text-message",
     manifestPath: "format-repositories/text-message-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: ["A familiar chat screen", "One buyer problem", "A natural product reveal"],
     whatChanges: ["The speakers", "The problem", "The proof", "The product"],
     handoff: {
@@ -939,6 +946,7 @@ const formatConfigs: FormatProfileConfig[] = [
     lastUpdated: "July 2026",
     technicalHref: "/format-lab/reviews",
     manifestPath: "format-repositories/reviews-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: ["A real review", "Clear attribution", "A proof-first layout"],
     whatChanges: ["The customer quote", "The product", "The brand treatment"],
     handoff: {
@@ -970,11 +978,12 @@ const formatConfigs: FormatProfileConfig[] = [
   {
     slug: "brainrot",
     githubRepo: "https://github.com/smsheik1/wiggly-brainrot",
-    repositoryHref: "https://github.com/smsheik1/wiggly-brainrot/releases/download/v1.0.0/wiggly-brainrot-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-brainrot/releases/download/v1.0.1/wiggly-brainrot-format-kit.zip",
     promise: "Turn one buyer truth into a fast character exchange over familiar gameplay.",
     lastUpdated: "July 2026",
     technicalHref: "/format-lab/brainrot",
     manifestPath: "format-repositories/brainrot-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: ["Two alternating speakers", "Fast captions", "Looping gameplay", "A sharp reveal"],
     whatChanges: ["The dialogue", "The buyer tension", "The brand", "The CTA"],
     handoff: {
@@ -2427,11 +2436,12 @@ const formatConfigs: FormatProfileConfig[] = [
   {
     slug: "meme",
     githubRepo: "https://github.com/smsheik1/wiggly-meme",
-    repositoryHref: "https://github.com/smsheik1/wiggly-meme/releases/download/v1.0.0/wiggly-meme-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-meme/releases/download/v1.0.1/wiggly-meme-format-kit.zip",
     promise: "Turn a buyer's familiar frustration into an ad they understand in one glance.",
     lastUpdated: "July 2026",
     technicalHref: "/format-lab/meme",
     manifestPath: "format-repositories/meme-v1/format.json",
+    historicalProofVersions: ["1.0.0"],
     whatStays: ["A known visual setup", "One sharp buyer tension", "Fast recognition"],
     whatChanges: ["The meme", "The product truth", "The headline"],
     handoff: {

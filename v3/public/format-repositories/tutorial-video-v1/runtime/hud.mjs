@@ -386,15 +386,6 @@ export function createProgressHud(options = {}) {
 </html>`;
 
       writeFileSync(htmlPath, htmlContent, "utf8");
-
-      // Mirror to active Antigravity brain artifact directory if found
-      const brainDir = "/Users/shaz/.gemini/antigravity/brain/44a485a3-78d9-482a-9a55-841f4350afc2";
-      if (brainDir) {
-        try {
-          writeFileSync(path.join(brainDir, "render_progress.html"), htmlContent, "utf8");
-          writeFileSync(path.join(brainDir, "progress.json"), JSON.stringify(jsonPayload, null, 2), "utf8");
-        } catch (_) {}
-      }
     } catch (err) {
       // Non-critical if writing file fails
     }

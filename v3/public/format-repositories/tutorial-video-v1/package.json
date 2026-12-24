@@ -1,6 +1,6 @@
 {
   "name": "wiggly-tutorial-video-format-kit",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,12 +14,12 @@
     "build": "node build-kit.mjs"
   },
   "dependencies": {
-    "@remotion/bundler": "4.0.473",
-    "@remotion/renderer": "4.0.473",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/renderer": "4.0.551",
     "react": "19.0.1",
     "react-dom": "19.0.1",
-    "remotion": "4.0.473",
-    "sharp": "^0.33.5",
+    "remotion": "4.0.551",
+    "sharp": "^0.35.6",
     "playwright-core": "^1.60.0"
   }
 }

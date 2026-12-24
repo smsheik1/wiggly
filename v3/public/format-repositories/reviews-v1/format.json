@@ -1,6 +1,6 @@
 {
   "id": "reviews",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title": "Reviews",
   "description": "Turn real website reviews into a proof-first static ad pack.",
   "status": "agent-ready",

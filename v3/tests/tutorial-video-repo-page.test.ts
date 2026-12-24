@@ -10,10 +10,10 @@ import { buildDiscoveryHandoffPrompt } from "../features/discovery/handoff";
 const profile = getDiscoveryFormatProfile("tutorial-video");
 assert.ok(profile);
 assert.equal(profile.name, "Tutorial Video");
-assert.equal(profile.version, "0.4.0");
+assert.equal(profile.version, "0.4.1");
 assert.equal(
   profile.repositoryHref,
-  "https://github.com/smsheik1/wiggly-tutorial-video/releases/download/v0.4.0/wiggly-tutorial-video-format-kit-0.4.0.zip",
+  "https://github.com/smsheik1/wiggly-tutorial-video/releases/download/v0.4.1/wiggly-tutorial-video-format-kit-0.4.1.zip",
 );
 const entries = getDiscoveryEntriesByFormat("tutorial-video");
 assert.equal(entries.length, 1, "One tutorial Repo, not one card per proof input.");
@@ -44,7 +44,7 @@ assert.match(prompt, /Never use a paid provider without my explicit approval/);
 assert.ok(profile.repositoryHref.startsWith("http") || existsSync(`public${profile.repositoryHref}`));
 assert.ok(readFileSync("public/format-repositories/tutorial-video-v1/PROOF-REPORT.md", "utf8").includes("Failure addressed"));
 
-const localZip = `public/format-repositories/tutorial-video-v1/downloads/wiggly-tutorial-video-format-kit-0.4.0.zip`;
+const localZip = `public/format-repositories/tutorial-video-v1/downloads/wiggly-tutorial-video-format-kit-0.4.1.zip`;
 if (existsSync(localZip)) {
   const archiveBytes = readFileSync(localZip);
   const zip = await JSZip.loadAsync(archiveBytes);

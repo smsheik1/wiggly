@@ -1,6 +1,6 @@
 {
   "id": "visualizer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title": "Visualizer",
   "description": "Turn one evidence-backed buyer conversation into a branded audio waveform ad with two voices and readable captions.",
   "status": "agent-ready",
