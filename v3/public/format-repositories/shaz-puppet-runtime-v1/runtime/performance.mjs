@@ -28,7 +28,7 @@ export const HANDS = Object.freeze({
   temple: { la: -34, lf: -138, L: 7, ...HIP_RIGHT, tilt: -3, note: "points at his own head: hair, brains, an idea, 'think about it'" },
   listen: { ...DOWN_LEFT, ra: -4, rf: 126, R: 7, note: "hand cupped by his ear: 'sorry, what?', waiting for our answer, eavesdropping" },
   float: { la: -6, lf: -114, L: 1, ra: -10, rf: 108, R: 1, note: "both hands floating palms down: acting out something that glides, hovers or creeps" },
-  hold: { la: -7, lf: -122, L: 1, ra: -9, rf: 124, R: 1, note: "both hands up at the sides: holding a wheel, a box, a screen; sizing something" },
+  hold: { la: -7, lf: -122, L: 1, ra: -9, rf: 124, R: 1, note: "ONLY for turning a steering wheel, while he says steering, wheel or driving, and with an 'ease' to another lean so he really turns it. Never for any other object: the hands are empty, so it just looks like hands in the air" },
   claws: { la: -14, lf: -106, L: 12, ra: -4, rf: 112, R: 11, note: "fingers spread and tense: outrage, 'can you believe this?!'" },
   fists: { la: -12, lf: -112, L: 11, ra: -6, rf: 118, R: 10, note: "both fists up: excited, cheering, determined" },
   stop: { la: -13, lf: -110, L: 5, ...HIP_RIGHT, note: "flat hand up: 'hold on', 'no way', keeping us back" },
@@ -105,6 +105,10 @@ export class PerformanceError extends Error {
   }
 }
 
+// `hold` is two empty hands in the air. It reads as a steering wheel only when he says so and turns it; used for a
+// puppy, a game controller or "Mario Kart" (Dec 24, 2026) it made no sense.
+const WHEEL_WORDS = /\b(steer\w*|wheels?|driv(e|es|ing))\b/i;
+
 /** The frame each spoken word starts on. */
 export function wordFrames(words) {
   return words.map((w) => Math.round((w.startMs / 1000) * FPS));
@@ -165,6 +169,15 @@ export function validatePerformance(raw, { totalFrames, words, shots = [] }) {
     const seen = visibleFrames(m.at, ends[i], shots);
     if (seen > MAX_STILL_FRAMES) problems.push(`nothing moves for ${seen} frames after moves[${i}] at ${m.at}; add a small ease inside that stretch (at most ${MAX_STILL_FRAMES})`);
   });
+  const wheels = tidy.flatMap((m, i) => (m.hands === "hold" && tidy[i - 1]?.hands !== "hold" ? [i] : []));
+  if (wheels.length > 1) problems.push("'hold' is used for more than one moment; the steering wheel is a joke for once");
+  for (const first of wheels) {
+    let last = first;
+    while (tidy[last + 1]?.hands === "hold") last += 1;
+    const said = words.filter((_, w) => starts[w] >= tidy[first].at - 2 && starts[w] < ends[last]).map((w) => w.text).join(" ");
+    if (!WHEEL_WORDS.test(said)) problems.push(`moves[${first}] uses 'hold' while he says "${said}"; it is only for a steering wheel he talks about. Pick a gesture that does something to the viewer`);
+    if (last === first) problems.push(`moves[${first}] uses 'hold' but never turns the wheel; add an ease to another lean with the same hands`);
+  }
   if (totalFrames - tidy.at(-1).at < 12) problems.push(`the last move starts ${totalFrames - tidy.at(-1).at} frames before the end; leave at least 12 so it lands`);
   const budget = Math.max(4, Math.floor(totalFrames / FRAMES_PER_MOVE));
   if (tidy.length > budget) problems.push(`${tidy.length} moves is too busy for ${totalFrames} frames; at most ${budget}`);

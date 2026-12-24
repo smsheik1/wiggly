@@ -54,6 +54,17 @@ test("rejects acting that breaks the rules the approved takes follow", () => {
   assert.throws(() => validatePerformance(null, { totalFrames: TOTAL, words: WORDS }), PerformanceError);
 });
 
+// Bug class (Dec 24, 2026): the steering-wheel pose was used for a puppy, a game controller and "Mario Kart".
+test("the steering-wheel pose needs the words, a turn, and only one moment", () => {
+  const say = (text) => ({ words: WORDS.map((w, i) => (i === 14 ? { ...w, text } : w)) }); // spoken during moves[3]
+  const wheel = edit(3, { hands: "hold" });
+  const turned = [...wheel.slice(0, 4), move(192, "ease", "hold", "back", "delighted"), ...wheel.slice(4)];
+  check(turned, say("steering"));
+  rejects(turned, /only for a steering wheel/, say("puppy"));
+  rejects(wheel, /never turns the wheel/, say("wheel"));
+  rejects(turned.map((m, i) => (i === 1 ? { ...m, hands: "hold" } : m)), /more than one moment/, say("driving"));
+});
+
 test("a card that hides Shaz does not count as standing still or being upset", () => {
   const moves = GOOD.filter((_, i) => i !== 3).map((m) => ({ ...m, ...(m.at === 60 ? { face: "worried" } : m.at === 216 ? { face: "happy" } : {}) }));
   rejects(moves, /nothing moves|serious moments/);
