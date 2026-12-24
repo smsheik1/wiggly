@@ -38,7 +38,7 @@ const data = presentation.package!;
 assert.deepEqual(data.services, [
   {
     name: "Social Publisher (Buffer MCP or API)",
-    purpose: "Simultaneous headless publishing to YouTube Shorts, Instagram Reels, TikTok, and X.",
+    purpose: "Optional. Your agent can post finished videos through your own connected Buffer tools. The kit's own script only prepares and checks the post.",
     keys: ["BUFFER_API_KEY"],
     model: "",
   },

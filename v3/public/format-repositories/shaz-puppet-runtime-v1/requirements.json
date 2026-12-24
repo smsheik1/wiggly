@@ -72,7 +72,7 @@
         "BUFFER_API_KEY"
       ],
       "optional": true,
-      "purpose": "Simultaneous headless publishing to YouTube Shorts, Instagram Reels, TikTok, and X."
+      "purpose": "Optional. Your agent can post finished videos through your own connected Buffer tools. The kit's own script only prepares and checks the post."
     },
     {
       "name": "Cartesia",
@@ -89,7 +89,6 @@
   ],
   "providerCalls": [
     "voice:cartesia",
-    "distribute:buffer",
     "director:host-agent"
   ],
   "networkRequired": true,

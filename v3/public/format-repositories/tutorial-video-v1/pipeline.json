@@ -7,6 +7,6 @@
     {"id": "validation", "output": "Validated editable timeline; pre-rendered source masters rejected", "approvalRequired": false, "providerCall": false, "paid": false},
     {"id": "official-composition", "output": "Signature Wiggly tutorial rendered by runtime/tutorial-video.jsx", "approvalRequired": false, "providerCall": false, "paid": false},
     {"id": "inspection", "output": "Metadata, hashes, every-step contact sheet, and explicit audiovisual review record", "approvalRequired": true, "providerCall": false, "paid": false},
-    {"id": "distribute", "output": "Optional multi-platform publishing receipt for approved YouTube, Instagram, TikTok, and X posts with zero secret leakage", "approvalRequired": true, "providerCall": false, "paid": false}
+    {"id": "distribute", "output": "Optional checked post copy for YouTube, Instagram, TikTok, and X, recorded as ready-to-post. The packaged script does not post", "approvalRequired": true, "providerCall": false, "paid": false}
   ]
 }

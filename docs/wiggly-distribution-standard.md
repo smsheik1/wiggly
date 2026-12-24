@@ -1,6 +1,8 @@
 # Wiggly Distribution Standard
 
-This standard establishes the official contract and architecture for **automated multi-platform social media distribution** across all Wiggly format repositories.
+This standard establishes the official contract for **preparing and posting videos to social media** across all Wiggly format repositories.
+
+> **The packaged script does not post.** `runtime/publish.mjs` checks the video and the copy, then records `ready-to-post`. It makes no network call, with or without `BUFFER_API_KEY`. Posting happens only when the user's agent uses the user's own connected Buffer MCP tools, or when the user posts by hand. A kit must never say a video was posted unless the social publisher returned that result.
 
 ---
 
@@ -11,12 +13,13 @@ Until now, generative video pipelines stopped after rendering:
 
 This turns the creator into a manual file-transfer bridge. 
 
-The Wiggly Distribution Standard upgrades a format repo from a passive "rendering script" into an **autonomous media production house**:
+The Wiggly Distribution Standard adds a checked, honest last step after the render:
 1. **Produce:** The agent scripts, mixes audio, and renders 1080×1920 vertical video (`runtime/render.mjs`).
 2. **Inspect:** The agent verifies duration, aspect ratio, audio mix, and visual framing.
 3. **Approve (Human-in-the-Loop):** The creator watches the preview in chat and provides the "green light."
-4. **Distribute:** The agent authors platform-adapted copy and publishes simultaneously to YouTube Shorts, Instagram Reels, TikTok, and X via official APIs.
-5. **Record Provenance:** The agent stores live post IDs and URLs in `outputs/<media>.distribution.json`, enabling future analytics and performance feedback loops.
+4. **Prepare:** The agent authors platform-adapted copy for YouTube Shorts, Instagram Reels, TikTok, and X, and `runtime/publish.mjs` checks it.
+5. **Post:** The agent posts with the user's own connected Buffer MCP tools, or the user posts by hand.
+6. **Record Provenance:** `outputs/<media>.distribution.json` says `ready-to-post` until a real publisher returns post IDs and URLs. Only those returned results may be recorded.
 
 ---
 
@@ -34,7 +37,7 @@ Every distributable video format repository implements a standard 6-stage pipeli
     { "id": "render-and-inspect", "output": "Render official MP4 and inspect contact sheet.", "approvalRequired": true },
     {
       "id": "distribute-episode",
-      "output": "Author platform-tailored copy for YouTube Shorts, Instagram Reels, TikTok, and X, present for review, and dispatch to connected social channels via runtime/publish.mjs. Writes live receipts to outputs/episode.distribution.json.",
+      "output": "Author platform-tailored copy for YouTube Shorts, Instagram Reels, TikTok, and X, present for review, and check it with runtime/publish.mjs, which records ready-to-post in outputs/episode.distribution.json. The script does not post; post by hand or with the user's own connected Buffer tools.",
       "approvalRequired": true
     }
   ]
@@ -52,11 +55,11 @@ Every distributable video format repository implements a standard 6-stage pipeli
 Following **Wiggly Rule 3** (*Declare requirements without storing secrets*):
 * **No credentials live in repo files.** Repositories only declare provider interfaces and environment variable names (e.g. `BUFFER_API_KEY`).
 * **Isolation:** When a format package is cloned, downloaded, or shared, it uses the consumer's local environment. It has **zero access** to the original author's social accounts or tokens.
-* **Graceful Local Fallback:** If a runner executes on a machine without a configured social publisher:
-  - It validates the distribution payload and media integrity.
-  - It saves the local MP4 and logs an informative message:  
-    `"No social publisher configured in environment. Local media preserved at outputs/episode.mp4."`
-  - It exits cleanly with code `0`.
+* **The Same Honest Result Everywhere:** With or without a key, `runtime/publish.mjs`:
+  - Validates the distribution payload and media integrity.
+  - Records `status: "ready-to-post"` and `posted: false`.
+  - Prints `NOT POSTED` and tells the user how to post.
+  - Exits with code `0`, because the check passed. It exits with an error if the check fails.
 
 ---
 
@@ -100,22 +103,22 @@ The agent generates platform-tailored metadata adapting the core topic to each p
 ```
 
 ### B. Distribution Receipt (`outputs/<media>.distribution.json`)
-Every successful publication writes a durable receipt preserving full provenance:
+`runtime/publish.mjs` records what was checked. It never records a post:
 
 ```json
 {
   "schemaVersion": 1,
-  "status": "published",
+  "status": "ready-to-post",
+  "posted": false,
   "timestamp": "2026-09-08T21:02:20.769Z",
   "media": "batman-vs-spiderman-crossover.mp4",
   "mediaSha256": "549934118d4ffbced9775b5590e14bbfda36e70e6ba145d44a08bc0603c5e136",
-  "receipts": {
-    "youtube": { "id": "YpJNregc-rU", "url": "https://www.youtube.com/watch?v=YpJNregc-rU" },
-    "instagram": { "id": "DdCm0Q9gsiS", "url": "https://www.instagram.com/reel/DdCm0Q9gsiS/" },
-    "twitter": { "id": "2097430297377743143", "url": "https://x.com/1455363696/status/2097430297377743143" }
-  }
+  "platforms": { "youtube": { "enabled": true, "title": "..." } },
+  "note": "Checked and ready. Nothing was posted. Post it yourself, or ask your agent to post it with your own connected Buffer tools."
 }
 ```
+
+After Buffer confirms a post, the agent may add the post IDs and URLs that Buffer returned. Never invent an ID, a URL, or a `published`, `queued`, or `dispatched` status. `v3/tests/format-kit-publish-honesty.test.ts` enforces this for every packaged script.
 
 ---
 
@@ -140,7 +143,8 @@ The creator should never have to manually edit JSON files on disk just to post a
 1. Reads the episode transcript and concept from `inputs/<episode>.json`.
 2. Drafts platform-adapted copy in memory.
 3. Presents the preview in chat.
-4. Dispatches the post via Buffer MCP (or `runtime/publish.mjs`).
+4. Checks the post with `runtime/publish.mjs`, which does not post.
+5. Posts with the user's connected Buffer MCP tools, or hands over the video and copy to post by hand.
 
 ### B. The Post-Render Offer (Proactive Trigger)
 Immediately upon rendering and keyframe inspection, the agent asks:
@@ -151,12 +155,12 @@ Immediately upon rendering and keyframe inspection, the agent asks:
 If the user wants to post but has not connected their social accounts yet, the agent delivers the 3-minute, zero-jargon onboarding guide:
 
 > **⏱️ Time required:** ~3 minutes (one time only!)  
-> **💡 Why it's worth it:** You spend 3 minutes connecting your channels once, and every video you ever create with Wiggly can be published automatically with one click forever.
+> **💡 Why it's worth it:** You spend 3 minutes connecting your channels once, and after that I can post your finished videos for you whenever you say so.
 >
 > **Baby Steps:**
 > 1. Go to **[buffer.com](https://buffer.com)** (it's 100% free) and sign up or log in.
 > 2. Click **Connect Channel** to link whichever accounts you want to post to (YouTube, Instagram, and/or X/Twitter).
-> 3. Go to **[buffer.com/manage/apps](https://buffer.com/manage/apps)** and create an API Key (or connect the Buffer MCP server in your agent settings).
+> 3. Go to **[buffer.com/manage/apps](https://buffer.com/manage/apps)** and create an API Key, then use it to connect the Buffer MCP server in your agent settings.
 >
 > Once that's done, just tell me **"I'm back"** and I'll take it from there!
 
@@ -175,9 +179,9 @@ When connected (or upon the user saying "I'm back"), the agent presents the draf
 
 ### E. Live Publication & Provenance
 Once the user confirms ("Go", "Yes", "Looks good"):
-1. The agent publishes via Buffer MCP `create_post` (or `runtime/publish.mjs`).
-2. Durable live receipts are saved to `outputs/<episode>.distribution.json`.
-3. Clickable live URLs are returned directly in chat.
+1. The agent posts with Buffer MCP `create_post`. If Buffer is not connected, it says nothing was posted and hands over the video and copy.
+2. The post IDs and URLs Buffer returned are saved to `outputs/<episode>.distribution.json`.
+3. Links are returned in chat only for platforms Buffer confirmed.
 
 ### F. Behavioral Guardrails (The Human Factor)
 

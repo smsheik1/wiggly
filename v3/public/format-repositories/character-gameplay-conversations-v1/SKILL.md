@@ -172,7 +172,7 @@ Use these focused CLI tools to gather assets and synthesize voice lines:
 6. **Validate:** Run `node runtime/render.mjs --validate inputs/<episode>.json`.
 7. **Render:** Run `node runtime/render.mjs inputs/<episode>.json outputs/<episode>.mp4`.
 8. **Inspect:** Extract sample keyframe PNGs via `ffmpeg -ss <time> -i outputs/<episode>.mp4 -frames:v 1 frame.png` and use `view_file` on the extracted PNGs to visually verify layout, typography, cards, glitch effects, and subtitles.
-9. **Distribute (Stage 6):** Proactively offer multi-platform distribution in chat. Follow the **Distribution & Social Onboarding Protocol** below to guide setup if needed, present platform-adapted copy for human approval, publish via Buffer MCP (or `runtime/publish.mjs`), and return live post links.
+9. **Distribute (Stage 6):** Proactively offer multi-platform distribution in chat. Follow the **Distribution & Social Onboarding Protocol** below to guide setup if needed, present platform-adapted copy for human approval, post via the user's connected Buffer MCP tools or hand over the video and copy, and return post links only when Buffer confirms them. `runtime/publish.mjs` checks the post but never posts.
 
 ---
 
@@ -186,17 +186,17 @@ Immediately after presenting the rendered video:
 > *Do you want to post this to YouTube, Instagram, or X? (We can blast all three, or just your favorites!)"*
 
 ### 2. If the User Says Yes (or Names Platforms)
-Check if a social publisher is already configured (e.g. Buffer MCP tools are active or `BUFFER_API_KEY` is present in the environment).
+Check if a social publisher is already configured (Buffer MCP tools are active in this session). A `BUFFER_API_KEY` alone is not enough, because `runtime/publish.mjs` does not post.
 
 #### Case A: First-Time User (Not Connected Yet)
 Deliver the 3-minute, zero-jargon setup guide:
 > **⏱️ Time required:** ~3 minutes (one time only!)  
-> **💡 Why it's worth it:** You spend 3 minutes connecting your channels once, and every video you ever create with Wiggly can be published automatically with one click forever.
+> **💡 Why it's worth it:** You spend 3 minutes connecting your channels once, and after that I can post your finished videos for you whenever you say so.
 >
 > **Baby Steps:**
 > 1. Go to **[buffer.com](https://buffer.com)** (it's 100% free) and sign up or log in.
 > 2. Click **Connect Channel** to link whichever accounts you want to post to (YouTube, Instagram, and/or X/Twitter).
-> 3. Go to **[buffer.com/manage/apps](https://buffer.com/manage/apps)** and create an API Key (or connect the Buffer MCP server in your agent settings).
+> 3. Go to **[buffer.com/manage/apps](https://buffer.com/manage/apps)** and create an API Key, then use it to connect the Buffer MCP server in your agent settings.
 >
 > Once that's done, just tell me **"I'm back"** and I'll take it from there!
 
@@ -216,9 +216,10 @@ Present the preview clearly:
 
 ### 3. Publication & Receipt Delivery
 Once the user gives the green light ("Go", "Yes", "Looks good"):
-1. Call Buffer MCP `create_post` (or run `node runtime/publish.mjs inputs/distribution.json outputs/<episode>.mp4`).
-2. Write the live results to `outputs/<episode>.distribution.json`.
-3. Deliver the clickable live links directly in chat:
+1. Run `node runtime/publish.mjs inputs/distribution.json outputs/<episode>.mp4` to check the post. It records `ready-to-post` and does not post.
+2. Call Buffer MCP `create_post` for each approved platform. If Buffer is not connected, give the user the video and copy to post by hand and stop here.
+3. Write the post IDs and links Buffer returned to `outputs/<episode>.distribution.json`. Never write a result Buffer did not return.
+4. Deliver the links in chat, only for platforms Buffer confirmed:
    > *"🚀 Live on all platforms!*  
    > *- 🔴 **YouTube Shorts:** <url>*  
    > *- 🟣 **Instagram Reels:** <url>*  

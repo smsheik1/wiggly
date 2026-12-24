@@ -54,7 +54,7 @@
     {
       "id": "distribute",
       "approvalRequired": true,
-      "output": "Simultaneous multi-platform publishing receipt (YouTube Shorts, Instagram Reels, TikTok, X) with zero secret leakage"
+      "output": "Checked post copy for YouTube Shorts, Instagram Reels, TikTok, and X, recorded as ready-to-post. The packaged script does not post"
     },
     {
       "id": "finalize",

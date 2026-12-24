@@ -131,7 +131,7 @@ Run `status --run=<id> --json`, then show the actual exported MP4 with review st
 
 ## 8. Multi-Platform Social Distribution (Optional)
 
-When an episode is rendered and approved, the agent can distribute it across YouTube Shorts, Instagram Reels, TikTok, and X via the packaged `runtime/publish.mjs` CLI or connected Buffer MCP tools:
+When an episode is rendered and approved, prepare posts for YouTube Shorts, Instagram Reels, TikTok, and X. The packaged `runtime/publish.mjs` checks the video and copy but does not post anything:
 
 1. **Author platform-tailored copy in `inputs/distribution.json`:**
    - **YouTube Shorts:** Punchy title (≤100 chars), categoryId (`15` for Pets & Animals), duration ≤60s.
@@ -148,10 +148,10 @@ When an episode is rendered and approved, the agent can distribute it across You
    - Present the copy and selected platforms to the user.
    - **Never dispatch live to social media without explicit human sign-off.**
 
-4. **Live dispatch and receipts:**
-   - If `BUFFER_API_KEY` is provided, dispatch live via Buffer MCP or CLI.
-   - If unconfigured, the runtime validates assets and logs a graceful `unconfigured_environment` receipt.
-   - Durable receipts are saved to `<video-path>.distribution.json`.
+4. **Posting:**
+   - Without `--dry-run`, `runtime/publish.mjs` records the checked post as `ready-to-post` in `<video-path>.distribution.json`. It never posts, with or without `BUFFER_API_KEY`.
+   - Post with the user's own connected Buffer MCP tools, or give the user the video and copy to post by hand.
+   - Say it is posted only after Buffer or the user confirms it.
 
 ## Behavioral Guardrails
 - **Human in the Loop:** Never publish without explicit confirmation from the user.

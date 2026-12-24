@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Headless CLI Publisher for Mugsy Explains videos.
- * Supports simultaneous multi-platform distribution across:
+ * Checks a Mugsy Explains video and its post copy, and records that they are ready to post.
+ * It does not post anything. It checks the rules for:
  * - YouTube Shorts (vertical <= 60s)
  * - Instagram Reels (9:16 vertical)
  * - TikTok (vertical)
@@ -150,7 +150,8 @@ export async function publish(argv = process.argv.slice(2)) {
   const receipt = {
     schemaVersion: 1,
     distributionId: `dist_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    publishedAt: new Date().toISOString(),
+    posted: false,
+    timestamp: new Date().toISOString(),
     dryRun,
     media: {
       path: path.relative(process.cwd(), mediaPath),
@@ -162,41 +163,25 @@ export async function publish(argv = process.argv.slice(2)) {
       audioCodec: mediaMetadata.audioCodec,
     },
     platforms: {},
-    dispatchedCount: 0,
-    status: dryRun ? "dry_run_success" : "dispatched",
+    status: dryRun ? "dry_run_success" : "ready-to-post",
+    note: "Checked and ready. Nothing was posted. Post it yourself, or ask your agent to post it with your own connected Buffer tools.",
   };
 
-  const bufferApiKey = process.env.BUFFER_API_KEY;
-
+  // This kit is not connected to any social network, so it must never claim a post was made.
   for (const platform of enabledPlatforms) {
     const platformConfig = config.platforms[platform];
-    if (dryRun) {
-      receipt.platforms[platform] = {
-        status: "dry_run_validated",
-        channelId: platformConfig.channelId || `simulated_${platform}`,
-        contentPreview: platformConfig.title || platformConfig.caption || platformConfig.text,
-      };
-      receipt.dispatchedCount++;
-    } else {
-      if (!bufferApiKey) {
-        receipt.platforms[platform] = {
-          status: "unconfigured_environment",
-          error: "BUFFER_API_KEY not configured in environment or secrets.env.",
-        };
-      } else {
-        receipt.platforms[platform] = {
-          status: "dispatched",
-          channelId: platformConfig.channelId || `buffer_${platform}`,
-          postId: `sim_buf_${Date.now()}_${platform}`,
-        };
-        receipt.dispatchedCount++;
-      }
-    }
+    receipt.platforms[platform] = {
+      status: dryRun ? "dry_run_validated" : "ready-to-post",
+      contentPreview: platformConfig.title || platformConfig.caption || platformConfig.text,
+    };
   }
 
   const receiptPath = `${mediaPath}.distribution.json`;
   writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
-  console.log(`[distribution] ${dryRun ? "Dry-run passed" : "Publishing complete"}. Receipt written to: ${receiptPath}`);
+  console.log(`[Wiggly Distribution] ${dryRun ? "Dry-run passed." : "NOT POSTED. The video is checked and ready to post."} Record saved: ${receiptPath}`);
+  if (!dryRun) {
+    console.log("This script does not post. Post it yourself, or ask your agent to post it with your own connected Buffer tools.");
+  }
   return receipt;
 }
 

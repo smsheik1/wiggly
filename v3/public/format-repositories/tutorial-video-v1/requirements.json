@@ -12,7 +12,7 @@
     },
     {
       "name": "Social Publisher (Buffer MCP or API)",
-      "purpose": "Optional simultaneous publishing to YouTube, Instagram, TikTok, and X after the finished tutorial is approved.",
+      "purpose": "Optional. Your agent can post finished videos through your own connected Buffer tools. The kit's own script only prepares and checks the post.",
       "optional": true,
       "environmentVariables": ["BUFFER_API_KEY"],
       "pricingSource": "https://buffer.com/pricing"

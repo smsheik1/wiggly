@@ -72,7 +72,7 @@ test('publish.mjs enforces platform character constraints', async () => {
   }
 });
 
-test('publish.mjs generates unconfigured_environment receipt without BUFFER_API_KEY', async () => {
+test('publish.mjs records ready-to-post and never claims a post, even with BUFFER_API_KEY set', async () => {
   const receiptPath = path.join(root, 'goldens/davids-cookies.mp4.distribution.json');
   if (existsSync(receiptPath)) {
     await unlink(receiptPath);
@@ -86,13 +86,14 @@ test('publish.mjs generates unconfigured_environment receipt without BUFFER_API_
     ], { 
       cwd: root, 
       encoding: 'utf8',
-      env: { ...process.env, BUFFER_API_KEY: '' }
+      env: { ...process.env, BUFFER_API_KEY: 'test-key-not-real' }
     });
 
-    assert.match(stdout, /No live BUFFER_API_KEY found in environment/);
+    assert.match(stdout, /NOT POSTED/);
     assert.ok(existsSync(receiptPath), 'Distribution receipt must be created');
     const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
-    assert.equal(receipt.status, 'unconfigured_environment');
+    assert.equal(receipt.status, 'ready-to-post');
+    assert.equal(receipt.posted, false);
     assert.equal(receipt.mediaSha256, '82061eb1f0a610bc2eaeff1a637173e71d27c4062c271fda9dd8f398c47e5f13');
   } finally {
     if (existsSync(receiptPath)) {

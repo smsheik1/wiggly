@@ -84,19 +84,23 @@ test("publish.mjs enforces platform character constraints", async () => {
   }
 });
 
-test("publish.mjs generates unconfigured_environment receipt without BUFFER_API_KEY", async () => {
+test("publish.mjs records ready-to-post and never claims a post, even with BUFFER_API_KEY set", async () => {
   const originalKey = process.env.BUFFER_API_KEY;
-  delete process.env.BUFFER_API_KEY;
+  process.env.BUFFER_API_KEY = "test-key-not-real";
+  const receiptPath = `${goldenVideo}.distribution.json`;
   try {
     const receipt = await publish([distributionInput, goldenVideo]);
-    assert.equal(receipt.platforms.youtube?.status, "unconfigured_environment");
-    assert.match(receipt.platforms.youtube?.error, /BUFFER_API_KEY not configured/);
-    const receiptPath = `${goldenVideo}.distribution.json`;
+    assert.equal(receipt.status, "ready-to-post");
+    assert.equal(receipt.posted, false);
+    assert.equal(receipt.platforms.youtube?.status, "ready-to-post");
+    assert.equal(receipt.platforms.youtube?.postId, undefined);
+  } finally {
     if (existsSync(receiptPath)) {
       unlinkSync(receiptPath);
     }
-  } finally {
-    if (originalKey) {
+    if (originalKey === undefined) {
+      delete process.env.BUFFER_API_KEY;
+    } else {
       process.env.BUFFER_API_KEY = originalKey;
     }
   }

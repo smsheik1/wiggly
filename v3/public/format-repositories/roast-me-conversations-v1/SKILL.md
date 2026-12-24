@@ -52,11 +52,11 @@ This Format Kit enables autonomous AI agents to script, format, and render viral
      node runtime/publish.mjs inputs/distribution.json outputs/<episode>.mp4 --dry-run
      ```
    - Present the copy and platforms to the user for explicit approval (`approvalRequired: true`).
-   - On approval, dispatch to connected social accounts via Buffer MCP or `BUFFER_API_KEY`.
-   - Durable receipt is written to `outputs/<episode>.mp4.distribution.json`.
+   - On approval, post with the user's own connected Buffer MCP tools, or give the user the video and copy to post by hand. Say it is posted only after Buffer or the user confirms it.
+   - `runtime/publish.mjs` never posts. Without `--dry-run` it records `ready-to-post` in `outputs/<episode>.mp4.distribution.json`.
 
 ## Conversational Onboarding & Behavioral Guardrails
 
 - **Zero Jargon:** Never show raw JSON payloads, API endpoints, or developer terminology to users in chat.
 - **Selective Platforms:** If a user only wants 1 or 2 platforms (e.g. "just post to Twitter"), set `enabled: false` on the others and proceed.
-- **Graceful Fallback:** If `BUFFER_API_KEY` is not present, report the saved video and explain how to connect Buffer in 1 simple step without failing the render.
+- **No Buffer Connected:** If Buffer MCP tools are not connected, say that nothing was posted, report the saved video and explain how to connect Buffer in 1 simple step without failing the render.
