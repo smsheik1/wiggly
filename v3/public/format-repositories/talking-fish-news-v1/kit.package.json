@@ -1,7 +1,7 @@
 {
   "name": "wiggly-talking-fish-news-format-kit",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "engines": {
     "node": ">=22"

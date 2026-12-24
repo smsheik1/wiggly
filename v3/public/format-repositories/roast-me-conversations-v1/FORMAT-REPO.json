@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "wiggly-format",
   "slug": "roast-me-conversations",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "status": "ready-for-review",
   "runtime": "runtime/render.mjs",
   "releaseFiles": [

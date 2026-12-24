@@ -257,7 +257,7 @@ export async function getAnimalConversationsTrustData(): Promise<AnimalConversat
         { value: "3", label: "Approved camera angles" },
       ],
       noteTitle: "Evidence stays explicit.",
-      note: "The agent proposes the words and characters; you approve them. Transcription never approves casting, and this Repo never claims automatic diarization. The examples are earlier-version proof, not a new v0.17.0 review.",
+      note: "The agent proposes the words and characters; you approve them. Transcription never approves casting, and this Repo never claims automatic diarization. The examples are earlier-version proof, not a new v0.17.1 review.",
       criteriaTitle: `The playback review checks ${quality.blindReview.criteria.length} things`,
       criteriaSubtitle:
         "Character, speaker, caption, camera, motion, and audio evidence",

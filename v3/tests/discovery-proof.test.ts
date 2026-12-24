@@ -59,7 +59,7 @@ assert.equal(
 
 const videoMeme = getDiscoveryFormatProfile("video-meme");
 assert.ok(videoMeme, "Video Meme should have a consumer Format proof.");
-assert.equal(videoMeme.version, "1.0.1");
+assert.equal(videoMeme.version, "1.0.2");
 assert.equal(
   videoMeme.proofEntries.length,
   35,

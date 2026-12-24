@@ -12,7 +12,7 @@ import { FormatRepoPackageConnections, FormatRepoPackageAssets, FormatRepoPackag
 import { buildDiscoveryHandoffPrompt } from "../features/discovery/handoff";
 
 const profile = getDiscoveryFormatProfile("roast-me-conversations")!;
-assert.equal(profile.version, "0.3.0");
+assert.equal(profile.version, "0.3.1");
 assert.equal(profile.name, "Roast Me Conversations");
 
 const entries = getDiscoveryEntriesByFormat(profile.slug);
@@ -63,15 +63,15 @@ for (const text of [
 
 const prompt = buildDiscoveryHandoffPrompt(profile, "https://wiggly.agentenamel.com");
 assert.ok(
-  prompt.includes("/downloads/roast-me-conversations-0.3.0.zip") ||
-    prompt.includes("roast-me-conversations/releases/download/v0.3.0/roast-me-conversations-0.3.0.zip"),
+  prompt.includes("/downloads/roast-me-conversations-0.3.1.zip") ||
+    prompt.includes("roast-me-conversations/releases/download/v0.3.1/roast-me-conversations-0.3.1.zip"),
 );
 
 const root = `public/${profile.packagePath}`;
 assert.ok(profile.repositoryHref, "repositoryHref should exist");
 const repositoryHref = profile.repositoryHref;
 const localArchive = repositoryHref.startsWith("http")
-  ? `${root}/downloads/roast-me-conversations-0.3.0.zip`
+  ? `${root}/downloads/roast-me-conversations-0.3.1.zip`
   : `public${repositoryHref}`;
 
 if (existsSync(localArchive)) {

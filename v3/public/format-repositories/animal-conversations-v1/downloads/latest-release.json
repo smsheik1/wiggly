@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "kit": "wiggly-animal-conversations-format-kit",
-  "formatVersion": "0.17.0",
+  "formatVersion": "0.17.1",
   "archive": {
-    "file": "wiggly-animal-conversations-format-kit-0.17.0.zip",
-    "bytes": 18927339,
-    "sha256": "9f1f11a666b7f29e8d1a72963c7d55216d98455af1453beb00d66576798d3b80"
+    "file": "wiggly-animal-conversations-format-kit-0.17.1.zip",
+    "bytes": 18927307,
+    "sha256": "920019b94a9b190f005dbf19cf9acf5364ba90593da4985e05b781173961753f"
   },
   "stableArchive": {
     "file": "wiggly-animal-conversations-format-kit.zip",
-    "sha256": "9f1f11a666b7f29e8d1a72963c7d55216d98455af1453beb00d66576798d3b80"
+    "sha256": "920019b94a9b190f005dbf19cf9acf5364ba90593da4985e05b781173961753f"
   },
   "contentsManifest": {
     "file": "RELEASE-CONTENTS.json",
-    "sha256": "1afc300a50a2a8ff3535a9a4fa354ec48fa7317355afbdabeac7d5ad9727245e"
+    "sha256": "5c33ea2e2eda9aa718e6e9d7a8d6555c1baaf5f98497fbd88d979ae3046a8a23"
   },
   "fileCount": 140,
   "archiveIntegrityVerified": true,

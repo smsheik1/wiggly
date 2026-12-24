@@ -1,6 +1,6 @@
 {
   "id": "talking-fish-news",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "title": "Wiggly Talking Fish News",
   "description": "Turn one sourced current story into a deadpan vertical fish-news report.",
   "status": "agent-ready",
