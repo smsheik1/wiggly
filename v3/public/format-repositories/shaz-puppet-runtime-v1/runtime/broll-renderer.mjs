@@ -249,11 +249,31 @@ export async function normalizeBrollMedia(imageBuffer, { targetWidth = 1280, tar
   return stageScenicNon16x9(imageBuffer, { targetWidth, targetHeight });
 }
 
+const KEN_BURNS_PAD = 4;
+
 /**
- * Renders a single frame of Ken Burns motion over a source image buffer.
+ * The part of a Ken Burns move that never changes: the sized picture, padded with copies of its edge pixels so
+ * the frame edge never blends with black. Do it once per picture and pass it as `prepared` for every frame.
+ * Kept as plain pixels: packing it as a PNG for each frame was a large share of the render time.
+ */
+export async function prepareKenBurnsSource({ sourceBuffer, sourceWidth = 1280, sourceHeight = 720 }) {
+  const { data, info } = await sharp(sourceBuffer)
+    .resize(sourceWidth, sourceHeight, { fit: "fill" })
+    .extend({ top: KEN_BURNS_PAD, bottom: KEN_BURNS_PAD, left: KEN_BURNS_PAD, right: KEN_BURNS_PAD, extendWith: "copy" })
+    .toColourspace("srgb")
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { data, raw: { width: info.width, height: info.height, channels: info.channels } };
+}
+
+/**
+ * Renders a single frame of Ken Burns motion over a source image buffer (or a `prepared` source).
+ * Returns a PNG, or with `rawOutput` plain pixels as { data, raw } for compositing.
  */
 export async function renderKenBurnsFrame({
   sourceBuffer,
+  prepared = null,
+  rawOutput = false,
   sourceWidth = 1280,
   sourceHeight = 720,
   targetWidth = 1280,
@@ -272,9 +292,7 @@ export async function renderKenBurnsFrame({
 
   // Scale the whole picture so the window fills the frame, nudging it by the
   // fractional part of the offset, then cut the frame out at whole pixels.
-  // The picture is padded with copies of its edge pixels first so the frame
-  // edge never blends with black.
-  const pad = 4;
+  const pad = KEN_BURNS_PAD;
   const scaleX = targetWidth / view.width;
   const scaleY = targetHeight / view.height;
   const offsetX = (view.left + pad) * scaleX;
@@ -282,13 +300,10 @@ export async function renderKenBurnsFrame({
   const wholeX = Math.floor(offsetX);
   const wholeY = Math.floor(offsetY);
 
-  const padded = await sharp(sourceBuffer)
-    .resize(sourceWidth, sourceHeight, { fit: "fill" })
-    .extend({ top: pad, bottom: pad, left: pad, right: pad, extendWith: "copy" })
-    .toBuffer();
+  const padded = prepared ?? await prepareKenBurnsSource({ sourceBuffer, sourceWidth, sourceHeight });
   // affine and extract must run as two steps: in one sharp pipeline the
   // extract would happen before the affine.
-  const scaled = await sharp(padded)
+  const scaled = await sharp(padded.data, { raw: padded.raw })
     .affine([scaleX, 0, 0, scaleY], {
       interpolator: "bicubic",
       odx: -(offsetX - wholeX),
@@ -300,10 +315,10 @@ export async function renderKenBurnsFrame({
   const cutLeft = Math.max(0, Math.min(scaled.info.width - targetWidth, wholeX));
   const cutTop = Math.max(0, Math.min(scaled.info.height - targetHeight, wholeY));
 
-  return sharp(scaled.data, {
+  const cut = sharp(scaled.data, {
     raw: { width: scaled.info.width, height: scaled.info.height, channels: scaled.info.channels },
-  })
-    .extract({ left: cutLeft, top: cutTop, width: targetWidth, height: targetHeight })
-    .png()
-    .toBuffer();
+  }).extract({ left: cutLeft, top: cutTop, width: targetWidth, height: targetHeight });
+  if (!rawOutput) return cut.png().toBuffer();
+  const { data, info } = await cut.raw().toBuffer({ resolveWithObject: true });
+  return { data, raw: { width: info.width, height: info.height, channels: info.channels } };
 }

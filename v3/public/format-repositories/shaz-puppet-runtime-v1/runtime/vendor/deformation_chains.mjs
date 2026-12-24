@@ -1,3 +1,4 @@
+import { longBody, pocket } from "./performance_mapping.mjs";
 import sharp from "sharp";
 
 import { sampleNode } from "./runtime_channels.mjs";
@@ -287,7 +288,8 @@ function bilinearSample(data, width, height, x, y, output, outputOffset) {
   }
 }
 
-async function warpRaster(buffer, asset, deformation) {
+async function warpRaster(buffer, asset, deformation, performanceRig = false) {
+  const isTorso = deformation.kind === "bone-chain";
   const sourceWidth = Math.max(1, Math.round(asset.canvas.width * RASTER_SCALE));
   const sourceHeight = Math.max(1, Math.round(asset.canvas.height * RASTER_SCALE));
   const { data } = await sharp(buffer)
@@ -305,15 +307,14 @@ async function warpRaster(buffer, asset, deformation) {
     * Math.max(asset.canvas.width, asset.canvas.height) / 2;
   const margin = Math.ceil((maximumDisplacement + radialExpansion) * RASTER_SCALE) + 4;
   const outputWidth = sourceWidth + margin * 2;
-  const outputHeight = sourceHeight + margin * 2;
+  const outputHeight = sourceHeight + margin * 2 + (performanceRig && isTorso ? 155 : 0);
   const output = Buffer.alloc(outputWidth * outputHeight * 4);
   const origin = {
     x: asset.modelOrigin.x - margin / RASTER_SCALE,
     y: asset.modelOrigin.y - margin / RASTER_SCALE,
   };
-  const mapPoint = deformation.kind === "bone-chain"
-    ? nearestSegmentMapping
-    : closedCageMapping;
+  let mapPoint = isTorso ? nearestSegmentMapping : closedCageMapping;
+  if (performanceRig) mapPoint = isTorso ? longBody(deformation) : pocket(deformation);
   for (let y = 0; y < outputHeight; y += 1) {
     for (let x = 0; x < outputWidth; x += 1) {
       const destinationModel = {
@@ -345,7 +346,7 @@ async function warpRaster(buffer, asset, deformation) {
       .png()
       .toBuffer(),
     canvas: { width: outputWidth, height: outputHeight },
-    modelOrigin: origin,
+    modelOrigin: performanceRig && !isTorso ? { ...origin, y: origin.y - 26 } : origin,
     modelUnitsPerPixel: 1 / RASTER_SCALE,
     maximumDisplacement,
   };
@@ -360,6 +361,7 @@ async function deformRegisteredAsset({
   frame,
   grid,
   sampleNodeAtFrame,
+  performanceRig = false,
 }) {
   const configuration = READ_DEFORMATION_GROUPS[nodePath];
   if (!configuration) return null;
@@ -379,7 +381,7 @@ async function deformRegisteredAsset({
     )))
     : 0;
   if (maximumDisplacement <= MODEL_EPSILON && maximumRadiusDelta <= 1e-6) return null;
-  return warpRaster(buffer, asset, { ...controls, kind: configuration.kind });
+  return warpRaster(buffer, asset, { ...controls, kind: configuration.kind }, performanceRig);
 }
 
 export {

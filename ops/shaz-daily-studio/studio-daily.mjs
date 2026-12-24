@@ -8,7 +8,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
-import { planStoryWithAgent } from "./story-director.mjs";
+import { directStoryWithAgent } from "./acting-director.mjs";
 import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { NAME_CHECK_FILE, applySayAs, checkSpokenNames, formatNameWarnings, validateSayAs } from "./name-check.mjs";
@@ -1087,7 +1087,7 @@ function resolveStudioDeps(deps = {}) {
     compileDialogueText,
     sourceStoryMedia,
     synthesizeShazVoice,
-    planStory: planStoryWithAgent,
+    planStory: directStoryWithAgent,
     execute,
     resolveRunDirectory,
     pruneOldRuns: typeof deps.resolveRunDirectory === "function"
@@ -1333,7 +1333,6 @@ async function produceGroundedCandidateRun({
       const transcriptData = JSON.parse(await fs.readFile(transcriptPath, "utf8"));
       const directed = await d.planStory({
         runDirectory,
-        kitRoot: root,
         script,
         story: storyRecord,
         transcript: transcriptData,

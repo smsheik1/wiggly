@@ -71,6 +71,7 @@ test("the agent gets the photo sheet, every photo, the timed cut points and the 
   assert.ok(prompt.includes("police car outside the house"), "prompt carries what each photo was searched for");
   assert.match(prompt, /CUT 66 \(phrase end\)/);
   assert.match(prompt, /Never pick a photo by its file order/);
+  assert.doesNotMatch(prompt, /'acting'|'face'/, "Shaz's acting belongs to the acting director");
   assert.equal(options.agent, "agy");
   assert.equal(options.model, undefined, "agy default must not inherit judgeModel (claude-opus-5-6)");
   assert.equal(options.requireJson, true);
@@ -79,6 +80,7 @@ test("the agent gets the photo sheet, every photo, the timed cut points and the 
   const meta = await sharp(sheet).metadata();
   assert.ok(meta.width > 0 && meta.height > 0, "photo sheet was written");
   assert.equal(out.shots.length, 9);
+  assert.equal(out.performed, true);
   const saved = JSON.parse(await fs.readFile(path.join(runDirectory, "story-plan.json"), "utf8"));
   assert.equal(saved.schemaVersion, "shaz-story-plan-v1");
   const receipt = JSON.parse(await fs.readFile(path.join(runDirectory, "story-director-receipt.json"), "utf8"));

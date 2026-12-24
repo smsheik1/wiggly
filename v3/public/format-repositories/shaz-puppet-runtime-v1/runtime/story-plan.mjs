@@ -151,7 +151,8 @@ function deriveActingFromShots(shots) {
 
 /**
  * Checks a story plan against every hard rule. Supports both legacy shot-coupled plans and
- * decoupled 3-track plans (`shots` + `acting` + `face`). Returns normalized plan or throws StoryPlanError.
+ * decoupled 3-track plans (`shots` + `acting` + `face`). A plan with `performed: true` holds the shots only: Shaz's
+ * acting is its own file (performance.json, runtime/performance.mjs). Returns normalized plan or throws StoryPlanError.
  */
 export function validateStoryPlan(plan, {
   totalFrames,
@@ -168,7 +169,8 @@ export function validateStoryPlan(plan, {
     throw new StoryPlanError(["plan.shots must be a non-empty array"]);
   }
   const shots = plan.shots;
-  const hasDecoupledActing = plan.acting !== undefined;
+  const performed = plan.performed === true;
+  const hasDecoupledActing = !performed && plan.acting !== undefined;
   const cutPoints = buildCutPoints(words, totalFrames);
   const cutByFrame = new Map(cutPoints.map((p) => [p.frame, p]));
   const mediaSet = new Set(media);
@@ -221,7 +223,7 @@ export function validateStoryPlan(plan, {
       problems.push(`${label}.top must be {"type":"photo",...} or {"type":"card",...}`);
       return shot;
     }
-    if (!hasDecoupledActing || shot.pose !== undefined) {
+    if (!performed && (!hasDecoupledActing || shot.pose !== undefined)) {
       if (typeof shot.pose !== "string" || !approvedPoses.includes(shot.pose)) {
         problems.push(`${label}.pose '${shot.pose}' is not an approved pose (${approvedPoses.join(", ")})`);
       }
@@ -294,6 +296,22 @@ export function validateStoryPlan(plan, {
       if (a.media === b.media) problems.push(`shots[${i - 1}] and shots[${i}] show the same photo back to back`);
       if (a.motion === b.motion) problems.push(`shots[${i - 1}] and shots[${i}] use the same camera move '${a.motion}' back to back`);
     }
+  }
+
+  if (performed) {
+    if (problems.length > 0) throw new StoryPlanError(problems);
+    return {
+      schemaVersion: STORY_PLAN_SCHEMA,
+      totalFrames,
+      performed: true,
+      shots: normalizedShots.map((s, i) => ({
+        id: typeof s.id === "string" && s.id ? s.id : `shot-${String(i + 1).padStart(2, "0")}`,
+        startFrame: s.startFrame,
+        endFrameExclusive: s.endFrameExclusive,
+        top: s.top,
+        ...(typeof s.why === "string" ? { why: s.why.trim() } : {}),
+      })),
+    };
   }
 
   let normalizedActing;

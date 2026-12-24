@@ -4,12 +4,14 @@
 // paints it. Passive: it never chooses shots, photos or poses. Shaz is drawn only by renderRigFrame.
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import sharp from "./sharp.mjs";
 import { renderRigFrame } from "./rig-v2-renderer.mjs";
-import { renderKenBurnsFrame } from "./broll-renderer.mjs";
+import { prepareKenBurnsSource, renderKenBurnsFrame } from "./broll-renderer.mjs";
 import { CLOSEUP_LAYOUTS, CLOSEUP_LOOKS, headlinePopFrames, prepareChibiCloseup, resolveCloseup } from "./chibi-closeup.mjs";
 import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-choreography.mjs";
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
@@ -24,7 +26,9 @@ import { recipeFrameForShot } from "./pose-frames.mjs";
 import { buildLifeTrack, lifeKey, withLife } from "./life-layer.mjs";
 import { buildFaceTrack, faceKey, withFaceExpression } from "./face-layer.mjs";
 import { buildShotPoseTrack } from "./pose-continuity.mjs";
-import { buildMouthBounceTrack, withMouthBounce } from "./lipsync.mjs";
+import { buildMouthBounceTrack, parseCherryTsv, withMouthBounce } from "./lipsync.mjs";
+import { PERFORMANCE_FILE, buildPerformanceFrames, validatePerformance } from "./performance.mjs";
+import { PERFORMANCE_HEIGHT, PERFORMANCE_WIDTH, preparePerformance } from "./performance-rig.mjs";
 
 /**
  * The one place the vertical story framing lives (Rule 11: the rig keeps scale 1 and no offset;
@@ -51,6 +55,11 @@ export const STORY_LAYOUT = Object.freeze({
   popVolume: 0.6,
 });
 
+/** A performed Shaz leans and gestures more, so he stands a little smaller and lower to keep his hands and hair clear. */
+export const PERFORMANCE_LAYOUT = Object.freeze({
+  ...STORY_LAYOUT, shazHeight: 838, shazTopY: 900, shazCenterX: 560, rigWidth: PERFORMANCE_WIDTH, rigHeight: PERFORMANCE_HEIGHT,
+});
+
 const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 };
 export const STORY_PLAN_FILE = "story-plan.json";
 export const STORY_OUTPUT_FILE = "story.mp4";
@@ -59,6 +68,71 @@ export const STORY_REPORT_FILE = "story-render-report.json";
 export const STORY_ENCODE_ARGS = Object.freeze([
   "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "3200k", "-bufsize", "6400k", "-pix_fmt", "yuv420p",
 ]);
+
+// Parts drawn side by side are kept lossless and encoded once at the end with STORY_ENCODE_ARGS, so the finished
+// video is the same as one drawn in a single process: no extra quality loss and no seams between parts.
+const SEGMENT_ENCODE_ARGS = Object.freeze(["-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-pix_fmt", "yuv420p"]);
+const RUNNER_PATH = fileURLToPath(new URL("../runner.mjs", import.meta.url));
+const MIN_SEGMENT_FRAMES = 48;
+
+/** How many processes draw one video. Leaves cores and memory for everything else on the machine. */
+export function defaultStoryWorkers({ cores = os.availableParallelism(), memoryBytes = os.totalmem() } = {}) {
+  return Math.max(1, Math.min(6, Math.floor(cores * 0.6), Math.floor(memoryBytes / 2 ** 31)));
+}
+
+/** Splits [0, totalFrames) into back-to-back spans, one per worker. */
+export function planStorySegments(totalFrames, workers) {
+  const count = Math.max(1, Math.min(workers, Math.floor(totalFrames / MIN_SEGMENT_FRAMES)));
+  return Array.from({ length: count }, (_, i) => ({
+    fromFrame: Math.round((totalFrames * i) / count),
+    toFrame: Math.round((totalFrames * (i + 1)) / count),
+  }));
+}
+
+/** Draws every segment in its own process, then joins them into `outputPath`. Any failed part fails the render. */
+async function renderSegments({ runDirectory, segments, totalFrames, closeupLook, life, outputPath }) {
+  const dir = await fs.mkdtemp(path.join(runDirectory, ".story-segments-"));
+  const children = [];
+  try {
+    const parts = segments.map((seg, i) => ({ ...seg, file: path.join(dir, `part-${String(i).padStart(2, "0")}.mp4`) }));
+    await Promise.all(parts.map((part) => new Promise((resolve, reject) => {
+      // stdin stays open on purpose: the part stops itself when this process goes away (see runner.mjs).
+      const child = spawn(process.execPath, [
+        RUNNER_PATH, "render-story", `--run=${path.basename(runDirectory)}`, `--segment=${part.fromFrame}-${part.toFrame}`, `--out=${part.file}`,
+        ...(closeupLook ? [`--look=${closeupLook}`] : []), ...(life ? [] : ["--life=off"]),
+      ], { stdio: ["pipe", "ignore", "pipe"], env: { ...process.env, VIPS_CONCURRENCY: "1" } });
+      children.push(child);
+      child.stdin.on("error", () => {});
+      let err = "";
+      child.stderr.on("data", (d) => { err += d; });
+      child.on("error", reject);
+      child.on("close", (code, signal) => (code === 0
+        ? resolve()
+        : reject(new Error(`story frames ${part.fromFrame}-${part.toFrame} failed (${signal ?? code}): ${err.trim().slice(-600)}`))));
+    })));
+    const list = path.join(dir, "parts.txt");
+    await fs.writeFile(list, parts.map((p) => `file '${path.basename(p.file)}'\n`).join(""));
+    execFileSync("ffmpeg", [
+      "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-i", list, "-an", ...STORY_ENCODE_ARGS, outputPath,
+    ]);
+    const written = Number(execFileSync("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", outputPath,
+    ], { encoding: "utf8" }).trim());
+    if (written !== totalFrames) throw new Error(`story render joined ${written} frames, expected ${totalFrames}`);
+  } catch (err) {
+    await fs.rm(outputPath, { force: true }).catch(() => {});
+    throw err;
+  } finally {
+    for (const child of children) if (child.exitCode === null) child.kill();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** A picture as plain pixels, ready to composite. PNG round trips on every frame cost more than the drawing. */
+async function toPixels(image) {
+  const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+  return { input: data, raw: { width: info.width, height: info.height, channels: info.channels } };
+}
 
 /**
  * Where Shaz goes. Measured once from the neutral pose and then fixed for the whole video,
@@ -98,16 +172,41 @@ export async function prepareShazStage({ root, manifest, neutralPose, layout = S
   })).buffer;
   const { info: trim } = await sharp(await drawRig(neutralPose, 1, null)).trim().toBuffer({ resolveWithObject: true });
   const placement = computeShazPlacement(trim, layout);
-  const placeShaz = async (buf) => {
-    const scaled = await sharp(buf).resize(placement.scaledWidth, placement.scaledHeight).png().toBuffer();
+  return { drawRig, placement, placeShaz: shazPlacer(placement, layout), trim };
+}
+
+/** Scales a full rig picture (a buffer, or plain pixels as { input, raw }) and cuts it to the story frame. */
+function shazPlacer(placement, layout) {
+  return async (picture) => {
+    const source = Buffer.isBuffer(picture) ? sharp(picture) : sharp(picture.input, { raw: picture.raw });
+    const scaled = await toPixels(source.resize(placement.scaledWidth, placement.scaledHeight));
     const l = Math.max(0, -placement.left);
     const t = Math.max(0, -placement.top);
     const w = Math.min(placement.scaledWidth - l, layout.width - Math.max(0, placement.left));
     const h = Math.min(placement.scaledHeight - t, layout.height - Math.max(0, placement.top));
-    const piece = await sharp(scaled).extract({ left: l, top: t, width: w, height: h }).png().toBuffer();
-    return { input: piece, left: Math.max(0, placement.left), top: Math.max(0, placement.top) };
+    const piece = await toPixels(sharp(scaled.input, { raw: scaled.raw }).extract({ left: l, top: t, width: w, height: h }));
+    return { ...piece, left: Math.max(0, placement.left), top: Math.max(0, placement.top) };
   };
-  return { drawRig, placement, placeShaz, trim };
+}
+
+// The pose a performed Shaz is measured in: standing straight, arms down.
+const PERFORMANCE_NEUTRAL = Object.freeze({
+  m: 0, mh: 0, hr: 0, hy: 0, dy: 0, la: 4, lf: 4, lw: 0, ra: -26, rf: -4, rw: 0, gx: 0, gy: 0, by: 0.09, E: 1, P: 1, B: 9, L: 1, R: 1, M: 1,
+});
+
+/** Shaz acting (performance.json) through the same renderer: draw(g) gives frame g, placed in the story frame. */
+async function preparePerformedShaz({ root, runDirectory, manifest, plan, totalFrames, words, layout }) {
+  const file = path.join(runDirectory, PERFORMANCE_FILE);
+  if (!fsSync.existsSync(file)) throw new Error(`missing ${PERFORMANCE_FILE} in ${runDirectory}; the acting agent must write it first`);
+  const performance = validatePerformance(await readJson(file), { totalFrames, words, shots: plan.shots });
+  const { cues } = parseCherryTsv(await fs.readFile(path.join(runDirectory, "cherry-lipsync.tsv"), "utf8"), { totalFrames, fps: FPS });
+  const frames = buildPerformanceFrames({ moves: performance.moves, totalFrames, words, cues });
+  const shaz = preparePerformance({ root, manifest, frames: [...frames, PERFORMANCE_NEUTRAL] });
+  const neutral = await shaz.draw(totalFrames);
+  const { info: trim } = await sharp(neutral.input, { raw: neutral.raw }).trim().toBuffer({ resolveWithObject: true });
+  const placement = computeShazPlacement(trim, layout);
+  const place = shazPlacer(placement, layout);
+  return { placement, keyAt: shaz.keyAt, draw: async (g) => place(await shaz.draw(g)) };
 }
 
 /** Maps a point in the 2560x1440 rig frame to the 1080x1920 story frame. */
@@ -190,8 +289,10 @@ export function storyCaptionCues(words) {
 /**
  * preview = { fromFrame, toFrame, out }: draw only that span (plus its slice of the voice) into <run>/<out>,
  * through this same render path, so one shot can be checked without re-rendering the whole video.
+ * workers: how many processes draw the video (1 = this one only). The result is the same either way.
+ * segment = { fromFrame, toFrame, out }: internal, one worker's part (silent, lossless).
  */
-export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, preview = null, closeupLook = null, life = true }) {
+export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, preview = null, closeupLook = null, life = true, workers = defaultStoryWorkers(), segment = null }) {
   // life: natural eye blinks on top of poses (runtime/life-layer.mjs). Head/brow/hair offsets are disabled
   // because moving the head without the body/arms caused a bobblehead look (2026-12-09). Poses never mix.
   // closeupLook: show a chosen look instead of the date's (for trying looks out); unknown ids fail loudly.
@@ -218,14 +319,28 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
     closeupLayouts: Object.keys(CLOSEUP_LAYOUTS),
   });
 
+  const span = segment ?? preview;
+  if (span && !(Number.isInteger(span.fromFrame) && Number.isInteger(span.toFrame) && span.fromFrame >= 0 && span.fromFrame < span.toFrame && span.toFrame <= totalFrames)) {
+    throw new Error(`story frames ${span.fromFrame}-${span.toFrame} are outside this video (0-${totalFrames})`);
+  }
+  // Other processes find the run by its id in this kit, so custom layouts and runs kept elsewhere draw here.
+  const splittable = layout === STORY_LAYOUT
+    && path.resolve(runDirectory) === path.resolve(path.dirname(RUNNER_PATH), "agent-runs", path.basename(runDirectory));
+  const segments = span || !splittable ? [] : planStorySegments(totalFrames, workers);
+
+  // Performed plans get the performance framing, unless the caller asked for a layout of its own.
+  if (plan.performed && layout === STORY_LAYOUT) layout = PERFORMANCE_LAYOUT;
   const { width: W, height: H, seamY: SEAM } = layout;
   const neutralPose = v.registry.byId.get("neutral-listening");
-  const { drawRig, placement, placeShaz } = await prepareShazStage({ root, manifest: v.manifest, neutralPose, layout });
+  const performed = plan.performed
+    ? await preparePerformedShaz({ root, runDirectory, manifest: v.manifest, plan, totalFrames, words: transcript.words, layout })
+    : null;
+  const { drawRig, placement, placeShaz } = performed ?? await prepareShazStage({ root, manifest: v.manifest, neutralPose, layout });
 
   const background = path.join(root, "assets", "backgrounds", `${layout.backgroundId}.png`);
-  const bg = await sharp(background).extract(layout.backgroundCrop).resize(W, H).png().toBuffer();
-  const seam = await sharp({ create: { width: W, height: layout.seamHeight, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } } }).png().toBuffer();
-  const desk = await sharp(Buffer.from(generateStoryDeskSvg({ width: W, height: H - layout.deskTopY }))).png().toBuffer();
+  const bg = await toPixels(sharp(background).extract(layout.backgroundCrop).resize(W, H));
+  const seam = await toPixels(sharp({ create: { width: W, height: layout.seamHeight, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } } }));
+  const desk = await toPixels(sharp(Buffer.from(generateStoryDeskSvg({ width: W, height: H - layout.deskTopY }))));
   const shazBottom = placement.top + layout.rigHeight * placement.scale;
   if (shazBottom < layout.deskTopY + 8) {
     throw new Error(`Shaz's waist-up crop ends at y=${shazBottom.toFixed(0)}, above the desk (y=${layout.deskTopY}); it would show`);
@@ -246,7 +361,10 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
       const oriented = await sharp(file).rotate().png().toBuffer();
       const meta = await sharp(oriented).metadata();
       const win = photoWindow({ width: meta.width, height: meta.height }, top, layout);
-      photoCache.set(key, await sharp(oriented).extract(win).resize(srcW, srcH, { fit: "fill" }).png().toBuffer());
+      photoCache.set(key, await prepareKenBurnsSource({
+        sourceBuffer: await sharp(oriented).extract(win).resize(srcW, srcH, { fit: "fill" }).png().toBuffer(),
+        sourceWidth: srcW, sourceHeight: srcH,
+      }));
     }
     return photoCache.get(key);
   };
@@ -258,120 +376,138 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
     return closeupPainters.get(closeupLayout.id);
   };
 
-  // Encode straight from memory (no frame files on disk).
-  const silentPath = path.join(runDirectory, ".story-video.mp4");
-  const ffmpeg = spawn("ffmpeg", [
-    "-hide_banner", "-loglevel", "error", "-y",
-    "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(FPS), "-i", "pipe:0",
-    ...STORY_ENCODE_ARGS, silentPath,
-  ], { stdio: ["pipe", "ignore", "pipe"] });
-  let ffmpegErr = "";
-  ffmpeg.stderr.on("data", (d) => { ffmpegErr += d; });
-  const ffmpegDone = new Promise((resolve, reject) => {
-    ffmpeg.on("error", reject);
-    ffmpeg.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg failed (${code}): ${ffmpegErr.slice(0, 400)}`))));
-  });
-  let pipeError = null;
-  ffmpeg.stdin.on("error", (err) => { pipeError = err; });
-  const writeFrame = async (buf) => {
-    if (pipeError) throw pipeError;
-    if (!ffmpeg.stdin.write(buf)) await new Promise((resolve) => ffmpeg.stdin.once("drain", resolve));
-  };
-
-  const lifeTrack = life
-    ? buildLifeTrack({ words: transcript.words, totalFrames })
-    : null;
-  const faceTrack = buildFaceTrack(plan.face, totalFrames);
-  const mouthBounceTrack = buildMouthBounceTrack(v.lipSync.frameDrawings);
-  const poseTrack = buildShotPoseTrack({
-    shots: plan.shots,
-    acting: plan.acting,
-    registry: v.registry,
-    neutralPose,
-  });
-  const shazCache = new Map();
-  const capCache = new Map();
+  const silentPath = segment ? segment.out : path.join(runDirectory, ".story-video.mp4");
   let g = 0;
-  let closeupCount = 0;
-  try {
-    for (const shot of plan.shots) {
-      const durationFrames = shot.endFrameExclusive - shot.startFrame;
-      const pose = v.registry.byId.get(shot.pose) ?? neutralPose;
-      const schedule = shot.top.type === "card"
-        ? buildChibiSchedule({ routine: deriveChibiRoutine(shot.top.chibiPose, durationFrames), durationFrames })
-        : null;
-      const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
-      // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
-      const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, shotDurationFrames: durationFrames, fps: FPS }) : null;
-      // Each close-up gets a designed look and layout: the director's choice (top.closeup), else a look that
-      // rotates by day (and steps on within a video), so chibi never looks the same twice running.
-      const closeupChoice = schedule
-        ? resolveCloseup({ top: shot.top, runId: path.basename(runDirectory), closeupIndex: closeupCount++, forcedLook })
-        : null;
-      const painter = closeupChoice ? await closeupPainter(closeupChoice.layout) : null;
-      for (let f = 0; f < durationFrames; f += 1, g += 1) {
-        if (preview && (g < preview.fromFrame || g >= preview.toFrame)) continue;
-        let base = bg;
-        let layers = [];
-        if (schedule) {
-          // Different angle: the whole frame is the chibi close-up; big Shaz is off screen for this shot.
-          base = await painter.closeupFrame(shot, schedule[f], f, wordFrames, closeupChoice.look);
-        } else {
-          const mouth = v.lipSync.frameDrawings[g] ?? null;
-          const entry = poseTrack[g];
-          const faceNow = faceTrack[g] ?? null;
-          const lifeNow = lifeTrack?.[g] ?? null;
-          const bounceNow = mouthBounceTrack[g] ?? null;
-          const facedRuntime = faceNow ? withFaceExpression(entry.runtime, faceNow) : entry.runtime;
-          const livedRuntime = lifeNow ? withLife(facedRuntime, lifeNow) : facedRuntime;
-          const activePose = bounceNow
-            ? { ...entry.pose, poseRuntime: withMouthBounce(livedRuntime, bounceNow) }
-            : { ...entry.pose, poseRuntime: livedRuntime };
-          const key = `${entry.cacheKey}:${mouth ?? "src"}${faceKey(faceNow)}${lifeKey(lifeNow)}${bounceNow ? `|mb${bounceNow[0]}x${bounceNow[1]}` : ""}`;
-          if (!shazCache.has(key)) {
-            shazCache.set(key, await placeShaz(await drawRig(activePose, entry.frame, mouth)));
-            if (shazCache.size > 128) shazCache.delete(shazCache.keys().next().value);
-          }
-          const top = await renderKenBurnsFrame({
-            sourceBuffer: photo, sourceWidth: srcW, sourceHeight: srcH, targetWidth: W, targetHeight: SEAM,
-            motion: shot.top.motion, localFrame: f, durationFrames,
-          });
-          layers = [
-            shazCache.get(key),
-            { input: desk, left: 0, top: layout.deskTopY },
-            { input: top, left: 0, top: 0 },
-            { input: seam, left: 0, top: SEAM - layout.seamHeight },
-          ];
-        }
-        const ms = (g / FPS) * 1000;
-        const cueIndex = cues.findIndex((c) => ms >= c.startMs && ms < c.endMs);
-        if (cueIndex >= 0 && shotShowsCaptions(shot)) {
-          const cue = cues[cueIndex];
-          let wi = -1;
-          cue.words.forEach((w, i) => { if (ms >= w.startMs) wi = i; });
-          const ck = `${cueIndex}:${wi}`;
-          if (!capCache.has(ck)) {
-            capCache.set(ck, await renderSubtitlePhrase({ phraseWords: cue.words, activeWordIndex: wi }));
-            if (capCache.size > 64) capCache.delete(capCache.keys().next().value);
-          }
-          layers.push({ input: capCache.get(ck), left: 0, top: layout.captionTopY });
-        }
-        await writeFrame(await sharp(base).composite(layers).raw().toBuffer());
+  const drawHere = async () => {
+    // Encode straight from memory (no frame files on disk).
+    const ffmpeg = spawn("ffmpeg", [
+      "-hide_banner", "-loglevel", "error", "-y",
+      "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(FPS), "-i", "pipe:0",
+      ...(segment ? SEGMENT_ENCODE_ARGS : STORY_ENCODE_ARGS), silentPath,
+    ], { stdio: ["pipe", "ignore", "pipe"] });
+    let ffmpegErr = "";
+    ffmpeg.stderr.on("data", (d) => { ffmpegErr += d; });
+    const ffmpegDone = new Promise((resolve, reject) => {
+      ffmpeg.on("error", reject);
+      ffmpeg.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg failed (${code}): ${ffmpegErr.slice(0, 400)}`))));
+    });
+    let pipeError = null;
+    ffmpeg.stdin.on("error", (err) => { pipeError = err; });
+    const writeFrame = async (buf) => {
+      if (pipeError) throw pipeError;
+      if (!ffmpeg.stdin.write(buf)) await new Promise((resolve) => ffmpeg.stdin.once("drain", resolve));
+    };
+
+    const lifeTrack = life
+      ? buildLifeTrack({ words: transcript.words, totalFrames })
+      : null;
+    const faceTrack = performed ? null : buildFaceTrack(plan.face, totalFrames);
+    const mouthBounceTrack = performed ? null : buildMouthBounceTrack(v.lipSync.frameDrawings);
+    const poseTrack = performed ? null : buildShotPoseTrack({
+      shots: plan.shots,
+      acting: plan.acting,
+      registry: v.registry,
+      neutralPose,
+    });
+    const shazCache = new Map();
+    const shazPicture = async (key, draw) => {
+      if (!shazCache.has(key)) {
+        shazCache.set(key, await draw());
+        if (shazCache.size > 128) shazCache.delete(shazCache.keys().next().value);
       }
+      return shazCache.get(key);
+    };
+    const posedShaz = (frame) => {
+      const mouth = v.lipSync.frameDrawings[frame] ?? null;
+      const entry = poseTrack[frame];
+      const faceNow = faceTrack[frame] ?? null;
+      const lifeNow = lifeTrack?.[frame] ?? null;
+      const bounceNow = mouthBounceTrack[frame] ?? null;
+      const facedRuntime = faceNow ? withFaceExpression(entry.runtime, faceNow) : entry.runtime;
+      const livedRuntime = lifeNow ? withLife(facedRuntime, lifeNow) : facedRuntime;
+      const poseRuntime = bounceNow ? withMouthBounce(livedRuntime, bounceNow) : livedRuntime;
+      const key = `${entry.cacheKey}:${mouth ?? "src"}${faceKey(faceNow)}${lifeKey(lifeNow)}${bounceNow ? `|mb${bounceNow[0]}x${bounceNow[1]}` : ""}`;
+      return shazPicture(key, async () => placeShaz(await drawRig({ ...entry.pose, poseRuntime }, entry.frame, mouth)));
+    };
+    const capCache = new Map();
+    let closeupCount = 0;
+    try {
+      for (const shot of plan.shots) {
+        const durationFrames = shot.endFrameExclusive - shot.startFrame;
+        if (span && (shot.endFrameExclusive <= span.fromFrame || shot.startFrame >= span.toFrame)) {
+          g += durationFrames;
+          if (shot.top.type === "card") closeupCount += 1; // later close-ups keep the same rotating look
+          continue;
+        }
+        const schedule = shot.top.type === "card"
+          ? buildChibiSchedule({ routine: deriveChibiRoutine(shot.top.chibiPose, durationFrames), durationFrames })
+          : null;
+        const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
+        // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
+        const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, shotDurationFrames: durationFrames, fps: FPS }) : null;
+        // Each close-up gets a designed look and layout: the director's choice (top.closeup), else a look that
+        // rotates by day (and steps on within a video), so chibi never looks the same twice running.
+        const closeupChoice = schedule
+          ? resolveCloseup({ top: shot.top, runId: path.basename(runDirectory), closeupIndex: closeupCount++, forcedLook })
+          : null;
+        const painter = closeupChoice ? await closeupPainter(closeupChoice.layout) : null;
+        for (let f = 0; f < durationFrames; f += 1, g += 1) {
+          if (span && (g < span.fromFrame || g >= span.toFrame)) continue;
+          let base = null;
+          let layers = [];
+          if (schedule) {
+            // Different angle: the whole frame is the chibi close-up; big Shaz is off screen for this shot.
+            base = await painter.closeupFrame(shot, schedule[f], f, wordFrames, closeupChoice.look);
+          } else {
+            const shaz = performed ? await shazPicture(performed.keyAt(g), () => performed.draw(g)) : await posedShaz(g);
+            const top = await renderKenBurnsFrame({
+              prepared: photo, rawOutput: true, sourceWidth: srcW, sourceHeight: srcH, targetWidth: W, targetHeight: SEAM,
+              motion: shot.top.motion, localFrame: f, durationFrames,
+            });
+            layers = [
+              shaz,
+              { ...desk, left: 0, top: layout.deskTopY },
+              { input: top.data, raw: top.raw, left: 0, top: 0 },
+              { ...seam, left: 0, top: SEAM - layout.seamHeight },
+            ];
+          }
+          const ms = (g / FPS) * 1000;
+          const cueIndex = cues.findIndex((c) => ms >= c.startMs && ms < c.endMs);
+          if (cueIndex >= 0 && shotShowsCaptions(shot)) {
+            const cue = cues[cueIndex];
+            let wi = -1;
+            cue.words.forEach((w, i) => { if (ms >= w.startMs) wi = i; });
+            const ck = `${cueIndex}:${wi}`;
+            if (!capCache.has(ck)) {
+              capCache.set(ck, await renderSubtitlePhrase({ phraseWords: cue.words, activeWordIndex: wi }));
+              if (capCache.size > 64) capCache.delete(capCache.keys().next().value);
+            }
+            layers.push({ input: capCache.get(ck), left: 0, top: layout.captionTopY });
+          }
+          await writeFrame(await (base ? sharp(base) : sharp(bg.input, { raw: bg.raw })).composite(layers).raw().toBuffer());
+        }
+      }
+    } catch (err) {
+      ffmpeg.stdin.end();
+      await ffmpegDone.catch(() => {});
+      await fs.rm(silentPath, { force: true }).catch(() => {});
+      throw err;
     }
-  } catch (err) {
     ffmpeg.stdin.end();
-    await ffmpegDone.catch(() => {});
-    await fs.rm(silentPath, { force: true }).catch(() => {});
-    throw err;
+    try {
+      await ffmpegDone;
+    } catch (err) {
+      await fs.rm(silentPath, { force: true }).catch(() => {});
+      throw err;
+    }
+  };
+  if (segments.length > 1) {
+    await renderSegments({ runDirectory, segments, totalFrames, closeupLook, life, outputPath: silentPath });
+    g = totalFrames;
+  } else {
+    await drawHere();
   }
-  ffmpeg.stdin.end();
-  try {
-    await ffmpegDone;
-  } catch (err) {
-    await fs.rm(silentPath, { force: true }).catch(() => {});
-    throw err;
-  }
+  if (segment) return { outputPath: silentPath, report: { status: "segment", ...segment }, plan };
   if (preview) {
     const out = path.join(runDirectory, preview.out);
     const from = preview.fromFrame / FPS;
@@ -428,10 +564,12 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
     planSha256: await sha256(planPath),
     outputSha256: await sha256(outputPath),
     totalFrames,
+    workers: Math.max(1, segments.length),
     durationSeconds: Number(videoSeconds.toFixed(3)),
     shots: plan.shots.length,
     photosUsed: new Set(plan.shots.filter((s) => s.top.type === "photo").map((s) => s.top.media)).size,
     photosAvailable: media.length,
+    ...(performed ? { performanceSha256: await sha256(path.join(runDirectory, PERFORMANCE_FILE)) } : {}),
     placement,
     layout,
   };

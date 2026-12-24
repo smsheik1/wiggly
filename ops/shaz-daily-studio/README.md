@@ -33,6 +33,11 @@ it shows a Mac notification instead. It does not re-run the batch. Check by hand
 
 - Shots are planned by the active host agent (`story-director.mjs`, `askActiveAgent`) — no Jev, no TypeSafe key.
   If the agent is unreachable the run stops loudly (Rule 12); there is no fallback director.
+- Shaz's acting is planned right after, by the same agent (`acting-director.mjs` -> `performance.json`): per phrase, what
+  he is doing to the viewer, then a move, hands, lean and face from the tested vocabulary in the kit's
+  `runtime/performance.mjs`. That file also holds the hard rules (one feeling per phrase, serious moments 3.5s at most,
+  happy ending, hands in frame). It sees the last four videos' acting so it does not repeat them.
+- `render-story` splits the frames across CPU cores (`--workers=1` turns that off; the picture is the same).
 - The kit renders the vertical layout B video directly (`runner.mjs render-story` -> `story.mp4`, copied to
   `final-vertical.mp4`). There is no letterbox step. Captions show spoken numbers as digits.
 - The headline is not burned into the video: it leads the post text (headline, blank line, spoken script).

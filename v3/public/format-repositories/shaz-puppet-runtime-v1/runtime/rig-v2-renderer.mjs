@@ -43,6 +43,7 @@ const ELEMENT_ASSET_IDS = Object.freeze({
   Strings: "strings",
 });
 
+const SHAZ_COLLAR_COLOR = Object.freeze({ r: 255, g: 170, b: 153, alpha: 255 });
 const SHAZ_SKIN_COLOR = Object.freeze({ r: 255, g: 187, b: 152, alpha: 255 });
 const SHAZ_EYELID_COLOR = Object.freeze({ r: 226, g: 128, b: 91, alpha: 255 });
 const SHAZ_HOODIE_COLOR = Object.freeze({ r: 237, g: 113, b: 111, alpha: 255 });
@@ -592,7 +593,7 @@ async function createRoundEyeEnvelope(image) {
   };
 }
 
-async function clipPupilInsideEyeSclera(pupil, eye, width, height) {
+async function clipPupilInsideEyeSclera(pupil, eye, width, height, performanceRig = false) {
   const [pupilRaw, eyeRaw] = await Promise.all([
     sharp(pupil).ensureAlpha().raw().toBuffer(),
     sharp(eye).ensureAlpha().raw().toBuffer(),
@@ -607,6 +608,13 @@ async function clipPupilInsideEyeSclera(pupil, eye, width, height) {
       continue;
     }
     const minChannel = Math.min(eyeRaw[offset], eyeRaw[offset + 1], eyeRaw[offset + 2]);
+    if (performanceRig) {
+      // Keep the pupil solid across the grey edge of the eye white, but never over the lid or skin (coloured pixels).
+      const spread = Math.max(eyeRaw[offset], eyeRaw[offset + 1], eyeRaw[offset + 2]) - minChannel;
+      const factor = spread < 12 ? Math.min(1, minChannel / 18) * (eyeAlpha / 255) : 0;
+      clipped[offset + 3] = Math.round(clipped[offset + 3] * factor);
+      continue;
+    }
     if (minChannel <= 180) {
       clipped[offset + 3] = 0;
       continue;
@@ -854,6 +862,7 @@ async function renderRigFrame({
   propCache = new Map(),
   includeLayerBuffers = false,
   mouthDrawing = null,
+  performanceRig = false,
 }) {
   if (manifest.schemaVersion !== "harmony-xstage-runtime-v1") {
     throw new Error(`unsupported manifest schema ${manifest.schemaVersion}`);
@@ -945,13 +954,13 @@ async function renderRigFrame({
     const isHeadBase = nodePath.endsWith("/Head_Base") && variant === "main";
     const restoresForeheadShade = isHeadBase && ["1", "3"].includes(String(drawing.drawing));
     if (nodePath.endsWith("/Collar") && variant === "main") {
-      const derivedKey = `derived:${path.join(assetRoot, filename)}:skin-fill`;
+      const derivedKey = `derived:${path.join(assetRoot, filename)}:${performanceRig ? "collar" : "skin"}-fill`;
       if (!assetCache.has(derivedKey)) {
         assetCache.set(derivedKey, fillEnclosedOutline(
           asset.buffer,
           asset.canvas.width,
           asset.canvas.height,
-          SHAZ_SKIN_COLOR,
+          performanceRig ? SHAZ_COLLAR_COLOR : SHAZ_SKIN_COLOR,
         ));
       }
       renderBuffer = await assetCache.get(derivedKey);
@@ -1020,6 +1029,7 @@ async function renderRigFrame({
           frame,
           grid: fieldGridForManifest(manifest),
           sampleNodeAtFrame: poseRuntime?.sampleNodeAtFrame,
+          performanceRig,
         }));
       }
       deformation = await assetCache.get(derivedKey);
@@ -1218,6 +1228,7 @@ async function renderRigFrame({
         eye.input,
         outputWidth,
         outputHeight,
+        performanceRig,
       );
       pupil.compositeRole = `pupil-clipped-to-${side.toLowerCase()}-sclera`;
     }
