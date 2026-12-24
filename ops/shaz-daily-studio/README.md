@@ -61,7 +61,7 @@ question predicts views overall.
 
 Every video gets a different room (`rooms.mjs`). The writer picks the best fit from the eight rooms unseen for longest
 (seasonal ones first), so with about 20 rooms none comes back within 12 days. The art is not in this public repo: it lives in
-`~/.wiggly/shaz-daily-studio/rooms/` as 1080x860 pictures plus `rooms.json`. To add a room, drop in a picture and add a
+`~/.wiggly/shaz-daily-studio/rooms/` as 1080x1060 pictures plus `rooms.json`. To add a room, drop in a picture and add a
 line. The chosen room is `roomId` in `script.json`, copied to `room.png` in the run folder, which `render-story` draws.
 
 ## Names (`name-voice.mjs`)

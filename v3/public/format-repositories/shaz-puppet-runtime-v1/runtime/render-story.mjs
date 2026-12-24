@@ -15,7 +15,6 @@ import { prepareKenBurnsSource, renderKenBurnsFrame } from "./broll-renderer.mjs
 import { CLOSEUP_LAYOUTS, CLOSEUP_LOOKS, headlinePopFrames, prepareChibiCloseup, resolveCloseup } from "./chibi-closeup.mjs";
 import { buildChibiSchedule, deriveChibiRoutine, CHIBI_HOLDS } from "./chibi-choreography.mjs";
 import { PERFORMANCE_STAGE_VIEW } from "./render-sequence.mjs";
-import { generateStoryDeskSvg } from "./studio-staging.mjs";
 import { groupWordsIntoCues, renderSubtitlePhrase } from "./captions.mjs";
 import { numeralizeCaptionWords } from "./caption-numbers.mjs";
 import { assertScriptAligned } from "./script-alignment.mjs";
@@ -33,7 +32,7 @@ import { PERFORMANCE_HEIGHT, PERFORMANCE_WIDTH, preparePerformance } from "./per
 /**
  * The one place the vertical story framing lives (Rule 11: the rig keeps scale 1 and no offset;
  * all framing happens here, after the rig is drawn).
- * Checked against the YouTube Shorts overlay: the mouth stays above the channel name (y ~1340)
+ * Clear of the YouTube Shorts overlay: the mouth stays above the channel name (y ~1498)
  * and the face stays clear of the like/comment column on the right (x > ~930).
  */
 export const STORY_LAYOUT = Object.freeze({
@@ -41,12 +40,11 @@ export const STORY_LAYOUT = Object.freeze({
   height: 1920,
   seamY: 860, // photo fills y 0 -> 860
   seamHeight: 8,
-  shazHeight: 870, // Shaz's visible height (neutral pose); 960 put the open mouth on the channel name
+  shazHeight: 1060, // top of his hair to his waist, where the drawing is cut off: that cut must land below the video
   shazCenterX: 540,
   shazTopY: 868,
   captionTopY: 765, // caption strip (200px tall) sits across the seam
   captionHeight: 200,
-  deskTopY: 1720, // studio desk across the bottom; Shaz's waist-up crop ends behind it
   backgroundId: "living-room",
   backgroundCrop: { left: 1312, top: 0, width: 1215, height: 2160 },
   rigWidth: 2560,
@@ -55,9 +53,9 @@ export const STORY_LAYOUT = Object.freeze({
   popVolume: 0.6,
 });
 
-/** A performed Shaz leans and gestures more, so he stands a little smaller and lower to keep his hands and hair clear. */
+/** A performed Shaz leans and gestures more, so he stands a little lower to keep his hands and hair clear of the photo. */
 export const PERFORMANCE_LAYOUT = Object.freeze({
-  ...STORY_LAYOUT, shazHeight: 838, shazTopY: 900, shazCenterX: 560, rigWidth: PERFORMANCE_WIDTH, rigHeight: PERFORMANCE_HEIGHT,
+  ...STORY_LAYOUT, shazHeight: 1044, shazTopY: 885, shazCenterX: 560, rigWidth: PERFORMANCE_WIDTH, rigHeight: PERFORMANCE_HEIGHT,
 });
 
 const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 };
@@ -247,11 +245,11 @@ export function storyPhotoSource(runDirectory, media) {
   return path.join(runDirectory, media);
 }
 
-/** A run may bring its own room behind Shaz: <run>/room.png, exactly the visible band between the seam and the desk. */
+/** A run may bring its own room behind Shaz: <run>/room.png, everything from the seam to the bottom of the video. */
 export const STORY_ROOM_FILE = "room.png";
 export const STORY_ROOM_SIZE = Object.freeze({
   width: STORY_LAYOUT.width,
-  height: STORY_LAYOUT.deskTopY - STORY_LAYOUT.seamY,
+  height: STORY_LAYOUT.height - STORY_LAYOUT.seamY,
 });
 
 /** The full frame behind Shaz: the run's own room, or the layout's registered background. */
@@ -262,7 +260,7 @@ export async function storyBackground({ root, runDirectory, layout }) {
     return sharp(path.join(root, "assets", "backgrounds", `${layout.backgroundId}.png`)).extract(layout.backgroundCrop).resize(W, H);
   }
   const { width, height } = await sharp(room).metadata();
-  const want = { width: W, height: layout.deskTopY - layout.seamY };
+  const want = { width: W, height: H - layout.seamY };
   if (width !== want.width || height !== want.height) {
     throw new Error(`${STORY_ROOM_FILE} is ${width}x${height}; the room behind Shaz must be ${want.width}x${want.height}`);
   }
@@ -364,10 +362,9 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
 
   const bg = await toPixels(await storyBackground({ root, runDirectory, layout }));
   const seam = await toPixels(sharp({ create: { width: W, height: layout.seamHeight, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } } }));
-  const desk = await toPixels(sharp(Buffer.from(generateStoryDeskSvg({ width: W, height: H - layout.deskTopY }))));
   const shazBottom = placement.top + layout.rigHeight * placement.scale;
-  if (shazBottom < layout.deskTopY + 8) {
-    throw new Error(`Shaz's waist-up crop ends at y=${shazBottom.toFixed(0)}, above the desk (y=${layout.deskTopY}); it would show`);
+  if (shazBottom < H + 4) {
+    throw new Error(`Shaz's waist-up drawing ends at y=${shazBottom.toFixed(0)}, above the bottom of the video (y=${H}); it would show`);
   }
   const spokenWords = captionWords({ transcript, script });
   const cues = storyCaptionCues(spokenWords);
@@ -490,7 +487,6 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
             });
             layers = [
               shaz,
-              { ...desk, left: 0, top: layout.deskTopY },
               { input: top.data, raw: top.raw, left: 0, top: 0 },
               { ...seam, left: 0, top: SEAM - layout.seamHeight },
             ];

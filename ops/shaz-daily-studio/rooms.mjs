@@ -1,7 +1,7 @@
 // The room behind Shaz changes every video, so the feed never looks like the same video twice (2026-12-23).
 //
 // The art lives on this Mac, not in the public repo: ~/.wiggly/shaz-daily-studio/rooms/<id>.png plus rooms.json,
-// a list of { id, about, months? }. To add a room: drop in a 1080x860 picture and add one line to rooms.json.
+// a list of { id, about, months? }. To add a room: drop in a 1080x1060 picture and add one line to rooms.json.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { getDefaultLedgerPath, getDefaultStudioHome } from "./content-ledger.mjs";
