@@ -258,17 +258,27 @@ async function readJsonIfExists(file) {
   }
 }
 
+/** How Shaz opened and closed the video, and when his mood first flipped, to compare with average watch time later. */
+function actingFacts(performance) {
+  const moves = performance?.moves;
+  if (!Array.isArray(moves) || !moves.length) return null;
+  const pose = (m) => `${m.hands}/${m.face}`;
+  const turn = moves.find((m) => m.face !== moves[0].face);
+  return { opens: pose(moves[0]), turnsTo: turn ? pose(turn) : null, turnFrame: turn?.at ?? null, closes: pose(moves.at(-1)) };
+}
+
 /**
  * What kind of video a run was: story area, franchise, hook style and length.
  * Read from the run folder while it still exists (folders are pruned after a week),
  * so post-stats.json keeps it for the "what worked lately" note. Unknown stays null.
  */
 export async function readRunFacts(runDir) {
-  const [story, script, storyRender, legacyRender] = await Promise.all([
+  const [story, script, storyRender, legacyRender, performance] = await Promise.all([
     readJsonIfExists(path.join(runDir, "story.json")).catch(() => null),
     readJsonIfExists(path.join(runDir, "script.json")).catch(() => null),
     readJsonIfExists(path.join(runDir, "story-render-report.json")).catch(() => null),
     readJsonIfExists(path.join(runDir, "render-report.json")).catch(() => null),
+    readJsonIfExists(path.join(runDir, "performance.json")).catch(() => null),
   ]);
   const render = storyRender ?? legacyRender;
   const facts = {
@@ -278,6 +288,12 @@ export async function readRunFacts(runDir) {
     lengthSeconds: typeof render?.durationSeconds === "number" && Number.isFinite(render.durationSeconds)
       ? Math.round(render.durationSeconds * 10) / 10
       : null,
+    // How the story was ranked, so tools/check-ranking.mjs can test the ranking against real views.
+    ratings: story?.ratings && typeof story.ratings === "object" ? story.ratings : null,
+    // Which room was behind Shaz, so rooms.mjs does not repeat it soon.
+    room: typeof script?.roomId === "string" ? script.roomId : null,
+    acting: actingFacts(performance),
+    newsrooms: typeof story?.newsrooms === "number" ? story.newsrooms : null,
   };
   return facts;
 }
@@ -386,7 +402,11 @@ export async function refreshPostStats({
       area: keep("area"),
       franchise: keep("franchise"),
       hookStyle: keep("hookStyle"),
+      room: keep("room"),
+      acting: keep("acting"),
       lengthSeconds: keep("lengthSeconds"),
+      ratings: keep("ratings"),
+      newsrooms: keep("newsrooms"),
       channels: channelRecords,
     });
   }

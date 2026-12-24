@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { MemoryFilmLedger, type Storyboard } from "../features/mcp/film-ledger";
+import { assertStudioInstalled, bundledStudiosRoot } from "../features/mcp/draft-worker";
 import { advanceRender, dueStage } from "../features/mcp/render-stage";
 
-const defaultStudioParent = "/Users/shaz/Projects/wiggly-my-pixar-story-studio/public/format-repositories";
-const studioParent = process.env.WIGGLY_FORMAT_STUDIOS || (existsSync(defaultStudioParent) ? defaultStudioParent : path.resolve(process.cwd(), "../studios"));
-const studioRoot = path.join(studioParent, "my-pixar-story-v2");
-if (existsSync(studioRoot)) {
-  process.env.WIGGLY_FORMAT_STUDIOS = studioParent;
-}
+// The studio ships inside the repo at studios/. WIGGLY_FORMAT_STUDIOS may point at another copy.
+const studioParent = process.env.WIGGLY_FORMAT_STUDIOS || bundledStudiosRoot();
+process.env.WIGGLY_FORMAT_STUDIOS = studioParent;
+const studioRoot = assertStudioInstalled("my-pixar-story", studioParent).directory;
 
 const storyboard: Storyboard = {
   format: "my-pixar-story",
@@ -35,7 +33,6 @@ function createRunningJob(accountId = "test_user") {
 }
 
 test("dueStage self-heals a job falsely marked awaiting-approval when pictures are missing", async () => {
-  if (!existsSync(studioRoot)) return;
   const stateWithMissingPics = {
     status: "awaiting-approval",
     passed: {
@@ -61,7 +58,6 @@ test("dueStage self-heals a job falsely marked awaiting-approval when pictures a
 });
 
 test("dueStage respects awaiting-approval when all asset pictures are ready", async () => {
-  if (!existsSync(studioRoot)) return;
   const stateWithReadyPics = {
     status: "awaiting-approval",
     passed: {
@@ -90,7 +86,6 @@ test("dueStage respects awaiting-approval when all asset pictures are ready", as
 });
 
 test("advanceRender halts at status: 'failed' when still rendering fails, never entering awaiting-approval", async () => {
-  if (!existsSync(studioRoot)) return;
   const runDir = path.join(tmpdir(), `wiggly-render-halt-${Date.now()}`);
   await mkdir(path.join(runDir, "outputs"), { recursive: true });
   await mkdir(path.join(runDir, "assets"), { recursive: true });
@@ -146,7 +141,6 @@ test("advanceRender halts at status: 'failed' when still rendering fails, never 
 });
 
 test("advanceRender removes checkpoint.json on fresh render passes but preserves it on resume", async () => {
-  if (!existsSync(studioRoot)) return;
   const runDir = path.join(tmpdir(), `wiggly-checkpoint-${Date.now()}`);
   const checkpointFile = path.join(runDir, "outputs", "checkpoint.json");
   const destFile = path.join(runDir, "assets", "Image 1-c1.png");
@@ -207,7 +201,6 @@ test("advanceRender removes checkpoint.json on fresh render passes but preserves
 });
 
 test("dueStage requires hero props when present in state.heroProps", async () => {
-  if (!existsSync(studioRoot)) return;
   const stateWithHeroProp = {
     status: "running",
     passed: {
@@ -240,7 +233,6 @@ test("dueStage requires hero props when present in state.heroProps", async () =>
 });
 
 test("advanceRender with resume transitions status to 'running' and clears pendingApproval on approval", async () => {
-  if (!existsSync(studioRoot)) return;
   const runDir = path.join(tmpdir(), `wiggly-resume-pass-${Date.now()}`);
   await mkdir(path.join(runDir, "outputs"), { recursive: true });
   await mkdir(path.join(runDir, "assets"), { recursive: true });

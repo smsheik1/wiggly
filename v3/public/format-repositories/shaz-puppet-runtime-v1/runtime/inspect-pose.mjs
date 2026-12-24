@@ -347,6 +347,7 @@ function armCompositeValid(layers, recipe = {}, frame = null) {
     const acceptedRole = new Set([
         `hand-matted-to-${side.toLowerCase()}-sleeve`,
         `overlay-hand-matted-to-${side.toLowerCase()}-sleeve`,
+        "overlay-hand-front",
       ]).has(handLayer.compositeRole)
       || handLayer.compositeRole === "authored-open-hand-cuff";
     if (handLayer.cuffOwner !== side || !acceptedRole) return false;

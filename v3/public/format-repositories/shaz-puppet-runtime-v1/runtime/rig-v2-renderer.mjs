@@ -43,10 +43,10 @@ const ELEMENT_ASSET_IDS = Object.freeze({
   Strings: "strings",
 });
 
+// Light hoodie band shared by the torso stripe and the rolled collar.
+const SHAZ_COLLAR_COLOR = Object.freeze({ r: 255, g: 170, b: 153, alpha: 255 });
 const SHAZ_SKIN_COLOR = Object.freeze({ r: 255, g: 187, b: 152, alpha: 255 });
 const SHAZ_EYELID_COLOR = Object.freeze({ r: 226, g: 128, b: 91, alpha: 255 });
-// Light hoodie band shared by the torso stripe and the rolled collar.
-const SHAZ_HOODIE_LIGHT_COLOR = Object.freeze({ r: 255, g: 170, b: 153, alpha: 255 });
 const SHAZ_HOODIE_COLOR = Object.freeze({ r: 237, g: 113, b: 111, alpha: 255 });
 const OUTLINE_ALPHA_THRESHOLD = 24;
 // Match the 18px 1280x720 forehead-shade expansion (asset scale 0.192) in model-asset space
@@ -594,7 +594,7 @@ async function createRoundEyeEnvelope(image) {
   };
 }
 
-async function clipPupilInsideEyeSclera(pupil, eye, width, height) {
+async function clipPupilInsideEyeSclera(pupil, eye, width, height, performanceRig = false) {
   const [pupilRaw, eyeRaw] = await Promise.all([
     sharp(pupil).ensureAlpha().raw().toBuffer(),
     sharp(eye).ensureAlpha().raw().toBuffer(),
@@ -609,6 +609,13 @@ async function clipPupilInsideEyeSclera(pupil, eye, width, height) {
       continue;
     }
     const minChannel = Math.min(eyeRaw[offset], eyeRaw[offset + 1], eyeRaw[offset + 2]);
+    if (performanceRig) {
+      // Keep the pupil solid across the grey edge of the eye white, but never over the lid or skin (coloured pixels).
+      const spread = Math.max(eyeRaw[offset], eyeRaw[offset + 1], eyeRaw[offset + 2]) - minChannel;
+      const factor = spread < 12 ? Math.min(1, minChannel / 18) * (eyeAlpha / 255) : 0;
+      clipped[offset + 3] = Math.round(clipped[offset + 3] * factor);
+      continue;
+    }
     if (minChannel <= 180) {
       clipped[offset + 3] = 0;
       continue;
@@ -856,6 +863,7 @@ async function renderRigFrame({
   propCache = new Map(),
   includeLayerBuffers = false,
   mouthDrawing = null,
+  performanceRig = false,
 }) {
   if (manifest.schemaVersion !== "harmony-xstage-runtime-v1") {
     throw new Error(`unsupported manifest schema ${manifest.schemaVersion}`);
@@ -953,7 +961,7 @@ async function renderRigFrame({
           asset.buffer,
           asset.canvas.width,
           asset.canvas.height,
-          SHAZ_HOODIE_LIGHT_COLOR,
+          SHAZ_COLLAR_COLOR,
         ));
       }
       renderBuffer = await assetCache.get(derivedKey);
@@ -1022,6 +1030,7 @@ async function renderRigFrame({
           frame,
           grid: fieldGridForManifest(manifest),
           sampleNodeAtFrame: poseRuntime?.sampleNodeAtFrame,
+          performanceRig,
         }));
       }
       deformation = await assetCache.get(derivedKey);
@@ -1182,7 +1191,18 @@ async function renderRigFrame({
       if (sleeveOverlay) sleeveOverlay.consumed = true;
     }
     if (hand && sleeve) {
-      if (String(hand.drawing.drawing) !== "2") {
+      const handPegPath = hand.nodePath.replace(/\/[^/]+$/, `/${side}_Hand-P`);
+      const handPegNode = nodes.get(handPegPath)
+        ?? [...nodes.values()].find((candidate) => candidate.name === `${side}_Hand-P`);
+      const handPegSample = handPegNode
+        ? (poseRuntime ? poseRuntime.sampleNodeAtFrame(handPegNode, columns, frame) : sampleNode(handPegNode, columns, frame))
+        : null;
+      const handZ = Number(handPegSample?.attrs?.position?.attr3dpath?.[2] ?? handPegSample?.attrs?.position?.z ?? 0);
+      // Artist front-cuff hands sit at z >= +0.0594 (Ep05 c1, present, point-at-screen, shrug).
+      // Mid-transition anticipation frames can drift past 0 (e.g. +0.0209 on excited-celebration f2),
+      // so require z > 0.04 to keep tucked hip hands matted behind the sleeve.
+      const isFrontCuffHand = String(hand.drawing.drawing) === "2" || handZ > 0.04;
+      if (!isFrontCuffHand) {
         hand.input = await clipHandBehindSleeve(
           hand.input,
           sleeve.input,
@@ -1195,16 +1215,10 @@ async function renderRigFrame({
       }
       hand.cuffOwner = side;
     }
-    // OL_Hand is the rig's authored front-palm channel for the left wrist.
-    // Its cuff ownership comes from recovered rig topology, not a recipe flag.
-    if (overlayHand && sleeve && side === "Left") {
-      overlayHand.input = await clipHandBehindSleeve(
-        overlayHand.input,
-        sleeve.input,
-        outputWidth,
-        outputHeight,
-      );
-      overlayHand.compositeRole = `overlay-hand-matted-to-${side.toLowerCase()}-sleeve`;
+    // OL_Hand ("Overlay Hand") wires into Shaz_Head in front of Body_Group/Left_Forearm
+    // with no cutter in Harmony. Never matte it behind the sleeve or curled fingers vanish.
+    if (overlayHand && side === "Left") {
+      overlayHand.compositeRole = "overlay-hand-front";
       overlayHand.cuffOwner = side;
     }
     const eye = layers.find((layer) => layer.nodePath.endsWith(`/${side}_Eye`) && layer.variant === "main");
@@ -1215,6 +1229,7 @@ async function renderRigFrame({
         eye.input,
         outputWidth,
         outputHeight,
+        performanceRig,
       );
       pupil.compositeRole = `pupil-clipped-to-${side.toLowerCase()}-sclera`;
     }

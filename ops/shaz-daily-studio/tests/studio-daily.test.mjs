@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
-import { STORY_AREAS } from "../newsmcp.mjs";
+import { STORY_AREAS, STORY_SEARCHES, writerCallOptions } from "../newsmcp.mjs";
 
 import { loadLedger, recordTopic } from "../content-ledger.mjs";
 import { CandidateSkipError } from "../errors.mjs";
@@ -122,6 +122,8 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
       performanceNote: "WHAT WORKED LATELY: (test note)",
       deps: {
         newsMcpApiKey: "test-key",
+        waitFn: async () => {},
+        loadLearnedWeights: async () => ({ gaming: 2, known: 1, wild: 1, mine: 0, fight: 0 }),
         fetchFn: async () => (newsMcpCalls += 1, {
           ok: true,
           json: async () => ({
@@ -132,7 +134,9 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
             ],
           }),
         }),
-        askAgentFn: async (_prompt, opts) => {
+        askAgentFn: async (prompt, opts) => {
+          // Rated first (Switch sales 5 points, headset pricing 9), then picked.
+          if (prompt.startsWith("Rate these news stories")) return { rows: [[1, 1, 3, 0, 0, 0], [2, 3, 2, 1, 1, 1]] };
           capturedAgentOpts = opts;
           return {
             picks: [
@@ -144,10 +148,13 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
       },
     });
 
-    assert.equal(capturedAgentOpts.agent, "agy");
+    assert.equal(capturedAgentOpts.agent, "claude");
+    assert.equal(capturedAgentOpts.model, "claude-opus-5-6", "the picker uses the pinned writer model");
+    assert.equal(capturedAgentOpts.isolated, true);
     assert.equal(capturedAgentOpts.requireJson, true);
     assert.deepEqual(picks.map((p) => p.topic.eventId), ["evt_new_b", "evt_new_a"]);
-    assert.equal(newsMcpCalls, STORY_AREAS.length, "one NewsMCP search per story area");
+    assert.equal(newsMcpCalls, STORY_AREAS.length * STORY_SEARCHES.length, "every search runs for every story area");
+    assert.equal(picks[0].topic.score, 9, "the score travels with the story so it can be checked against views later");
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
@@ -252,10 +259,15 @@ test("runDailyBatch alerts Telegram & stops on 0 fresh stories or AgentUnavailab
   }
 });
 
-test("loadStudioConfig reads directorAgent and studio.config.json uses agy", async () => {
+test("loadStudioConfig reads directorAgent and studio.config.json pins claude and its models", async () => {
   const cfg = await loadStudioConfig(DEFAULT_CONFIG_PATH);
-  assert.equal(cfg.directorAgent, "agy");
-  assert.equal(cfg.directorModel, null);
+  assert.equal(cfg.directorAgent, "claude");
+  // Pinned on purpose: an unset model silently follows whatever the CLI default is that day.
+  assert.equal(cfg.directorModel, "claude-opus-5-6");
+  assert.equal(cfg.writerModel, "claude-opus-5-6");
+  assert.equal(cfg.writerEffort, "high");
+  assert.equal(cfg.pickMode, "ai-now");
+  assert.equal(cfg.scriptFlow, "single");
   assert.ok(STORY_RENDER_TIMEOUT_MS >= 900_000, "render-story timeout must exceed 5 minutes");
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-cfg-test-"));
   try {
@@ -263,7 +275,7 @@ test("loadStudioConfig reads directorAgent and studio.config.json uses agy", asy
     await fs.writeFile(custom, JSON.stringify({
       writerAgent: "agy",
       directorAgent: "claude",
-      directorModel: "claude-opus-5-5",
+      directorModel: "claude-opus-5-6",
       directorEffort: "medium",
       agentTimeoutMs: 600_000,
       maxScriptAttempts: 3,
@@ -271,11 +283,18 @@ test("loadStudioConfig reads directorAgent and studio.config.json uses agy", asy
     }));
     const loaded = await loadStudioConfig(custom);
     assert.equal(loaded.directorAgent, "claude");
-    assert.equal(loaded.directorModel, "claude-opus-5-5");
+    assert.equal(loaded.directorModel, "claude-opus-5-6");
     assert.equal(loaded.directorEffort, "medium");
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("writer and picker calls pin the model and run claude isolated; agy options stay as they were", () => {
+  assert.deepEqual(writerCallOptions({ writerAgent: "claude", writerModel: "claude-opus-5-6", writerEffort: "high" }), {
+    agent: "claude", model: "claude-opus-5-6", effort: "high", isolated: true,
+  });
+  assert.deepEqual(writerCallOptions({ writerAgent: "agy" }), { agent: "agy" });
 });
 
 test("runDailyBatch passes extended render timeout to render-story", async () => {

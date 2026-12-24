@@ -63,7 +63,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Extract only the published consumer archive
         run: |
-          curl -fsSL https://github.com/smsheik1/wiggly-lego-music-video/releases/download/v0.1.0/wiggly-lego-music-video-format-kit.zip -o "$RUNNER_TEMP/lego.zip"
+          curl -fsSL https://github.com/smsheik1/wiggly-lego-music-video/releases/download/v0.1.1/wiggly-lego-music-video-format-kit.zip -o "$RUNNER_TEMP/lego.zip"
           unzip -q "$RUNNER_TEMP/lego.zip" -d "$RUNNER_TEMP/lego-kit"
       - name: Install and prove the actual package without provider calls
         working-directory: ${{ runner.temp }}/lego-kit/wiggly-lego-music-video-format-kit/v3
@@ -77,7 +77,8 @@ jobs:
           npm run format:lego -- render --run=cheesecake-ci
           npm run format:lego -- inspect --run=cheesecake-ci
   build:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 has no Chromium build for Ubuntu 26.04, which ubuntu-latest now points to.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       NEXT_PUBLIC_V3_CONVEX_URL: ${{ vars.NEXT_PUBLIC_V3_CONVEX_URL || 'https://wry-viper-639.convex.cloud' }}
@@ -100,6 +101,9 @@ jobs:
       - name: Validate standalone v3 lockfile
         working-directory: v3
         run: npm ci --workspaces=false --include=optional --dry-run
+
+      - name: Install bundled format studios
+        run: npm ci --prefix studios/my-pixar-story-v2 --no-audit --no-fund
 
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg

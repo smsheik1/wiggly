@@ -29,7 +29,7 @@ const ARTICLE = {
   ].join(" "),
 };
 const TOPIC = { title: "Grand Theft Auto VI Confirmed for November 19, 2026", link: URL };
-const CFG = { writerAgent: "agy", judgeAgent: "claude", judgeModel: "claude-opus-5-5", judgeEffort: "high", agentTimeoutMs: 60_000, maxScriptAttempts: 3, batchSize: 3, scriptFlow: "room" };
+const CFG = { writerAgent: "agy", judgeAgent: "claude", judgeModel: "claude-opus-5-6", judgeEffort: "high", agentTimeoutMs: 60_000, maxScriptAttempts: 3, batchSize: 3, scriptFlow: "room" };
 const GUIDE = "# Shaz voice guide\n\n## Approved samples\n\nSample one goes here.\n";
 
 function draft(angle, { landing = "Are you paying $69.99 on day one or waiting until next month?", hook } = {}) {
@@ -44,7 +44,7 @@ function draft(angle, { landing = "Are you paying $69.99 on day one or waiting u
     ],
     hook: {
       formula: "surprising-stat",
-      text: hook || "Rockstar just confirmed GTA six launches in 12 days on console, and your home storage drive is officially cooked right now.",
+      text: hook || "Rockstar just confirmed GTA six launches in 12 days on console. And your home storage drive is officially cooked right now.",
     },
     beats: [
       { connector: "THEREFORE", text: "Clear out 120GB right now because the base digital edition alone costs $69.99 worldwide." },
@@ -131,12 +131,12 @@ test("happy path: 3 drafts -> blind judge -> paperwork; spoken words are locked"
   assert.equal(draftCall.opts.agent, "agy");
   assert.equal(paperCall.opts.agent, "agy");
   assert.equal(judgeCall.opts.agent, "claude");
-  assert.equal(judgeCall.opts.model, "claude-opus-5-5");
+  assert.equal(judgeCall.opts.model, "claude-opus-5-6");
   assert.equal(judgeCall.opts.effort, "high");
   assert.equal(judgeCall.opts.isolated, true);
   assert.equal(draftCall.opts.isolated, undefined, "the writer call is unchanged");
   assert.equal(receipt.judgeAgent, "claude");
-  assert.equal(receipt.judgeModel, "claude-opus-5-5");
+  assert.equal(receipt.judgeModel, "claude-opus-5-6");
   assert.deepEqual(receipt.attempts.map((a) => a.agent), ["agy", "claude", "agy"]);
   assert.equal(room.drafts.length, 3);
   assert.ok(room.winner.angle && room.runnerUp.angle && room.winner.angle !== room.runnerUp.angle);
@@ -214,7 +214,7 @@ test("not good enough -> one rewrite with the judge's notes -> good -> ships the
     },
     rewrite: (prompt) => {
       assert.match(prompt, /Make the storage joke land/);
-      return { drafts: [draft("Storage is the real boss fight, sharper", { hook: "GTA six is 120 gigs, so your PS5 is about to delete your whole childhood in 12 days." })] };
+      return { drafts: [draft("Storage is the real boss fight, sharper", { hook: "GTA six is 120 gigs. So your PS5 is about to delete your whole childhood in 12 days." })] };
     },
     paperwork: () => PAPERWORK,
   });

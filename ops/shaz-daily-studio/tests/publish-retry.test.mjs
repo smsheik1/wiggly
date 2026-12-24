@@ -84,6 +84,11 @@ function makeFakeBufferFetch(options = {}) {
       });
     }
 
+    if (query.includes("DailyLimit")) {
+      return jsonResponse({ data: { dailyPostingLimits: parsed.variables.input.channelIds.map((channelId) => ({ channelId, limit: 1 })) } });
+    }
+    if (query.includes("LastPosts")) return jsonResponse({ data: { posts: { edges: [] } } });
+
     if (query.includes("CreatePost")) {
       const input = parsed.variables?.input || {};
       createCalls.push(input);

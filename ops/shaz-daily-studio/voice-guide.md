@@ -53,6 +53,8 @@ Roast companies and bad takes, never fans or individual developers. No swearing.
 17. Length stays 70-85 words for ~30 seconds.
 18. **The more specific the jab, the funnier.** "A LinkedIn post about what it learned
     about B2B sales" beats "a LinkedIn post about gratitude" (2026-11-23).
+19. **No "who is that?" names.** A short opened with "KEYVITUP's Rukia" and Shaz's first question was who that
+    is. If a casual viewer doesn't know the name, say what they are ("a K-pop singer") or skip the story (2026-12-23).
 
 ## Approved samples (target voice)
 

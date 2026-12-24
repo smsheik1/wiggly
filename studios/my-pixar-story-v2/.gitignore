@@ -1,0 +1,5 @@
+.scratch/
+.cache/
+runs/
+runs
+*.mp4

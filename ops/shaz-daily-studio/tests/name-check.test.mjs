@@ -12,11 +12,10 @@ import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
 import {
   NAME_CHECK_FILE,
-  applySayAs,
   checkSpokenNames,
   formatNameWarnings,
-  validateSayAs,
 } from "../name-check.mjs";
+import { applyNameSounds, normalizeSounds, speakWithNames, validateNameSounds } from "../name-voice.mjs";
 import { buildAuthorPrompt, compileDialogueText, runDailyBatch } from "../studio-daily.mjs";
 import { sendApprovalVideo } from "../telegram-approval.mjs";
 
@@ -33,24 +32,80 @@ const SCRIPT = {
   landing: { text: "Would you keep ordering cheap clothes?" },
 };
 
-test("the voice reads the sound-it-out spelling, whole words only, longest name first", () => {
-  const sayAs = { Xu: "Shoo", "Zhuan Zhuan": "Jwan Jwan", Zhuan: "WRONG", Shein: "SHE-in" };
+const RUKIA = "ˈ|ɹ|u|k|i|ə";
+
+test("hard names reach the voice as exact sounds: whole words, longest name first, 's kept", () => {
+  const sounds = { Xu: "ˈ|ʃ|u", "Zhuan Zhuan": "ˈ|dʒ|w|ɑ|n ˈ|dʒ|w|ɑ|n", Zhuan: "ˈ|z|u", Rukia: RUKIA };
   assert.equal(
-    applySayAs("Shein and Sheinx. CEO Sky Xu met Zhuan Zhuan.", sayAs),
-    "SHE-in and Sheinx. CEO Sky Shoo met Jwan Jwan.",
+    applyNameSounds("Xu and Xus met Zhuan Zhuan. Rukia's here, Rukia.", sounds),
+    `<<ˈ|ʃ|u>> and Xus met <<ˈ|dʒ|w|ɑ|n>> <<ˈ|dʒ|w|ɑ|n>>. <<${RUKIA}|z>> here, <<${RUKIA}>>.`,
   );
-  assert.equal(applySayAs("No names here.", undefined), "No names here.");
+  assert.equal(applyNameSounds("No names here.", undefined), "No names here.");
 });
 
-test("a broken sayAs is sent back to the writer", () => {
-  const text = compileDialogueText(SCRIPT);
-  assert.doesNotThrow(() => validateSayAs({ ...SCRIPT }, text));
-  assert.doesNotThrow(() => validateSayAs({ ...SCRIPT, sayAs: {} }, text));
-  assert.doesNotThrow(() => validateSayAs({ ...SCRIPT, sayAs: { Shein: "SHE-in", "Zhuan Zhuan": "Jwan Jwan" } }, text));
-  assert.throws(() => validateSayAs({ ...SCRIPT, sayAs: ["Shein"] }, text), /must be an object/);
-  assert.throws(() => validateSayAs({ ...SCRIPT, sayAs: { Temu: "TEE-moo" } }, text), /never says it/);
-  assert.throws(() => validateSayAs({ ...SCRIPT, sayAs: { Shein: "" } }, text), /sound-it-out spelling/);
-  assert.throws(() => validateSayAs({ ...SCRIPT, sayAs: { Shein: "SHE 1n" } }, text), /not digits/);
+test("fake spellings are refused: the voice reads their capitals letter by letter (Rukia -> R.O.K.A.)", () => {
+  const text = "Rukia left. Evan Hubinger stayed.";
+  assert.throws(() => validateNameSounds({ Rukia: "ROO-kee-ah" }, text), /not in the voice's sound list/);
+  assert.throws(() => validateNameSounds({ Temu: "ˈ|t|i|m|u" }, text), /not in the spoken script/);
+  assert.throws(() => validateNameSounds({ Rukia: "ɹ|u|k|i|ə" }, text), /stress mark/);
+  assert.throws(() => validateNameSounds(["Rukia"], text), /must be an object/);
+  assert.deepEqual(validateNameSounds({ "Rukia's": `<<${RUKIA}>>` }, text), { Rukia: RUKIA });
+  assert.deepEqual(validateNameSounds({}, text), {});
+  // Look-alike letters and ə|ɹ are tidied to what the voice knows.
+  assert.equal(normalizeSounds("ˈ|g|r|ʌ|b|ə|r"), "ˈ|ɡ|ɹ|ə|b|ɝ");
+  assert.equal(normalizeSounds("ə|ˈ|ɹ|aɪ|v"), "ɝ|ˈ|aɪ|v");
+});
+
+async function speak({ heard, answers }) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "name-voice-"));
+  const outputPath = path.join(dir, "voice.wav");
+  const texts = [];
+  const prompts = [];
+  const script = { hook: { text: "Then Rukia said sorry." }, beats: [], landing: { text: "Would you forgive it?" } };
+  try {
+    const result = await speakWithNames({
+      script, dialogueText: "Then Rukia said sorry. Would you forgive it?", outputPath, config: { writerAgent: "claude" }, warn: () => {},
+      synthesize: async ({ text, outputPath: file }) => { texts.push(text); await fs.writeFile(file, text); },
+      transcribe: async (file) => {
+        const h = heard[(await fs.readFile(file, "utf8")) === texts[0] ? 0 : 1];
+        if (h instanceof Error) throw h;
+        return transcriptOf(h);
+      },
+      askAgentFn: async (prompt) => {
+        prompts.push(prompt);
+        const answer = answers[prompts.length - 1];
+        if (answer instanceof Error) throw answer;
+        return { names: answer };
+      },
+    });
+    return { ...result, texts, prompts, kept: await fs.readFile(outputPath, "utf8"), files: await fs.readdir(dir) };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+const SAID_WRONG = "Then R.O.K.A. said sorry. Would you forgive it?";
+const SAID_RIGHT = "Then Rukia said sorry. Would you forgive it?";
+
+test("a name said wrong is recorded once more with corrected sounds", async () => {
+  const r = await speak({ heard: [SAID_WRONG, SAID_RIGHT], answers: [{}, { Rukia: RUKIA }] });
+  assert.equal(r.calls, 2);
+  assert.match(r.kept, /<<ˈ\|ɹ\|u/);
+  assert.deepEqual(r.nameSounds, { Rukia: RUKIA });
+  assert.deepEqual(r.files, ["voice.wav"]);
+});
+
+test("a name that only looks different to the transcriber is not recorded again or warned about", async () => {
+  const r = await speak({ heard: ["Then Roo Keya said sorry. Would you forgive it?"], answers: [{ Rukia: RUKIA }, {}] });
+  assert.equal(r.calls, 1);
+  assert.deepEqual(r.heardFine, [{ name: "Rukia", heard: "Roo Keya" }]);
+});
+
+test("names never stop the video: a failed listen-back keeps the first take and says so", async () => {
+  const r = await speak({ heard: [new Error("no transcriber")], answers: [{ Rukia: RUKIA }] });
+  assert.equal(r.calls, 1);
+  assert.match(r.error, /listening back failed: no transcriber/);
+  const dead = Object.assign(new Error("claude is down"), { name: "AgentUnavailableError" });
+  await assert.rejects(speak({ heard: [SAID_RIGHT], answers: [dead] }), /claude is down/);
 });
 
 test("names the transcriber did not hear are flagged with exactly what it heard", () => {
@@ -64,9 +119,9 @@ test("names the transcriber did not hear are flagged with exactly what it heard"
   ]);
 });
 
-test("names said right are not flagged, even when the transcriber splits the sound-it-out spelling", () => {
-  const script = { ...SCRIPT, sayAs: { Shein: "SHE-in", Xu: "Shoo" } };
-  const heard = "She in saw European revenue plunge after new import fees. CEO Sky Shoo warned sales could stay low until late next year. Meanwhile Zhuan Zhuan posted an apology on Bilibili today. Would you keep ordering cheap clothes?";
+test("names said right are not flagged, even when the transcriber splits them", () => {
+  const script = SCRIPT;
+  const heard = "Shei n saw European revenue plunge after new import fees. CEO Sky Xu warned sales could stay low until late next year. Meanwhile Zhuan Zhuan posted an apology on Bilibili today. Would you keep ordering cheap clothes?";
   assert.deepEqual(checkSpokenNames({ script, transcript: transcriptOf(heard) }).flagged, []);
 });
 
@@ -78,7 +133,7 @@ test("ordinary words opening a sentence are never treated as names", () => {
 });
 
 test("warnings fit in a Telegram caption and a broken check says so instead of going quiet", () => {
-  const flagged = Array.from({ length: 6 }, (_, i) => ({ name: `Name${i}`, heard: "x".repeat(300), sayAs: null }));
+  const flagged = Array.from({ length: 6 }, (_, i) => ({ name: `Name${i}`, heard: "x".repeat(300) }));
   const lines = formatNameWarnings({ flagged });
   assert.equal(lines.length, 5);
   assert.ok(lines.slice(0, 4).every((l) => l.length <= 160));
@@ -87,10 +142,10 @@ test("warnings fit in a Telegram caption and a broken check says so instead of g
   assert.deepEqual(formatNameWarnings(null), []);
 });
 
-test("the writer is told about sayAs with the real misses as examples", () => {
+test("the writer avoids names a casual viewer does not know, and no longer invents spellings", () => {
   const prompt = buildAuthorPrompt({ title: "Shein revenue drops" }, { now: new Date("2026-12-02T12:00:00Z") });
-  assert.match(prompt, /"sayAs"/);
-  assert.match(prompt, /Shein as "Xi'an"/);
+  assert.match(prompt, /who is that\?/);
+  assert.doesNotMatch(prompt, /sayAs/);
 });
 
 test("the Telegram review message shows name warnings, escaped", async () => {
@@ -119,7 +174,7 @@ test("the Telegram review message shows name warnings, escaped", async () => {
   }
 });
 
-test("daily run: the voice gets the sound-it-out spelling, the video is still made, and Telegram gets the warning", async () => {
+test("daily run: the voice gets the exact sounds, the video is still made, and Telegram gets the warning", async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "studio-names-"));
   const script = {
     schemaVersion: "shaz-script-v1",
@@ -127,7 +182,6 @@ test("daily run: the voice gets the sound-it-out spelling, the video is still ma
     headline: "SHEIN REVENUE PLUNGES",
     targetDurationSeconds: 30,
     ...SCRIPT,
-    sayAs: { Shein: "SHE-in" },
     visualQueries: ["Shein app", "Sky Xu CEO", "Zhuan Zhuan logo", "Bilibili logo", "EU customs warehouse"],
     hashtags: ["#shein"],
   };
@@ -147,6 +201,11 @@ test("daily run: the voice gets the sound-it-out spelling, the video is still ma
         synthesizeShazVoice: async ({ text, outputPath }) => {
           voiceTexts.push(text);
           await fs.writeFile(outputPath, Buffer.from("wav"));
+        },
+        speakWithNames: async ({ dialogueText, outputPath, synthesize }) => {
+          const nameSounds = { Shein: "ˈ|ʃ|i|ɪ|n" };
+          await synthesize({ text: applyNameSounds(dialogueText, nameSounds), outputPath });
+          return { nameSounds, heardFine: [], characters: 1, calls: 1, error: null };
         },
         resolveRunDirectory: (_root, runId) => path.join(tmpDir, runId),
         execute: (_cmd, args) => {
@@ -170,10 +229,10 @@ test("daily run: the voice gets the sound-it-out spelling, the video is still ma
     });
     assert.equal(result.status, "dry-run-success");
     assert.equal(voiceTexts.length, 1);
-    assert.match(voiceTexts[0], /^SHE-in saw European revenue/);
+    assert.match(voiceTexts[0], /^<<ˈ\|ʃ\|i\|ɪ\|n>> saw European revenue/);
     assert.doesNotMatch(voiceTexts[0], /Shein/);
     assert.equal(sent.length, 1);
-    assert.deepEqual(sent[0].warnings, ['Check how "Shein" sounds: heard as "Xi\'an" (voice read "SHE-in")']);
+    assert.deepEqual(sent[0].warnings, ['Check how "Shein" sounds: heard as "Xi\'an"']);
     const runDir = path.join(tmpDir, result.candidates[0].runId);
     const saved = JSON.parse(await fs.readFile(path.join(runDir, NAME_CHECK_FILE), "utf8"));
     assert.equal(saved.flagged[0].name, "Shein");

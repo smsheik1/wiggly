@@ -4,7 +4,7 @@
   "slug": "tutorial-video",
   "title": "Tutorial Video",
   "name": "Tutorial Video",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "owner": "Wiggly Studio",
   "status": "published",
   "summary": "A real 16:9 tutorial compositor: supply format metadata, browser and agent captures, narration, captions, checkpoint copy, and the finished-format proof.",

@@ -61,3 +61,32 @@ test("compiled v1 mouth inventory remains checksum-distinct except authored dupl
   assert.deepEqual(buffers[3], buffers[9]);
   assert.equal(new Set(buffers.map((buffer) => buffer.toString("base64"))).size, 9);
 });
+
+test("Simple v1 mouth bounce enforces 2-frame duration, cooldown, and pinned Mouth-P pivot", async () => {
+  const {
+    SHAZ_MOUTH_PIVOT,
+    buildMouthBounceTrack,
+    withMouthBounce,
+  } = await import("../runtime/lipsync.mjs");
+  const drawings = ["5", "1", "1", "2", "2", "5", "5", "1", "1", "5", "1", "1", "2", "2"];
+  const track = buildMouthBounceTrack(drawings, { cooldownFrames: 9 });
+  // f1: closed "1" triggers 2-frame squash
+  assert.deepEqual(track[1], [0.92, 0.85]);
+  assert.deepEqual(track[2], [0.92, 0.85]);
+  // f3 and f7 are inside the 9-frame cooldown -> suppressed
+  assert.equal(track[3], null);
+  assert.equal(track[7], null);
+  // f10: closed "1" after cooldown (10 - 1 = 9) triggers 2-frame squash
+  assert.deepEqual(track[10], [0.92, 0.85]);
+  assert.deepEqual(track[11], [0.92, 0.85]);
+
+  const fakeRuntime = {
+    recipeSha256: "abc",
+    sampleNodeAtFrame: () => ({ attrs: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1 } } }),
+  };
+  const wrapped = withMouthBounce(fakeRuntime, [0.92, 0.85]);
+  const sampled = wrapped.sampleNodeAtFrame({ name: "Mouth-P" }, null, 1);
+  assert.deepEqual(sampled.attrs.pivot, SHAZ_MOUTH_PIVOT);
+  assert.equal(sampled.attrs.scale.x, 0.92);
+  assert.equal(sampled.attrs.scale.y, 0.85);
+});

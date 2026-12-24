@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { enforceStoryMix, fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents, STORY_AREAS } from "../newsmcp.mjs";
+import { enforceStoryMix, fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents, STORY_AREAS, STORY_SEARCHES } from "../newsmcp.mjs";
 
 import { AgentOutputError, AgentUnavailableError } from "../../../v3/lib/agent-bridge.ts";
 
@@ -89,9 +89,9 @@ test("secrets.mjs preserves '=' inside key values when reading from secrets.env"
 
 test("pickDistinctEvents enforces valid unique eventIds, retries bad output, and aborts immediately on AgentUnavailableError", async () => {
   const candidates = [
-    { eventId: "evt_1", title: "Sony Cuts PS5 Price", snippet: "Official cut", newsrooms: 3 },
+    { eventId: "evt_1", title: "Sony Cuts PS5 Price", snippet: "Official cut", newsrooms: 3, score: 9 },
     { eventId: "evt_2", title: "PS5 Gets Price Cut at Retailers", snippet: "Same event", newsrooms: 2 },
-    { eventId: "evt_3", title: "Nintendo Reveals Switch 2 Firmware", snippet: "Update 2.0", newsrooms: 5 },
+    { eventId: "evt_3", title: "Nintendo Reveals Switch 2 Firmware", snippet: "Update 2.0", newsrooms: 5, score: 6 },
   ];
 
   // Duplicate eventId triggers retry with exact error fed back, then succeeds
@@ -167,14 +167,19 @@ test("fetchNewsMcpEvents refuses a search with no sector (no silent keyword fall
 
 test("fetchStoryPool searches every area, tags and dedupes events, and only fails if every area fails", async () => {
   const sectors = [];
+  const searches = [];
   const { events, calls } = await fetchStoryPool({
-    fetchEventsFn: async ({ sector }) => {
+    waitFn: async () => {},
+    fetchEventsFn: async ({ sector, sort, from, limit }) => {
       sectors.push(sector);
+      searches.push([sort, from, limit]);
       return [{ eventId: "shared", title: "Shared" }, { eventId: `only-${sectors.length}`, title: sector }];
     },
   });
-  assert.equal(calls, STORY_AREAS.length);
-  assert.deepEqual(sectors, STORY_AREAS.map((a) => a.sector));
+  assert.equal(calls, STORY_AREAS.length * 2);
+  assert.deepEqual(sectors, STORY_AREAS.flatMap((a) => [a.sector, a.sector]));
+  // "trending" alone gave mostly Japanese and Korean TV news in the American evening (2026-12-23).
+  assert.deepEqual(searches.slice(0, 2), [["trending", undefined, 20], ["newsrooms", "now-48h", 50]]);
   assert.equal(events.filter((e) => e.eventId === "shared").length, 1);
   assert.equal(events.find((e) => e.eventId === "shared").area, "games");
 
@@ -182,23 +187,24 @@ test("fetchStoryPool searches every area, tags and dedupes events, and only fail
   console.warn = () => {};
   try {
     const partial = await fetchStoryPool({
+      waitFn: async () => {},
       fetchEventsFn: async ({ sector }) => {
         if (sector === "media_entertainment") throw new Error("boom");
         return [{ eventId: sector, title: sector }];
       },
     });
     assert.equal(partial.events.length, STORY_AREAS.length - 1);
-    assert.equal(partial.failures.length, 1);
+    assert.equal(partial.failures.length, 2);
   } finally {
     console.warn = warn;
   }
   await assert.rejects(
-    () => fetchStoryPool({ fetchEventsFn: async () => { throw new Error("down"); } }),
-    (err) => err instanceof NewsMcpError && /Every NewsMCP area search failed/.test(err.message),
+    () => fetchStoryPool({ waitFn: async () => {}, fetchEventsFn: async () => { throw new Error("down"); } }),
+    (err) => err instanceof NewsMcpError && /Every NewsMCP search failed/.test(err.message),
   );
 });
 
-test("enforceStoryMix: 1 story per franchise, 2 per area, keeps the picker's order", () => {
+test("enforceStoryMix: 1 story per franchise, 5 games and 2 of every other area, keeps the picker's order", () => {
   const p = (id, area, franchise) => ({ topic: { eventId: id, title: id }, area, franchise });
   const { kept, dropped } = enforceStoryMix([
     p("gta-1", "games", "GTA 6"),
@@ -208,14 +214,15 @@ test("enforceStoryMix: 1 story per franchise, 2 per area, keeps the picker's ord
     p("switch", "games", "Nintendo"),
     p("ai", "tech", "none"),
     p("ai-2", "tech", "none"),
+    p("ai-3", "tech", "none"),
   ]);
-  assert.deepEqual(kept.map((k) => k.topic.eventId), ["gta-1", "xbox", "ai", "ai-2"]);
+  assert.deepEqual(kept.map((k) => k.topic.eventId), ["gta-1", "xbox", "switch", "ai", "ai-2"]);
   assert.equal(dropped.length, 3);
   assert.match(dropped[0].reason, /gta 6/);
-  assert.match(dropped[2].reason, /2 stories from "games"/);
+  assert.match(dropped[2].reason, /2 stories from "tech"/);
 });
 
-test("pickDistinctEvents rejects picks with no conflict and its prompt asks for conflict + one per franchise", async () => {
+test("pickDistinctEvents rejects picks with nothing to react to, and asks for one per franchise", async () => {
   const candidates = [{ eventId: "evt_1", title: "IShowSpeed hits 40M subs", snippet: "Milestone", newsrooms: 2 }];
   const prompts = [];
   await assert.rejects(
@@ -230,7 +237,7 @@ test("pickDistinctEvents rejects picks with no conflict and its prompt asks for 
       }),
     (err) => err instanceof AgentOutputError && /no "conflict"/.test(err.message),
   );
-  assert.match(prompts[0], /CONFLICT IS REQUIRED/);
+  assert.match(prompts[0], /SOMETHING TO REACT TO/);
   assert.match(prompts[0], /ONE STORY PER GAME, FRANCHISE OR COMPANY/);
   assert.match(prompts[1], /no "conflict"/, "the exact error is fed back");
 });
@@ -248,6 +255,7 @@ test("NewsMCP guardrail: key goes in x-api-key (never Bearer) and areas are sear
   let inFlight = 0;
   let maxInFlight = 0;
   const { calls } = await fetchStoryPool({
+    waitFn: async () => {},
     fetchEventsFn: async ({ sector }) => {
       inFlight += 1;
       maxInFlight = Math.max(maxInFlight, inFlight);
@@ -256,11 +264,11 @@ test("NewsMCP guardrail: key goes in x-api-key (never Bearer) and areas are sear
       return [{ eventId: `evt_${sector}`, title: sector }];
     },
   });
-  assert.equal(calls, STORY_AREAS.length);
+  assert.equal(calls, STORY_AREAS.length * STORY_SEARCHES.length);
   assert.equal(maxInFlight, 1, "NewsMCP allows only 1 concurrent call");
 });
 
-test("picker guardrail: stories ranked by virality (speed x reach x fight), never by area or a rank hint (2026-11-23)", async () => {
+test("picker guardrail: equal scores are ordered by how fast the news spreads, a higher score beats both, never the area", async () => {
   const { rankByVirality, viralityScore, hoursOld } = await import("../newsmcp.mjs");
   const now = new Date("2026-11-23T22:00:00Z");
   const at = (h) => new Date(now.getTime() - h * 3_600_000).toISOString().replace(/\.\d+Z$/, "");
@@ -281,9 +289,11 @@ test("picker guardrail: stories ranked by virality (speed x reach x fight), neve
   await pickDistinctEvents({ candidates: pool, now, performanceNote: NOTE, askAgentFn: async (p) => { prompt = p; return { picks: [] }; } });
   assert.doesNotMatch(prompt, /rankHint/);
   assert.doesNotMatch(prompt, /\bGTA\b/);
-  assert.match(prompt, /ranked most viral first/);
+  assert.match(prompt, /best first/);
   const order = [...prompt.matchAll(/"eventId": "([a-z]\d)"/g)].map((m) => m[1]);
   assert.deepEqual(order, ["t1", "e1", "g1", "g2"], "the viral tech fight leads, not the games area");
+  await pickDistinctEvents({ candidates: pool.map((p) => ({ ...p, score: p.eventId === "g2" ? 9 : 4 })), now, performanceNote: NOTE, askAgentFn: async (p) => { prompt = p; return { picks: [] }; } });
+  assert.equal(prompt.match(/"eventId": "([a-z]\d)"/)[1], "g2", "the score comes first");
   assert.match(prompt, /"languages": 30/);
   assert.match(prompt, /"storyType": "governance.board_change"/);
 });
@@ -297,7 +307,7 @@ test("NewsMCP searches are by sector, sorted trending, and ask for story type", 
   assert.doesNotMatch(url, /[?&]q=/, "no keyword search");
 });
 
-test("fetchStoryPool pauses between areas and retries a busy NewsMCP slot once, then fails loudly", async () => {
+test("fetchStoryPool pauses between searches and retries a busy NewsMCP slot once, then fails loudly", async () => {
   const waits = [];
   let calls = 0;
   const busy = () => new NewsMcpError('NewsMCP returned HTTP 429 Body: {"message":"Max API Requests Concurrency Reached"}');
@@ -310,15 +320,15 @@ test("fetchStoryPool pauses between areas and retries a busy NewsMCP slot once, 
     },
   });
   assert.equal(r.failures.length, 0, "the retry recovered the busy area");
-  assert.equal(calls, STORY_AREAS.length + 1);
-  assert.deepEqual(waits, [1500, 4000, 1500]);
+  assert.equal(calls, STORY_AREAS.length * STORY_SEARCHES.length + 1);
+  assert.deepEqual(waits, [1500, 4000, 1500, 1500, 1500, 1500]);
 
   const warn = console.warn;
   console.warn = () => {};
   try {
     const always = await fetchStoryPool({
       waitFn: async () => {},
-      fetchEventsFn: async ({ sector }) => { if (sector === "media_entertainment") throw busy(); return [{ eventId: sector, title: sector }]; },
+      fetchEventsFn: async ({ sector, sort }) => { if (sector === "media_entertainment" && sort === "trending") throw busy(); return [{ eventId: sector, title: sector }]; },
     });
     assert.equal(always.failures.length, 1, "still busy after one retry is reported, not hidden");
   } finally {
