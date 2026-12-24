@@ -910,8 +910,8 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "52b6b29120c6316c033cb0535584840b05a3777cd7c8dfb0552a41ee326d7263",
-      "sizeBytes": 122015
+      "sha256": "e6546225435fafb9a1ebccf104c6b081dd568a799b8b2efd620d4ca7077bad94",
+      "sizeBytes": 121605
     },
     {
       "file": "package.json",
@@ -970,8 +970,8 @@
     },
     {
       "file": "runtime/hud.mjs",
-      "sha256": "01ff99a184cdf8b8444f8f5519df10bd54aebf7f1e78f05d77f17fa52c4ca37a",
-      "sizeBytes": 19723
+      "sha256": "eb5c9651ab30f8b190ba499016a6de0ee0a3461e6a3526ee02d03a62a82c900c",
+      "sizeBytes": 19282
     },
     {
       "file": "runtime/index.jsx",
