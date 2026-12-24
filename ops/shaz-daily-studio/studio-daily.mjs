@@ -13,6 +13,7 @@ import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
 import { speakWithNames } from "./name-voice.mjs";
+import { describeRanking, rateStories, shortlist } from "./story-ranking.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
 import { ArticleFetchError, fetchArticleForTopic, USER_AGENT as STUDIO_USER_AGENT } from "./article-fetch.mjs";
 import {
@@ -24,7 +25,7 @@ import {
 } from "./errors.mjs";
 import { acquireStudioLock, assertFreeDiskSpace } from "./preflight.mjs";
 import { pruneOldRuns } from "./prune-runs.mjs";
-import { fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents, writerCallOptions } from "./newsmcp.mjs";
+import { fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents, viralityScore, writerCallOptions } from "./newsmcp.mjs";
 
 export { CandidateSkipError, RunStopError, ScriptAuthorError };
 import {
@@ -202,8 +203,9 @@ export async function findTopStories({
   const loadLedgerFn = deps.loadLedger || loadLedger;
   const fetchEventsFn = deps.fetchNewsMcpEvents || fetchNewsMcpEvents;
   const pickEventsFn = deps.pickDistinctEvents || pickDistinctEvents;
+  const rateStoriesFn = deps.rateStories || rateStories;
 
-  const fetchOpts = { apiKey: deps.newsMcpApiKey, env, secretsPath: deps.secretsPath, fetchFn: deps.fetchFn };
+  const fetchOpts = { apiKey: deps.newsMcpApiKey, env, secretsPath: deps.secretsPath, fetchFn: deps.fetchFn, waitFn: deps.waitFn };
   const [ledger, events] = await Promise.all([
     loadLedgerFn(ledgerPath, { env }),
     // One search per story area (NewsMCP sectors: games, tech, entertainment). No keywords.
@@ -215,11 +217,21 @@ export async function findTopStories({
     return [];
   }
 
+  // Claude rates every story on a few questions; plain math ranks them (story-ranking.mjs).
+  const rated = await rateStoriesFn({
+    stories: eligible,
+    callOptions: writerCallOptions(cfg),
+    timeoutMs: cfg.agentTimeoutMs,
+    askAgentFn: deps.askAgentFn || askActiveAgent,
+  });
+  const best = shortlist(rated, { tieBreak: (s) => viralityScore(s, now) });
+  console.log(`\nStory ranking: ${events.length} found, ${eligible.length} not covered yet, best ${best.length}:\n${describeRanking(best)}\n`);
+
   return pickEventsFn({
-    candidates: eligible,
+    candidates: best,
     recentPublishedTitles: getRecentPublishedTitles(ledger, 30),
     performanceNote,
-    maxPicks: Math.min(eligible.length, count * 3),
+    maxPicks: Math.min(best.length, count * 3),
     writerAgent: cfg.writerAgent,
     writerModel: cfg.writerModel,
     writerEffort: cfg.writerEffort,
@@ -1199,6 +1211,9 @@ async function produceGroundedCandidateRun({
       area: story.area ?? story.topic?.area ?? null,
       franchise: story.franchise ?? null,
       conflict: story.conflict ?? null,
+      ratings: story.topic?.ratings ?? null,
+      score: story.topic?.score ?? null,
+      newsrooms: story.topic?.newsrooms ?? null,
       writerAgent: cfg.writerAgent,
       runId,
     };

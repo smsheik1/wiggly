@@ -7,6 +7,7 @@ import {
   AgentUnavailableError,
   askActiveAgent,
 } from "../../v3/lib/agent-bridge.ts";
+import { byScore } from "./story-ranking.mjs";
 import { findSecretsEnvPath, getSecretKey, redactSecrets } from "./secrets.mjs";
 
 const STUDIO_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -14,7 +15,7 @@ const REPO_ROOT = path.resolve(STUDIO_DIR, "../..");
 /**
  * Story areas (rebuilt 2026-11-23). NO keyword or brand lists: each area is a NewsMCP industry
  * sector, so we never decide which companies or games matter. NewsMCP returns the biggest
- * stories in that sector; we rank them by virality (see viralityScore).
+ * stories in that sector; story-ranking.mjs rates and ranks them.
  * Destroyed on purpose: the old "playstation OR xbox ...", "apple OR samsung ...",
  * "youtuber OR streamer ..." and "pixar OR disney ..." lists, which hid huge stories that
  * weren't on the list (Nvidia's CEO fight, 173 newsrooms) and pulled in junk that was.
@@ -24,7 +25,17 @@ export const STORY_AREAS = Object.freeze([
   { id: "tech", label: "Tech, AI, chips, cars & gadgets", sector: "software_it_services,semiconductors,telecommunications,ecommerce,automotive" },
   { id: "entertainment", label: "Movies, TV, music & celebrities", sector: "media_entertainment" },
 ]);
+/**
+ * Two searches per area (2026-12-23). "trending" alone is whatever is newest anywhere on Earth: in the American
+ * evening that was mostly Japanese and Korean TV news. The second search adds the biggest stories of two days.
+ */
+export const STORY_SEARCHES = Object.freeze([
+  { sort: "trending", limit: 20 },
+  { sort: "newsrooms", from: "now-48h", limit: 50 },
+]);
 export const MAX_PER_AREA = 2;
+// Gaming stories get about twice the views of everything else (see story-ranking.mjs).
+export const MAX_PER_AREA_OVERRIDES = Object.freeze({ games: 5 });
 export const MAX_PER_FRANCHISE = 1;
 
 /**
@@ -35,7 +46,7 @@ export const MAX_PER_FRANCHISE = 1;
  */
 export async function fetchStoryPool({
   areas = STORY_AREAS,
-  perAreaLimit = 20,
+  searches = STORY_SEARCHES,
   fetchEventsFn,
   pauseMs = 1_500,
   retryPauseMs = 4_000,
@@ -44,11 +55,12 @@ export async function fetchStoryPool({
 } = {}) {
   const fetchFn = fetchEventsFn || fetchNewsMcpEvents;
   const results = [];
-  for (const [i, area] of areas.entries()) {
+  const jobs = areas.flatMap((area) => searches.map((search) => ({ area, search })));
+  for (const [i, { area, search }] of jobs.entries()) {
     // NewsMCP allows 1 call at a time and is slow to free the slot after a call ends, so
     // back-to-back calls still hit "Max API Requests Concurrency Reached" (seen 2026-11-23).
     if (i > 0) await waitFn(pauseMs);
-    const call = () => fetchFn({ ...opts, sector: area.sector, limit: perAreaLimit });
+    const call = () => fetchFn({ ...opts, sector: area.sector, ...search });
     try {
       results.push({ status: "fulfilled", value: await call() });
     } catch (reason) {
@@ -68,20 +80,20 @@ export async function fetchStoryPool({
   const pool = new Map();
   const failures = [];
   results.forEach((r, i) => {
-    const area = areas[i];
+    const { area, search } = jobs[i];
     if (r.status === "rejected") {
-      failures.push(`${area.id}: ${r.reason?.message || r.reason}`);
+      failures.push(`${area.id} (${search.sort}): ${r.reason?.message || r.reason}`);
       return;
     }
     for (const evt of r.value || []) {
       if (!pool.has(evt.eventId)) pool.set(evt.eventId, { ...evt, area: area.id });
     }
   });
-  if (failures.length === areas.length) {
-    throw new NewsMcpError(`Every NewsMCP area search failed:\n${failures.join("\n")}`);
+  if (failures.length === jobs.length) {
+    throw new NewsMcpError(`Every NewsMCP search failed:\n${failures.join("\n")}`);
   }
-  if (failures.length) console.warn(`  ⚠️ NewsMCP: ${failures.length} area search(es) failed: ${failures.join(" | ")}`);
-  return { events: [...pool.values()], calls: areas.length, failures };
+  if (failures.length) console.warn(`  ⚠️ NewsMCP: ${failures.length} search(es) failed: ${failures.join(" | ")}`);
+  return { events: [...pool.values()], calls: jobs.length, failures };
 }
 
 function normalizeFranchise(value) {
@@ -90,7 +102,7 @@ function normalizeFranchise(value) {
 }
 
 /** Keeps the picker's order but enforces the area and franchise caps. Returns { kept, dropped }. */
-export function enforceStoryMix(picks, { maxPerArea = MAX_PER_AREA, maxPerFranchise = MAX_PER_FRANCHISE } = {}) {
+export function enforceStoryMix(picks, { maxPerArea = MAX_PER_AREA, maxPerAreaOverrides = MAX_PER_AREA_OVERRIDES, maxPerFranchise = MAX_PER_FRANCHISE } = {}) {
   const perArea = new Map();
   const perFranchise = new Map();
   const kept = [];
@@ -98,8 +110,9 @@ export function enforceStoryMix(picks, { maxPerArea = MAX_PER_AREA, maxPerFranch
   for (const pick of picks) {
     const area = pick.area || pick.topic?.area || "games";
     const franchise = normalizeFranchise(pick.franchise);
-    if ((perArea.get(area) || 0) >= maxPerArea) {
-      dropped.push({ pick, reason: `already ${maxPerArea} stories from "${area}"` });
+    const areaMax = maxPerAreaOverrides[area] ?? maxPerArea;
+    if ((perArea.get(area) || 0) >= areaMax) {
+      dropped.push({ pick, reason: `already ${areaMax} stories from "${area}"` });
       continue;
     }
     if (franchise && (perFranchise.get(franchise) || 0) >= maxPerFranchise) {
@@ -138,6 +151,8 @@ function buildMissingKeyMessage() {
 export async function fetchNewsMcpEvents({
   sector,
   limit = 20,
+  sort = "trending",
+  from = null,
   apiKey = null,
   env = process.env,
   secretsPath,
@@ -152,9 +167,9 @@ export async function fetchNewsMcpEvents({
   if (!String(sector || "").trim()) {
     throw new NewsMcpError("fetchNewsMcpEvents needs a NewsMCP sector (keyword searches were removed on 2026-11-23).");
   }
-  // sort=trending: NewsMCP's own ranking (independent newsrooms weighted toward fresh stories).
+  // trending: independent newsrooms weighted toward fresh stories. newsrooms: most newsrooms first.
   // fields: ask for event_type + sector so we can spot fights without keywords.
-  const url = `https://api.newsmcp.com/v0/news?sector=${encodeURIComponent(sector)}&sort=trending&limit=${limit}&fields=abstract,sources,event_type,sector`;
+  const url = `https://api.newsmcp.com/v0/news?sector=${encodeURIComponent(sector)}&sort=${sort}${from ? `&from=${encodeURIComponent(from)}` : ""}&limit=${limit}&fields=abstract,sources,event_type,sector`;
   let response;
   try {
     response = await fetchFn(url, {
@@ -290,6 +305,7 @@ export function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, p
     languages: c.languageCount || 1,
     hoursOld: c.hoursOld,
     storyType: c.eventType || null,
+    ...(typeof c.score === "number" ? { score: c.score } : {}),
   }));
 
   const recentBlock = recentPublishedTitles.length > 0
@@ -298,24 +314,25 @@ export function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, p
 
   const areaBlock = STORY_AREAS.map((a) => `- ${a.id}: ${a.label}`).join("\n");
   return (
-    `You are the executive producer for Shaz, a cartoon gamer who roasts the games, tech and internet industry on YouTube Shorts, Reels and TikTok. His videos only work when the story has a fight in it.\n\n` +
-    `TASK: Select and rank up to ${maxPicks} DISTINCT news stories from the candidate pool below.\n` +
+    `You are the executive producer for Shaz, a cartoon gamer who roasts the games, tech and internet industry on YouTube Shorts, Reels and TikTok. His videos work when the viewer knows what the story is about and there is something to react to.\n\n` +
+    `TASK: Pick up to ${maxPicks} DISTINCT news stories from the candidate pool below. Go through them from the highest score down and take every one that passes the rules; the score decides the final order.\n` +
     `RULES:\n` +
-    `1. CONFLICT IS REQUIRED. Pick only stories with a clear "someone vs someone": a company vs its fans, a boss vs workers, a price hike, a ban, a backlash, a feud, a lawsuit, a flop, a ridiculous decision. In "conflict", name both sides in one sentence. A milestone, a review, a benchmark, a spec comparison, a release date or a "how to" has NO conflict: skip it.\n` +
+    `1. THERE MUST BE SOMETHING TO REACT TO: a fight, a ban, a price, a backlash, a flop, a ridiculous decision, a weird product, something breaking, or big news about a game or thing people have been waiting for. In "conflict", say in one sentence what there is to react to (name both sides when it is a fight). A plain milestone, a review, a benchmark, a spec comparison, a stock price or a "how to" has nothing: skip it.\n` +
     `2. A CASUAL VIEWER MUST GET IT IN ONE SENTENCE. Skip stories that need tech terms or niche lore to explain. Skip stories about a person, band, politician or local place most Americans have never heard of: if the viewer would ask \"who is that?\", it is not a Shaz story. An unknown person is fine only when what happened works without their name (\"a guy sued Steam over his own backlog\").\n` +
     `3. ONE STORY PER GAME, FRANCHISE OR COMPANY TOPIC. Three stories about the same game or company are three picks of the same thing: keep only the best one. In "franchise", name the game/franchise/company it's about (or "none").\n` +
-    `4. MIX THE AREAS. At most ${MAX_PER_AREA} picks from the same area. Areas:\n${areaBlock}\n` +
+    `4. MIX THE AREAS. At most ${MAX_PER_AREA_OVERRIDES.games} games picks and ${MAX_PER_AREA} from each other area. Areas:\n${areaBlock}\n` +
     `5. Never pick two headlines about the same real-world event, or a story already covered in RECENTLY PUBLISHED TITLES. ` +
     `One exception: when WHAT WORKED LATELY marks a video as a HIT, you may pick ONE follow-up on that same story or franchise, but only if the candidate is genuinely new news (a new development, not the same headline again).\n` +
-    `6. Rank the funniest, most relatable fight first. Use ONLY exact eventId values from CANDIDATES. If nothing has real conflict, return { "picks": [] }.\n` +
+    `6. Use ONLY exact eventId values from CANDIDATES. If nothing passes, return { "picks": [] }.\n` +
     `7. LEARN FROM SHAZ'S OWN VIEWS. Read WHAT WORKED LATELY below: favor stories like the HITS, avoid stories like the FLOPS. Ignore everything in between, it is luck. Never invent view numbers; use only the ones written there.\n` +
-    `8. NO UNPROVEN ACCUSATIONS ABOUT A REAL PERSON. Never pick a story whose fight is gossip, rumors or unproven claims about a named person's private life, relationships, health or crimes, even if they apologized or a company answered. These videos post by themselves, and joking about it can hurt someone and get Shaz sued. Fights about what companies, games, governments or public figures openly said, sold, shipped, banned or decided are fine, and so are lawsuits between companies.\n\n` +
+    `8. NO UNPROVEN ACCUSATIONS ABOUT A REAL PERSON. Never pick a story whose fight is gossip, rumors or unproven claims about a named person's private life, relationships, health or crimes, even if they apologized or a company answered. These videos post by themselves, and joking about it can hurt someone and get Shaz sued. Fights about what companies, games, governments or public figures openly said, sold, shipped, banned or decided are fine, and so are lawsuits between companies.\n` +
+    `9. NOTHING WHERE REAL PEOPLE GET HURT. Shaz is lighthearted and kids watch him. Skip stories that are really about children in danger, abuse, death, violence, war or illness, even when a famous game or company is in the headline.\n\n` +
     `${performanceNote}\n\n` +
     `RECENTLY PUBLISHED TITLES (avoid repeating these stories):\n${recentBlock}\n\n` +
-    `CANDIDATES (ranked most viral first: how fast newsrooms picked it up, how many languages it reached, and a boost when NewsMCP labels it a fight like a lawsuit, layoffs or a CEO exit. Viral is a strong hint, but the best fight for Shaz still wins):\n${JSON.stringify(candidateBlock, null, 2)}\n\n` +
+    `CANDIDATES (best first. "score" says how well this kind of story should do for Shaz: about gaming, instantly recognisable, surprising):\n${JSON.stringify(candidateBlock, null, 2)}\n\n` +
     (previousError ? `PREVIOUS ATTEMPT FAILED VALIDATION — FIX THIS EXACT ERROR:\n${previousError}\n\n` : "") +
     `Respond ONLY with valid JSON matching:\n` +
-    `{\n  "picks": [\n    { "eventId": "<exact candidate eventId>", "area": "<area id>", "franchise": "<game/franchise/company or none>", "conflict": "<who vs who, one sentence>", "reason": "<why it's funny for Shaz, one sentence>" }\n  ]\n}`
+    `{\n  "picks": [\n    { "eventId": "<exact candidate eventId>", "area": "<area id>", "franchise": "<game/franchise/company or none>", "conflict": "<what there is to react to, one sentence>", "reason": "<why it's funny for Shaz, one sentence>" }\n  ]\n}`
   );
 }
 
@@ -357,9 +374,9 @@ export async function pickDistinctEvents({
   if (!Array.isArray(candidates) || candidates.length === 0) {
     return [];
   }
-  // The pool arrives grouped by area, games first. Rank it by virality so list position
-  // reflects the news, never the area (Shaz, 2026-11-23).
-  candidates = rankByVirality(candidates, now).map((c) => {
+  // Best first: by score (story-ranking.mjs), then by how fast the news is spreading. Never by area.
+  const bestFirst = byScore((c) => viralityScore(c, now));
+  candidates = [...candidates].map((c) => ({ ...c, score: c.score ?? 0 })).sort(bestFirst).map((c) => {
     const h = hoursOld(c, now);
     return { ...c, hoursOld: h === null ? null : Math.round(h) };
   });
@@ -424,7 +441,7 @@ export async function pickDistinctEvents({
       }
       const conflict = String(item?.conflict || "").trim();
       if (conflict.length < 10) {
-        validationError = `Pick '${id}' has no "conflict" (who vs who). Skip stories without a real fight.`;
+        validationError = `Pick '${id}' has no "conflict" (what there is to react to). Skip stories with nothing to react to.`;
         break;
       }
       seen.add(id);
@@ -448,6 +465,7 @@ export async function pickDistinctEvents({
       throw new AgentOutputError(`Event selection validation failed: ${validationError}`, JSON.stringify(response));
     }
 
+    selected.sort((a, b) => bestFirst(a.topic, b.topic));
     const { kept, dropped } = enforceStoryMix(selected);
     for (const d of dropped) {
       console.log(`  ↪︎ Story mix: dropped "${d.pick.topic.title}" (${d.reason}).`);

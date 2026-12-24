@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fakeKitStep, fakePlanStory } from "./fake-kit.mjs";
 
-import { STORY_AREAS, writerCallOptions } from "../newsmcp.mjs";
+import { STORY_AREAS, STORY_SEARCHES, writerCallOptions } from "../newsmcp.mjs";
 
 import { loadLedger, recordTopic } from "../content-ledger.mjs";
 import { CandidateSkipError } from "../errors.mjs";
@@ -122,6 +122,7 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
       performanceNote: "WHAT WORKED LATELY: (test note)",
       deps: {
         newsMcpApiKey: "test-key",
+        waitFn: async () => {},
         fetchFn: async () => (newsMcpCalls += 1, {
           ok: true,
           json: async () => ({
@@ -132,7 +133,9 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
             ],
           }),
         }),
-        askAgentFn: async (_prompt, opts) => {
+        askAgentFn: async (prompt, opts) => {
+          // Rated first (Switch sales 5 points, headset pricing 9), then picked.
+          if (prompt.startsWith("Rate these news stories")) return { rows: [[1, 1, 3, 0, 0, 0], [2, 3, 2, 1, 1, 1]] };
           capturedAgentOpts = opts;
           return {
             picks: [
@@ -149,7 +152,8 @@ test("findTopStories uses NewsMCP only, applies v2 ledger filters, and delegates
     assert.equal(capturedAgentOpts.isolated, true);
     assert.equal(capturedAgentOpts.requireJson, true);
     assert.deepEqual(picks.map((p) => p.topic.eventId), ["evt_new_b", "evt_new_a"]);
-    assert.equal(newsMcpCalls, STORY_AREAS.length, "one NewsMCP search per story area");
+    assert.equal(newsMcpCalls, STORY_AREAS.length * STORY_SEARCHES.length, "every search runs for every story area");
+    assert.equal(picks[0].topic.score, 9, "the score travels with the story so it can be checked against views later");
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

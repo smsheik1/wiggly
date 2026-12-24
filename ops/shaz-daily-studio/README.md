@@ -42,6 +42,19 @@ it shows a Mac notification instead. It does not re-run the batch. Check by hand
   `final-vertical.mp4`). There is no letterbox step. Captions show spoken numbers as digits.
 - The headline is not burned into the video: it leads the post text (headline, blank line, spoken script).
 
+## How a Story Is Chosen
+
+1. **Search wide** (`newsmcp.mjs`): games, tech and entertainment, each searched twice: newest, and biggest of the last
+   two days. About 200 stories.
+2. **Rate** (`story-ranking.mjs`): Claude answers five small questions per story, 0-3 (gaming, known, wild, mine, fight).
+3. **Rank with plain math:** gaming x2 + known + wild. Names nobody knows are dropped. Ties go to the faster-spreading story.
+4. **Final check** (`newsmcp.mjs` picker): removes repeats, unproven accusations, stories where people get hurt, and
+   stories with nothing to react to. At most 5 games and 2 of each other area.
+
+The weights come from a blind test on 32 published videos. Re-test them every few weeks with
+`node ops/shaz-daily-studio/tools/check-ranking.mjs` and change `WEIGHTS` only when a clear pattern holds. The day's
+top 12 with their points are in the run log; ratings are saved in `story.json` and `post-stats.json`.
+
 ## Names (`name-voice.mjs`)
 
 - Hard names go to the voice as exact sounds (`<<ˈ|ɹ|u|k|i|ə>>`), written by a separate agent call. Never use fake

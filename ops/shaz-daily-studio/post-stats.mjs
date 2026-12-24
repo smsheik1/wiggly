@@ -278,6 +278,9 @@ export async function readRunFacts(runDir) {
     lengthSeconds: typeof render?.durationSeconds === "number" && Number.isFinite(render.durationSeconds)
       ? Math.round(render.durationSeconds * 10) / 10
       : null,
+    // How the story was ranked, so tools/check-ranking.mjs can test the ranking against real views.
+    ratings: story?.ratings && typeof story.ratings === "object" ? story.ratings : null,
+    newsrooms: typeof story?.newsrooms === "number" ? story.newsrooms : null,
   };
   return facts;
 }
@@ -387,6 +390,8 @@ export async function refreshPostStats({
       franchise: keep("franchise"),
       hookStyle: keep("hookStyle"),
       lengthSeconds: keep("lengthSeconds"),
+      ratings: keep("ratings"),
+      newsrooms: keep("newsrooms"),
       channels: channelRecords,
     });
   }

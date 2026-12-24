@@ -207,6 +207,8 @@ test("the story picker always sees the note and may follow up a hit once", async
   assert.match(buildPickPrompt({ candidates, recentPublishedTitles: [], maxPicks: 1, performanceNote: "N" }), /Never invent view numbers/);
   // The videos post by themselves, so gossip about a real person must never be picked (2026-12-23).
   assert.match(buildPickPrompt({ candidates, recentPublishedTitles: [], maxPicks: 1, performanceNote: "N" }), /NO UNPROVEN ACCUSATIONS ABOUT A REAL PERSON/);
+  // A top score alone put a child-safety settlement first (2026-12-23).
+  assert.match(buildPickPrompt({ candidates, recentPublishedTitles: [], maxPicks: 1, performanceNote: "N" }), /NOTHING WHERE REAL PEOPLE GET HURT/);
 });
 
 // Bug class (2026-12-04 stats): Instagram showed 0 views at 12h while TikTok showed 144 for the same video, and
