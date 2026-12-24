@@ -176,7 +176,8 @@ assert.ok(
     discoveryFormatSlugs.includes("character-gameplay-conversations") &&
     discoveryFormatSlugs.includes("roast-me-conversations") &&
     discoveryFormatSlugs.includes("my-pixar-story") &&
-    discoveryFormatSlugs.length === 56 &&
+    discoveryFormatSlugs.includes("shaz-news") &&
+    discoveryFormatSlugs.length === 57 &&
     !discoveryFormatSlugs.includes("motion-story"),
 );
 

@@ -261,6 +261,53 @@ const formatConfigs: FormatProfileConfig[] = [
     },
   },
   {
+    slug: "shaz-news",
+    promise: "Turn a real news story into a 30-second short. Shaz tells it, reacts to it and acts it out.",
+    lastUpdated: "December 2026",
+    githubRepo: "https://github.com/smsheik1/wiggly-shaz-news",
+    repositoryHref: "https://github.com/smsheik1/wiggly-shaz-news/releases/download/v0.1.0/wiggly-shaz-news-format-kit-0.1.0.zip",
+    manifestPath: "format-repositories/shaz-news-v1/format.json",
+    whatStays: [
+      "Shaz: his look, his humor and the way he moves",
+      "The story's photos on top, Shaz below, captions between them",
+      "The wildest part first, a turn at ten seconds, a question at the end",
+      "A new feeling for every phrase, timed to the exact words",
+    ],
+    whatChanges: [
+      "The story and the photos",
+      "The script and his take on it",
+      "Your voice",
+      "His acting, and the room behind him",
+    ],
+    handoff: {
+      requiredInputs: [
+        "A story, a link, or \"pick for me\"",
+        "A voice: your own recording, or your own Cartesia voice",
+      ],
+      deliverables: [
+        "One finished vertical video",
+        "The text to post with it",
+        "A list of where every photo came from",
+      ],
+      instructions: [
+        "Run the free check and test video first",
+        "Bring three real stories with links and wait for a choice",
+        "Show the script and its source before recording the voice",
+        "Ask before using any paid voice",
+        "Show the finished video and wait for a yes before delivering it",
+      ],
+      estimates: [
+        { label: "Find the story + write the script", cost: "Your coding agent usage", time: "depends on the story" },
+        { label: "Record the voice", cost: "$0 with your own recording; Cartesia uses your credits", time: "one 30-second read" },
+        { label: "Direct the shots and acting", cost: "Your coding agent usage", time: "depends on your agent" },
+        { label: "Render + check", cost: "$0 provider cost", time: "about 2 min on an Apple silicon Mac" },
+      ],
+      totalEstimate: "$0 provider cost with your own voice recording. Coding-agent usage is separate.",
+      output: "One 1080 × 1920 vertical MP4 (9:16), about 30 seconds, with captions",
+      firstQuestion: "What story should Shaz cover? Send a topic or a link, or say pick for me.",
+    },
+  },
+  {
     slug: "talking-fish-news",
     promise: "Turn one real current story into a short deadpan fish report built from source proof.",
     lastUpdated: "August 2026",

@@ -156,11 +156,13 @@ export function FormatRepoPackageAssets({ format, data }: Props) {
   // Keep the complete inventory in Repo files, not a second gallery of rig textures.
   if (format.slug === "squilliam-news") return null;
   const visualAssets = data?.assets.filter((asset) => asset.image) ?? [];
+  // Shaz's moves are the product: show that sheet full width, with the rooms under it.
+  const leadWithFirst = format.slug === "shaz-news";
   function assetGrid(assets: typeof visualAssets) {
     return (
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {assets.map((asset) => (
-          <article key={asset.href} className={`${card} overflow-hidden`}>
+      <div className={`mt-6 grid gap-4 sm:grid-cols-2 ${leadWithFirst ? "" : "lg:grid-cols-3"}`}>
+        {assets.map((asset, index) => (
+          <article key={asset.href} className={`${card} overflow-hidden ${leadWithFirst && index === 0 ? "sm:col-span-2" : ""}`}>
             <a
               href={asset.href}
               target="_blank"
@@ -173,7 +175,7 @@ export function FormatRepoPackageAssets({ format, data }: Props) {
                 src={asset.href}
                 alt={asset.label}
                 loading="lazy"
-                className="aspect-[4/3] w-full object-contain p-3"
+                className={leadWithFirst ? `w-full object-cover ${index === 0 ? "" : "aspect-video"}` : "aspect-[4/3] w-full object-contain p-3"}
               />
             </a>
             <div className="border-t-2 border-[#080817] p-4">
@@ -255,7 +257,7 @@ export function FormatRepoPackageEvidence({ format, data }: Props) {
               From the published {data.workflowSource}. The agent follows the
               packaged runtime and its approval gates.
             </p>
-            <ol className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ol className={`mt-7 grid gap-4 sm:grid-cols-2 ${format.slug === "shaz-news" ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
               {data.workflow.map((step, index) => (
                 <li key={index} className={`${card} p-5`}>
                   <p className="text-xs font-black uppercase tracking-wider text-[#596176]">

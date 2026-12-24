@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "shaz-story-plan-v1",
+  "performed": true,
+  "shots": [
+    {
+      "id": "shot-01",
+      "startFrame": 0,
+      "endFrameExclusive": 52,
+      "top": {
+        "type": "photo",
+        "media": "media/broll-02.png",
+        "motion": "zoom-in",
+        "focus": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "zoom": 1.2
+      },
+      "why": "a wide view of the surface of Mars, as he says the news is from Mars"
+    },
+    {
+      "id": "shot-02",
+      "startFrame": 52,
+      "endFrameExclusive": 118,
+      "top": {
+        "type": "photo",
+        "media": "media/broll-01.png",
+        "motion": "pan-left",
+        "focus": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "zoom": 1.2
+      },
+      "why": "the honeycomb shapes he is describing"
+    },
+    {
+      "id": "shot-03",
+      "startFrame": 118,
+      "endFrameExclusive": 163,
+      "top": {
+        "type": "photo",
+        "media": "media/broll-03.png",
+        "motion": "zoom-out",
+        "focus": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "zoom": 1.2
+      },
+      "why": "the valley the shapes stretch across"
+    },
+    {
+      "id": "shot-04",
+      "startFrame": 163,
+      "endFrameExclusive": 217,
+      "top": {
+        "type": "photo",
+        "media": "media/broll-05.png",
+        "motion": "zoom-in",
+        "focus": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "zoom": 1.1
+      },
+      "why": "a tight view of single polygons, as he says how small they are"
+    },
+    {
+      "id": "shot-05",
+      "startFrame": 217,
+      "endFrameExclusive": 263,
+      "top": {
+        "type": "photo",
+        "media": "media/broll-04.png",
+        "motion": "pan-right",
+        "focus": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "zoom": 1.2
+      },
+      "why": "the layered ground where old mud could have cracked"
+    },
+    {
+      "id": "shot-06",
+      "startFrame": 263,
+      "endFrameExclusive": 331,
+      "top": {
+        "type": "photo",
+        "media": "media/broll-01.png",
+        "motion": "zoom-out",
+        "focus": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "zoom": 1.2
+      },
+      "why": "the shapes again, as he explains how water may have made them"
+    }
+  ]
+}

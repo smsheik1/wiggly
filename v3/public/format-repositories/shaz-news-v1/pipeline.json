@@ -1,0 +1,12 @@
+{
+  "progress": "Pick -> Write -> Voice -> Photos -> Direct -> Render -> Approve",
+  "stages": [
+    { "id": "Pick the story", "output": "Three real stories from the last two days, each with a link and why people will care. You choose one.", "approvalRequired": true },
+    { "id": "Write the script", "output": "70 to 88 words in Shaz's voice: the wildest part first, a turn in the middle, a question at the end.", "approvalRequired": true },
+    { "id": "Record the voice", "output": "Your own recording, or your own Cartesia voice after you approve the cost.", "approvalRequired": true, "providerCall": true },
+    { "id": "Gather the photos", "output": "At least five clear photos of the real thing, each with its source." },
+    { "id": "Direct the video", "output": "A shot for every few seconds and a feeling for every phrase, matched to the exact words." },
+    { "id": "Render and check", "output": "One 1080 x 1920 video drawn on your Mac, then checked for size, length, sound and frozen frames." },
+    { "id": "Approve it", "output": "You watch the exact file with sound. Then you get the video and the text to post with it.", "approvalRequired": true }
+  ]
+}
