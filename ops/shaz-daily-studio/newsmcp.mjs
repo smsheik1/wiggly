@@ -302,7 +302,7 @@ export function buildPickPrompt({ candidates, recentPublishedTitles, maxPicks, p
     `TASK: Select and rank up to ${maxPicks} DISTINCT news stories from the candidate pool below.\n` +
     `RULES:\n` +
     `1. CONFLICT IS REQUIRED. Pick only stories with a clear "someone vs someone": a company vs its fans, a boss vs workers, a price hike, a ban, a backlash, a feud, a lawsuit, a flop, a ridiculous decision. In "conflict", name both sides in one sentence. A milestone, a review, a benchmark, a spec comparison, a release date or a "how to" has NO conflict: skip it.\n` +
-    `2. A CASUAL VIEWER MUST GET IT IN ONE SENTENCE. Skip stories that need tech terms or niche lore to explain.\n` +
+    `2. A CASUAL VIEWER MUST GET IT IN ONE SENTENCE. Skip stories that need tech terms or niche lore to explain. Skip stories about a person, band, politician or local place most Americans have never heard of: if the viewer would ask \"who is that?\", it is not a Shaz story. An unknown person is fine only when what happened works without their name (\"a guy sued Steam over his own backlog\").\n` +
     `3. ONE STORY PER GAME, FRANCHISE OR COMPANY TOPIC. Three stories about the same game or company are three picks of the same thing: keep only the best one. In "franchise", name the game/franchise/company it's about (or "none").\n` +
     `4. MIX THE AREAS. At most ${MAX_PER_AREA} picks from the same area. Areas:\n${areaBlock}\n` +
     `5. Never pick two headlines about the same real-world event, or a story already covered in RECENTLY PUBLISHED TITLES. ` +

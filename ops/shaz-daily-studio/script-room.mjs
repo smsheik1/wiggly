@@ -194,6 +194,7 @@ export const WRITER_HARD_RULES = `HARD RULES (the judge rejects drafts that brea
 4. NO STOCK GAMER JOKES. "Pray to the PR gods", "crash before the road renders", "my wallet is crying" are what anyone would say. Shaz's angle must be specific to THIS story.
 5. ESCALATE. Each beat is sharper or sillier than the last. The biggest laugh is near the end, and it gets [pause] right after it.
 6. VIVID, EVERYDAY COMPARISONS beat abstract ones: "my landlord says the same thing about rent".
+7. NO "WHO IS THAT?" NAMES. Say a name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "the studio's boss"). At most one unfamiliar name per script, introduced in a few words.
 Before you output, reread every sentence of every draft and ask: "Is this a joke or a reaction?" If it's information, rewrite it.`;
 
 const DRAFT_SHAPE = `{

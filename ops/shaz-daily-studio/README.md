@@ -42,6 +42,15 @@ it shows a Mac notification instead. It does not re-run the batch. Check by hand
   `final-vertical.mp4`). There is no letterbox step. Captions show spoken numbers as digits.
 - The headline is not burned into the video: it leads the post text (headline, blank line, spoken script).
 
+## Names (`name-voice.mjs`)
+
+- Hard names go to the voice as exact sounds (`<<ˈ|ɹ|u|k|i|ə>>`), written by a separate agent call. Never use fake
+  spellings like "ROO-kee-ah": the voice reads capitals letter by letter ("R.O.K.A.").
+- The recording is transcribed. If a name was heard differently, the agent decides if it really sounds wrong; if so the
+  script is recorded once more with corrected sounds. The sounds used are in the run's `script.json` (`nameSounds`).
+- Anything still wrong is a warning in Telegram (`name-check.json`); it never stops the video.
+- The picker and writer avoid names a casual viewer doesn't know.
+
 ## Who Picks the Video (`pickMode` in `studio.config.json`)
 
 - `"pickMode": "ai-now"`: the top-ranked video is posted right away. Telegram still gets every video (no buttons)

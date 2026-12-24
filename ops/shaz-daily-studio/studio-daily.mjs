@@ -11,7 +11,8 @@ import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge
 import { directStoryWithAgent } from "./acting-director.mjs";
 import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
-import { NAME_CHECK_FILE, applySayAs, checkSpokenNames, formatNameWarnings, validateSayAs } from "./name-check.mjs";
+import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
+import { speakWithNames } from "./name-voice.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
 import { ArticleFetchError, fetchArticleForTopic, USER_AGENT as STUDIO_USER_AGENT } from "./article-fetch.mjs";
 import {
@@ -390,8 +391,7 @@ Output ONLY valid JSON following this exact schema:
     "text": "<string: 10-18 words>"
   },
   "backgroundId": "<CHOOSE: living-room | map-photo-zone | sisters-room>",
-  "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"],
-  "sayAs": { "<name exactly as written in the script>": "<how to say it, spelled out for an English voice>" }
+  "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"]
 }
 Rules:
 1. Total spoken words across hook + beats + landing MUST be strictly between 70 and 85 words (hard validation gate rejects under 70 or over 88 words).
@@ -403,7 +403,7 @@ Rules:
 7. backgroundId: Choose one of "living-room" (warm lounge gaming news), "map-photo-zone" (clean purple studio for specs/hardware), or "sisters-room" (pink comic room).
 8. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
 9. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.
-10. sayAs: an English voice reads the script and says foreign or unusual names wrong (it said Shein as "Xi'an", Zhuan Zhuan as "Juan Juan", Bilibili as "Billy Billy", Xie Na as "Xianna"). For every name an English speaker might say wrong, add it to sayAs with a sound-it-out spelling in letters, e.g. { "Shein": "SHE-in", "Xu": "Shoo", "Zhuan Zhuan": "Jwan Jwan", "Bilibili": "Bee-lee Bee-lee", "Xie Na": "Shyeh Nah" }. Keys must match the script's spelling exactly. Captions keep the real spelling. Use {} when every name is easy.`;
+10. NAMES: say a person's, company's or place's name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "a German health insurer", "the studio's boss"). Never more than one unfamiliar name in a script, and introduce it in a few words. The viewer must never think "who is that?".`;
 }
 
 const AUTHOR_RECEIPT_SYMBOL = Symbol("shazAuthorReceipt");
@@ -517,7 +517,6 @@ export async function authorShazScript(
         requireGroundedClaims,
       });
       assertStoryImageQueries(script);
-      validateSayAs(script, compileDialogueText(script));
       const dialogueText = compileDialogueText(script);
       const durationMs = Date.now() - startedAt;
       attempts.push({ attempt, ok: true, durationMs });
@@ -1087,6 +1086,13 @@ function resolveStudioDeps(deps = {}) {
     compileDialogueText,
     sourceStoryMedia,
     synthesizeShazVoice,
+    // Isolated mock suites record fake audio: just "speak" the text, with no agent call and no transcriber.
+    speakWithNames: typeof deps.synthesizeShazVoice === "function"
+      ? async ({ dialogueText, outputPath, synthesize }) => {
+          await synthesize({ text: dialogueText, outputPath, provider: "cartesia" });
+          return { nameSounds: {}, heardFine: [], characters: dialogueText.length, calls: 1, error: null };
+        }
+      : speakWithNames,
     planStory: directStoryWithAgent,
     execute,
     resolveRunDirectory,
@@ -1219,14 +1225,19 @@ async function produceGroundedCandidateRun({
     }
 
     const audioFile = path.join(stageDir, "user-audio.wav");
-    // The voice reads the sound-it-out spellings; captions and posts keep the real names.
-    const spokenText = applySayAs(dialogueText, script.sayAs);
-    await d.synthesizeShazVoice({
-      text: spokenText,
+    // The voice gets exact sounds for hard names and is checked; captions and posts keep the real names.
+    const voiced = await d.speakWithNames({
+      script,
+      dialogueText,
+      article,
       outputPath: audioFile,
-      provider: "cartesia",
+      config: cfg,
+      synthesize: d.synthesizeShazVoice,
+      askAgentFn: d.askAgentFn,
     });
-    usage.recordCartesia({ calls: 1, characters: spokenText.length });
+    script.nameSounds = voiced.nameSounds;
+    await d.writeJson(path.join(stageDir, "script.json"), script);
+    usage.recordCartesia({ calls: voiced.calls, characters: voiced.characters });
 
     const durationSeconds = await measureAudioDurationSeconds(audioFile, {
       dialogueText,
@@ -1308,7 +1319,7 @@ async function produceGroundedCandidateRun({
         unmatchedWords: alignment.unmatchedWords ?? [],
         segments: alignment.segments ?? [],
       });
-      nameCheck = buildNameCheck(script, transcriptData);
+      nameCheck = buildNameCheck(script, transcriptData, voiced);
       await d.writeJson(path.join(runDirectory, NAME_CHECK_FILE), { schemaVersion: 1, ...nameCheck });
     } catch (err) {
       if (err instanceof CandidateSkipError || err instanceof RunStopError || isJsCodeBug(err)) {
@@ -1415,9 +1426,13 @@ export async function readRunJson(file, { required = false } = {}) {
  * Names the voice may have said wrong. Never stops the video (owner's call): a failure here is
  * shouted in the log and shown as a warning in the Telegram review message instead.
  */
-export function buildNameCheck(script, transcript) {
+export function buildNameCheck(script, transcript, { heardFine = [], error = null } = {}) {
   try {
-    const result = checkSpokenNames({ script, transcript });
+    if (error) throw new Error(error);
+    const checked = checkSpokenNames({ script, transcript });
+    // Heard with another spelling but judged to sound right (see name-voice.mjs): not a warning.
+    const fine = (f) => heardFine.some((h) => h.name === f.name && h.heard === f.heard);
+    const result = { ...checked, flagged: checked.flagged.filter((f) => !fine(f)) };
     if (result.flagged.length > 0) {
       console.warn(`  ⚠️ NAME CHECK: ${formatNameWarnings(result).join(" | ")}`);
     }
