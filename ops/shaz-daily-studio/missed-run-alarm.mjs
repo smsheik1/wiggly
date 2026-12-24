@@ -3,12 +3,15 @@
 // old starter died (Dec 5-7, 2026) no video was made for three days and nothing said so. This check runs
 // from its own launchd job (launchd/com.wiggly.shaz-studio-alarm.plist) at 9:30am Central
 // and messages Telegram if no run started today. A run that started and then failed is not its job: the
-// studio reports its own failures.
+// studio reports its own failures. It also reports posts a platform refused after the studio had finished
+// (refused-posts.mjs), at 9:30 and again at 12:30, once YouTube's noon post is out.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { getBufferPostsStatus } from "./buffer-publisher.mjs";
 import { getDefaultStudioHome } from "./content-ledger.mjs";
+import { reportRefusedPosts } from "./refused-posts.mjs";
 import { escapeTelegramHtml, sendTelegramMessage } from "./telegram-approval.mjs";
 
 const STUDIO_ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -87,9 +90,7 @@ function listRuns(dir) {
   return fs.readdirSync(dir).filter((n) => n.startsWith("daily-"));
 }
 
-export async function main({ argv = process.argv.slice(2), now = new Date(), runsDir = RUNS_DIR, activeRun = readActiveRun(), send = sendTelegramMessage, log = console.log } = {}) {
-  const dryRun = argv.includes("--dry-run");
-  const runNames = listRuns(runsDir);
+async function reportMissedRun({ dryRun, runNames, now, activeRun, send, log }) {
   const result = checkMissedRun({ now, runNames, activeRun });
   if (result.action !== "alarm") {
     log(`[missed-run-alarm] ${result.date}: ${result.action}${result.runs.length ? ` (${result.runs.join(", ")})` : ""}`);
@@ -103,6 +104,18 @@ export async function main({ argv = process.argv.slice(2), now = new Date(), run
   await send({ text });
   log(`[missed-run-alarm] ${result.date}: ALARM sent to Telegram`);
   return { ...result, sent: true };
+}
+
+export async function main({ argv = process.argv.slice(2), now = new Date(), runsDir = RUNS_DIR, activeRun = readActiveRun(), send = sendTelegramMessage, getStatus = getBufferPostsStatus, log = console.log } = {}) {
+  const dryRun = argv.includes("--dry-run");
+  const runNames = listRuns(runsDir);
+  // Two separate checks: a problem in one must not hide the other, and either one still fails out loud.
+  const [missed, refused] = await Promise.allSettled([
+    reportMissedRun({ dryRun, runNames, now, activeRun, send, log }),
+    reportRefusedPosts({ runsDir, runNames, now, getStatus, send, dryRun, log }),
+  ]);
+  for (const { status, reason } of [missed, refused]) if (status === "rejected") throw reason;
+  return missed.value;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

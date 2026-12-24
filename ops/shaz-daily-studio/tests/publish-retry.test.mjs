@@ -84,6 +84,8 @@ function makeFakeBufferFetch(options = {}) {
       });
     }
 
+    if (query.includes("LastPosts")) return jsonResponse({ data: { posts: { edges: [] } } });
+
     if (query.includes("CreatePost")) {
       const input = parsed.variables?.input || {};
       createCalls.push(input);

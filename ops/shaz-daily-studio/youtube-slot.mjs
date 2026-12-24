@@ -1,0 +1,23 @@
+// When the daily short goes out on YouTube. Buffer lets this YouTube channel publish 1 post per 24 hours (Instagram 50,
+// TikTok 30). The studio finishes at a slightly different minute every morning, so posting right away was refused
+// whenever today was a few minutes earlier than yesterday (Dec 15, 17 and 24, 2026). A fixed time keeps posts a day apart.
+export const YOUTUBE_POST_HOUR = 12; // noon Central
+const TZ = "America/Chicago";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+/**
+ * The moment to publish on YouTube: noon Central today, but never less than 24 hours and a minute after the last post.
+ * Returns null when that moment is already here, meaning post now.
+ */
+export function youtubeSlot({ now = new Date(), lastPostAt = null } = {}) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(now).map((p) => [p.type, Number(p.value)]),
+  );
+  const thisMinute = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
+  const noon = thisMinute + (YOUTUBE_POST_HOUR * 60 - parts.hour * 60 - parts.minute) * MINUTE_MS;
+  const last = lastPostAt ? Date.parse(lastPostAt) : Number.NaN;
+  const due = Number.isFinite(last) ? Math.max(noon, last + DAY_MS + MINUTE_MS) : noon;
+  return due <= now.getTime() + MINUTE_MS ? null : new Date(due);
+}

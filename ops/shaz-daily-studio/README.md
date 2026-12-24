@@ -25,9 +25,17 @@ Key names read from `secrets.env` (or process environment):
 
 ## Missed-Run Alarm
 
-`missed-run-alarm.mjs` runs from macOS launchd at 9:30am Central (`launchd/com.wiggly.shaz-studio-alarm.plist`). If no
+`missed-run-alarm.mjs` runs from macOS launchd at 9:30am and 12:30pm Central (`launchd/com.wiggly.shaz-studio-alarm.plist`). If no
 `daily-<today>-*` run exists and no batch is running right now, it sends a Telegram message with the likely cause and the fix. If Telegram fails,
 it shows a Mac notification instead. It does not re-run the batch. Check by hand with `--dry-run`.
+
+Both times it also asks Buffer about the last two days' posts and sends one Telegram
+message for any that a platform refused after the studio had finished (`refused-posts.mjs`), with Buffer's reason.
+
+## Posting Times
+
+Instagram and TikTok go out as soon as the 8am run is done. YouTube is scheduled in Buffer for noon Central, and never
+less than 24 hours after the last YouTube post (`youtube-slot.mjs`): Buffer refuses a second YouTube post within 24 hours.
 
 ## Story Director & Video Layout
 

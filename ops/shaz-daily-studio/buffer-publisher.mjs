@@ -1,5 +1,6 @@
 import process from "node:process";
 import { getSecretKey, redactSecrets } from "./secrets.mjs";
+import { youtubeSlot } from "./youtube-slot.mjs";
 
 const BUFFER_GRAPHQL_ENDPOINT = "https://api.buffer.com";
 
@@ -346,8 +347,29 @@ export async function publishVideoToInstagram({
   };
 }
 
+/** When the last YouTube post went up, or is due to: Buffer counts 24 hours from it. */
+async function lastPostTime({ organizationId, channelId, now, apiKey, fetchFn }) {
+  const data = await executeBufferGraphQL({
+    query: `query LastPosts($input: PostsInput!) {
+      posts(input: $input, first: 50) { edges { node { status sentAt dueAt } } }
+    }`,
+    variables: {
+      input: {
+        organizationId,
+        filter: { channelIds: [channelId], createdAt: { start: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString() } },
+      },
+    },
+    apiKey,
+    fetchFn,
+  });
+  const times = (data?.posts?.edges || []).map(({ node }) => (
+    node.status === "sent" ? node.sentAt : ["scheduled", "sending"].includes(node.status) ? node.dueAt : null
+  )).filter(Boolean);
+  return times.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
+}
+
 /**
- * Publishes a vertical video as a YouTube Short via Buffer.
+ * Publishes a vertical video as a YouTube Short via Buffer: now, or at `dueAt`.
  */
 export async function publishVideoToYouTube({
   channelId,
@@ -357,6 +379,7 @@ export async function publishVideoToYouTube({
   categoryId = "20",
   mode = "shareNow",
   privacy = "public",
+  dueAt = null,
   apiKey,
   fetchFn = fetch,
 }) {
@@ -384,7 +407,8 @@ export async function publishVideoToYouTube({
     input: {
       channelId: targetChannelId,
       text: bodyText,
-      mode,
+      mode: dueAt ? "customScheduled" : mode,
+      ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
       schedulingType: "automatic",
       needsApproval: false,
       metadata: {
@@ -413,6 +437,7 @@ export async function publishVideoToYouTube({
     channelId: targetChannelId,
     postId: post.id,
     status: post.status,
+    ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
   };
 }
 
@@ -522,6 +547,7 @@ export function deriveStoryHashtags(title = "", script = {}) {
  * @param {string} [options.caption] - Spoken transcript / script body
  * @param {string[]} [options.tags] - Hashtags
  * @param {"shareNow" | "addToQueue"} [options.mode="shareNow"] - Immediate dispatch or queue
+ * @param {boolean} [options.spaceOutYouTube=false] - Hold YouTube for its daily slot (youtube-slot.mjs) instead of posting now
  * @param {Object} [options.checkpoint] - Prior `publish-state.json` snapshot when resuming
  * @param {boolean} [options.retryUnknownWhenMissing=false] - True in `--resume-publish` to retry once confirmed missing
  * @param {number} [options.maxAttempts=3] - Max attempts per failing channel
@@ -538,6 +564,7 @@ export async function publishVideoToAllChannels({
   caption = "",
   tags = null,
   mode = "shareNow",
+  spaceOutYouTube = false,
   checkpoint = null,
   retryUnknownWhenMissing = false,
   maxAttempts = 3,
@@ -606,9 +633,15 @@ export async function publishVideoToAllChannels({
       expectedTextPrefix: cleanTitle.toLowerCase().includes("#shorts") ? cleanTitle : `${cleanTitle} #Shorts`,
       optional: false,
       missingNote: "No connected YouTube channel found in Buffer organization (Shaz).",
-      publishOnce: (channelId) =>
+      publishOnce: async (channelId) =>
         publishVideoToYouTube({
           channelId,
+          dueAt: spaceOutYouTube
+            ? youtubeSlot({
+              now: nowFn(),
+              lastPostAt: await lastPostTime({ organizationId: organization.id, channelId, now: nowFn(), apiKey, fetchFn }),
+            })
+            : null,
           videoUrl,
           title: cleanTitle,
           description: `${caption.trim()}\n\n${tagString}`.trim(),
@@ -719,6 +752,7 @@ export async function publishVideoToAllChannels({
           channelId: targetChannel.id,
           postId: res.postId,
           bufferStatus: res.status,
+          ...(res.dueAt ? { dueAt: res.dueAt } : {}),
           attempts: attempt,
           attemptedAt,
           lastError: null,
@@ -863,6 +897,7 @@ export async function getBufferPostsStatus({
     posts,
     allSent: posts.length > 0 && posts.every((p) => p.status === "sent"),
     hasError: posts.some((p) => p.status === "error"),
+    allSentOrScheduled: posts.length > 0 && posts.every((p) => ["sent", "scheduled"].includes(p.status)),
     pendingIds: posts.filter((p) => p.status !== "sent").map((p) => p.id),
   };
 }

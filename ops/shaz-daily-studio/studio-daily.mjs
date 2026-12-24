@@ -1548,6 +1548,8 @@ function serializeCandidateForPendingBatch(c) {
   };
 }
 
+const centralTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+
 function formatChannelReceiptSummary(postResult) {
   const states = postResult?.channelStates;
   if (states && typeof states === "object") {
@@ -1556,7 +1558,7 @@ function formatChannelReceiptSummary(postResult) {
       const label = escapeTelegramHtml(
         key === "instagram" ? "Instagram" : key === "youtube" ? "YouTube" : key === "tiktok" ? "TikTok" : key,
       );
-      if (entry?.status === "posted") parts.push(`${label} ✓`);
+      if (entry?.status === "posted") parts.push(entry.dueAt ? `${label} 🗓️ ${centralTime(entry.dueAt)}` : `${label} ✓`);
       else if (entry?.status === "failed") parts.push(`${label} ❌`);
       else if (entry?.status === "unknown") parts.push(`${label} ❓`);
     }
@@ -1660,6 +1662,7 @@ async function publishWithCheckpointsAndLedger({
     caption: dialogueText,
     tags: tags || null,
     mode: "shareNow",
+    spaceOutYouTube: true,
     checkpoint: baseState,
     retryUnknownWhenMissing,
     onCheckpoint: syncCheckpointAndLedger,
@@ -1884,7 +1887,7 @@ async function completeBatchDecisionAndPublish({
   });
 
   const publishedChannels = Object.keys(postResult.channels).join(", ");
-  console.log(`  ✅ Successfully published to: ${publishedChannels}!`);
+  console.log(`  ✅ Handed to Buffer for: ${publishedChannels}`);
   if (postResult.pending.length > 0) {
     console.log(`  ℹ️ Pending channels: ${postResult.pending.map((p) => p.service).join(", ")}`);
   }
@@ -1960,8 +1963,16 @@ async function deleteMediaAfterBufferSent({ postResult, storageId, deps }) {
         };
       }
       if (statusResult?.hasError) {
-        console.warn("  ⚠️ Buffer reported a delivery error; leaving Convex media for 7-day auto-expiry.");
+        const refused = (statusResult.posts || []).filter((p) => p.status === "error").map((p) => {
+          const service = Object.values(postResult.channels).find((entry) => entry?.postId === p.id)?.service ?? p.id;
+          return `${service}: ${p.error || "no reason given"}`;
+        });
+        console.error(`  ❌ NOT PUBLISHED on ${refused.join(" | ") || "one channel"}\n     The alarm job (9:30, 12:30) sends this to Telegram with the fix. Convex media kept for 7 days.`);
         return { cleanupStatus: "deferred-to-7d-ttl", reason: "buffer-post-error", bufferStatusCalls, convexDeletes: 0 };
+      }
+      if (statusResult?.allSentOrScheduled) {
+        console.log("  🗓️ The rest is scheduled in Buffer; leaving Convex media for 7-day auto-expiry.");
+        return { cleanupStatus: "deferred-to-7d-ttl", reason: "scheduled-post", bufferStatusCalls, convexDeletes: 0 };
       }
     } catch (err) {
       console.warn(redactSecrets(`  ⚠️ Buffer status/cleanup check failed: ${err.message}; leaving for 7-day TTL.`));
@@ -2295,7 +2306,7 @@ export async function runDailyStudio({
       deps: d,
     });
     const publishedChannels = Object.keys(postResult.channels).join(", ");
-    console.log(`  ✅ Successfully published to: ${publishedChannels}!`);
+    console.log(`  ✅ Handed to Buffer for: ${publishedChannels}`);
     if (postResult.pending.length > 0) {
       console.log(`  ℹ️ Pending channels: ${postResult.pending.map((p) => p.service).join(", ")}`);
     }
