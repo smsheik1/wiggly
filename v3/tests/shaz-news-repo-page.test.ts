@@ -51,4 +51,5 @@ assert.match(buildDiscoveryHandoffPrompt(profile, "https://wiggly.agentenamel.co
 // Bug class: sixteen kits ship a publish script that writes "published" without posting anything.
 assert.ok(!existsSync(`${root}/runtime/publish.mjs`), "This kit does not post, so it must not claim to.");
 assert.match(readFileSync(`${root}/SKILL.md`, "utf8"), /This kit does not post/);
+assert.match(readFileSync("public/format-repositories/shaz-puppet-runtime-v1/runtime/publish.mjs", "utf8"), /posted: false/, "The engine packed into this kit must not claim a post either.");
 console.log("Shaz News discovery cards, page, download and handoff passed.");
