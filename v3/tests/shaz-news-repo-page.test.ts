@@ -23,6 +23,22 @@ assert.equal(examples.length, 2, "Two different stories prove the kit is reusabl
 for (const { media } of examples) for (const file of [media.src, media.poster!]) assert.ok(existsSync(`public${file}`), file);
 assert.deepEqual(discoveryShelfDefinitions.find((shelf) => shelf.id === "shaz-news")?.formats, ["shaz-news"]);
 
+// The line-by-line player is the page's main example, so its lines must match the finished videos.
+const pageSource = readFileSync("app/formats/[slug]/page.tsx", "utf8");
+assert.ok(pageSource.indexOf("<ShazNewsActing") < pageSource.indexOf("<FormatRepoPackageConnections"), "Show him acting before the costs.");
+const player = readFileSync("features/discovery/ShazNewsActing.tsx", "utf8");
+assert.match(player, /id="examples"/, "The hero button points here.");
+for (const { id } of examples) {
+  assert.ok(player.includes(`"${id}"`), `${id} is missing from the player.`);
+  const { source, lines } = json(`goldens/${id.replace("shaz-news-", "")}/acting.json`);
+  assert.match(source, /^https:\/\//);
+  assert.equal(lines[0].seconds, 0);
+  lines.forEach((line: { seconds: number; words: string; doing: string }, index: number) => {
+    assert.ok(line.words && line.doing, `${id} line ${index} is empty.`);
+    assert.ok(line.seconds < 31 && (index === 0 || line.seconds > lines[index - 1].seconds), `${id} line ${index} is out of order.`);
+  });
+}
+
 const page = await getFormatRepoPagePresentation("shaz-news");
 if (page.kind !== "shared" || !page.package) throw new Error("Shaz News uses the shared Repo page.");
 assert.deepEqual(page.package.services.map((service) => service.keys), [["CARTESIA_API_KEY"]]);

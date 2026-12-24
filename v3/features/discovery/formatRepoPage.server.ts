@@ -126,15 +126,11 @@ export async function getFormatRepoPagePresentation(
           : "This collection contains saved examples, but does not yet include a runnable Repo.",
         examplesTitle: slug === "my-pixar-story"
           ? "Finished memoir proof."
-          : slug === "shaz-news"
-          ? "Watch him tell it."
           : slug === "repo-builder"
           ? "The workflow & its evidence."
           : "Examples & references.",
         examplesDescription: slug === "my-pixar-story"
           ? "Two finished 1080p memoir films — 'For Mia' (72 sec) and 'My Friend Z' (87 sec) — with native Seedance emergent dialogue and room tone."
-          : slug === "shaz-news"
-          ? "Two real stories, made with this exact kit. Play them with sound."
           : slug === "repo-builder"
           ? "The diagram explains the workflow. The benchmark below records what was actually tested—and what still needs creative validation. It is not a finished Batman recreation."
           : `${format.proofEntries.length} saved examples for this recipe—not ${format.proofEntries.length} separate Repos. Each example keeps its original version and provenance.`,
