@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily batch: 8:00am local (Central) every day, run by macOS launchd. This run POSTS LIVE (pickMode "ai-now").
+     Install: cp this file ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.wiggly.shaz-studio-daily.plist
+     If the Mac is asleep at 8:00, launchd runs it on wake. caffeinate keeps the Mac awake until the batch ends.
+     No secrets here: they load from secrets.env. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.wiggly.shaz-studio-daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string>
+    <string>-i</string>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/shaz/wiggly-studio-main/ops/shaz-daily-studio/studio-daily.mjs</string>
+    <string>--batch=3</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/shaz/wiggly-studio-main</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CONVEX_SITE_URL</key>
+    <string>https://wry-viper-639.convex.site</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/Users/shaz/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>/Users/shaz</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>8</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/shaz/Library/Logs/shaz-studio-daily.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/shaz/Library/Logs/shaz-studio-daily.log</string>
+</dict>
+</plist>

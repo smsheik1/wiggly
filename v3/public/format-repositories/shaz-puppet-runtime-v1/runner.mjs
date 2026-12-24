@@ -50,6 +50,7 @@ function usage() {
   node runner.mjs render-story --run=<id>   (layout B vertical video from <run>/story-plan.json)
   node runner.mjs render-story --run=<id> --from-frame=N --to-frame=M --out=preview.mp4   (just that span)
   node runner.mjs render-story --run=<id> --look=<look-id>   (try a chibi close-up look other than the date's)
+  node runner.mjs render-story --run=<id> --workers=1   (draw in one process; default splits the frames across cores)
   node runner.mjs render-story --run=<id> --life=off   (no head nods/blinks between gestures, for comparing)
   node runner.mjs init --run=<id> --input=/absolute/path/input.json [--audio=/absolute/path/audio] [--lipsync=off] [--lipsync-cues=/absolute/path/cherry.tsv]
   node runner.mjs validate --run=<id>
@@ -582,7 +583,19 @@ async function main() {
     const span = args["from-frame"] !== undefined || args["to-frame"] !== undefined;
     if (span && !(args["from-frame"] && args["to-frame"] && args.out)) throw new Error("preview needs --from-frame, --to-frame and --out");
     const preview = span ? { fromFrame: Number(args["from-frame"]), toFrame: Number(args["to-frame"]), out: String(args.out) } : null;
-    const result = await renderStory({ root, runDirectory: await runDirectoryFromArgs(args), preview, closeupLook: args.look ? String(args.look) : null, life: args.life !== "off" });
+    // --segment=A-B: internal, one worker's part of a full render. It stops if the render that started it goes away.
+    let segment = null;
+    if (args.segment !== undefined) {
+      const m = /^(\d+)-(\d+)$/.exec(String(args.segment));
+      if (!m || !args.out) throw new Error("--segment needs START-END and --out");
+      segment = { fromFrame: Number(m[1]), toFrame: Number(m[2]), out: String(args.out) };
+      process.stdin.on("end", () => process.exit(1)).resume();
+      process.stdin.unref?.();
+    }
+    // --workers=N: processes drawing the video side by side (1 = no split). Default: picked from this machine.
+    const workers = args.workers === undefined ? undefined : Number(args.workers);
+    if (workers !== undefined && !(Number.isInteger(workers) && workers >= 1)) throw new Error("--workers needs a whole number, 1 or more");
+    const result = await renderStory({ root, runDirectory: await runDirectoryFromArgs(args), preview, segment, workers, closeupLook: args.look ? String(args.look) : null, life: args.life !== "off" });
     console.log(JSON.stringify(result.report, null, 2));
     return result.report;
   }

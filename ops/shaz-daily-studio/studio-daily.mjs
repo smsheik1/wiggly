@@ -8,10 +8,15 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
-import { planStoryWithAgent } from "./story-director.mjs";
-import { JUDGE_DEFAULTS, runScriptRoom } from "./script-room.mjs";
+import { directStoryWithAgent } from "./acting-director.mjs";
+import { JUDGE_DEFAULTS, KEEP_WATCHING_RULES, WRITER_HARD_RULES, checkOpening, loadVoiceGuide, runScriptRoom, stripStageMarks } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
-import { NAME_CHECK_FILE, applySayAs, checkSpokenNames, formatNameWarnings, validateSayAs } from "./name-check.mjs";
+import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
+import { speakWithNames } from "./name-voice.mjs";
+import { roomChoices } from "./rooms.mjs";
+import { extraVideoSlot } from "./youtube-slot.mjs";
+import { loadLearnedWeights } from "./story-learning.mjs";
+import { describeRanking, rateStories, shortlist } from "./story-ranking.mjs";
 import { appendScriptFeedback, buildRunnerUpMessage } from "./script-feedback.mjs";
 import { ArticleFetchError, fetchArticleForTopic, USER_AGENT as STUDIO_USER_AGENT } from "./article-fetch.mjs";
 import {
@@ -23,7 +28,7 @@ import {
 } from "./errors.mjs";
 import { acquireStudioLock, assertFreeDiskSpace } from "./preflight.mjs";
 import { pruneOldRuns } from "./prune-runs.mjs";
-import { fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents } from "./newsmcp.mjs";
+import { fetchNewsMcpEvents, fetchStoryPool, NewsMcpError, pickDistinctEvents, viralityScore, writerCallOptions } from "./newsmcp.mjs";
 
 export { CandidateSkipError, RunStopError, ScriptAuthorError };
 import {
@@ -38,7 +43,7 @@ import { countWords, validateScript } from "../../v3/public/format-repositories/
 import { describeAiTellsForPrompt } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/ai-tells.mjs";
 import { assertScriptAligned } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/script-alignment.mjs";
 import { synthesizeShazVoice } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/voice.mjs";
-import { STORY_LAYOUT, STORY_OUTPUT_FILE, STORY_REPORT_FILE } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/render-story.mjs";
+import { STORY_LAYOUT, STORY_OUTPUT_FILE, STORY_REPORT_FILE, STORY_ROOM_FILE } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/render-story.mjs";
 import {
   computeChicagoDeadline,
   editTelegramMessageCaption,
@@ -50,7 +55,7 @@ import {
   sendApprovalVideo,
   sendTelegramMessage,
 } from "./telegram-approval.mjs";
-import { publishVideoToAllChannels, getBufferPostsStatus } from "./buffer-publisher.mjs";
+import { publishVideoToAllChannels, youtubePostsPerDay, getBufferPostsStatus } from "./buffer-publisher.mjs";
 import { uploadPublishVideo, deletePublishVideo } from "./media-host.mjs";
 import { redactSecrets } from "./secrets.mjs";
 import { execute, resolveRunDirectory, sha256, writeJson } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/run-common.mjs";
@@ -83,6 +88,14 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   const writerAgent = parsed?.writerAgent;
   if (writerAgent !== "agy" && writerAgent !== "claude") {
     throw new Error(`Invalid studio.config.json writerAgent '${writerAgent}': expected "agy" or "claude".`);
+  }
+  const writerModel = parsed?.writerModel === undefined ? null : parsed.writerModel;
+  if (writerModel !== null && (typeof writerModel !== "string" || !writerModel.trim())) {
+    throw new Error(`Invalid studio.config.json writerModel '${writerModel}': expected a model id or null.`);
+  }
+  const writerEffort = parsed?.writerEffort === undefined ? null : parsed.writerEffort;
+  if (writerEffort !== null && !["low", "medium", "high", "max"].includes(writerEffort)) {
+    throw new Error(`Invalid studio.config.json writerEffort '${writerEffort}': expected low, medium, high or max.`);
   }
   if (parsed?.director !== undefined && parsed.director !== "story") {
     throw new Error(
@@ -139,7 +152,7 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   const judgeModel = parsed?.judgeModel === undefined ? JUDGE_DEFAULTS.judgeModel : parsed.judgeModel;
   const judgeEffort = parsed?.judgeEffort === undefined ? JUDGE_DEFAULTS.judgeEffort : parsed.judgeEffort;
   if (judgeModel !== null && (typeof judgeModel !== "string" || !judgeModel.trim())) {
-    throw new Error(`Invalid studio.config.json judgeModel '${judgeModel}': expected a model id like "claude-opus-5-5".`);
+    throw new Error(`Invalid studio.config.json judgeModel '${judgeModel}': expected a model id like "claude-opus-5-6".`);
   }
   if (!["low", "medium", "high", "max"].includes(judgeEffort)) {
     throw new Error(`Invalid studio.config.json judgeEffort '${judgeEffort}': expected low, medium, high or max.`);
@@ -149,15 +162,23 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
     throw new Error(`Invalid studio.config.json noPickAction '${noPickAction}': expected "post-top" or "skip".`);
   }
   // pickMode "telegram": wait for Shaz to tap Pick & Post (noPickAction decides what happens at 8pm).
-  // pickMode "ai-now": post the top-ranked video right away; Telegram still gets the videos, without buttons.
+  // pickMode "ai-now": post the top-ranked video right away; Telegram only hears about problems.
   const pickMode = parsed?.pickMode === undefined ? "telegram" : parsed.pickMode;
+  // postAll: in ai-now mode the other videos of the day go out too (YouTube takes one a day on Buffer's free plan).
+  const postAll = parsed?.postAll ?? false;
+  if (typeof postAll !== "boolean") {
+    throw new Error(`Invalid studio.config.json postAll '${postAll}': expected true or false.`);
+  }
   if (pickMode !== "telegram" && pickMode !== "ai-now") {
     throw new Error(`Invalid studio.config.json pickMode '${pickMode}': expected "telegram" or "ai-now".`);
   }
   return {
     pickMode,
+    postAll,
     noPickAction,
     writerAgent,
+    writerModel,
+    writerEffort,
     directorAgent,
     directorModel,
     directorEffort,
@@ -191,8 +212,9 @@ export async function findTopStories({
   const loadLedgerFn = deps.loadLedger || loadLedger;
   const fetchEventsFn = deps.fetchNewsMcpEvents || fetchNewsMcpEvents;
   const pickEventsFn = deps.pickDistinctEvents || pickDistinctEvents;
+  const rateStoriesFn = deps.rateStories || rateStories;
 
-  const fetchOpts = { apiKey: deps.newsMcpApiKey, env, secretsPath: deps.secretsPath, fetchFn: deps.fetchFn };
+  const fetchOpts = { apiKey: deps.newsMcpApiKey, env, secretsPath: deps.secretsPath, fetchFn: deps.fetchFn, waitFn: deps.waitFn };
   const [ledger, events] = await Promise.all([
     loadLedgerFn(ledgerPath, { env }),
     // One search per story area (NewsMCP sectors: games, tech, entertainment). No keywords.
@@ -204,12 +226,26 @@ export async function findTopStories({
     return [];
   }
 
+  // Claude rates every story on a few questions; plain math ranks them (story-ranking.mjs) with weights
+  // that keep learning from real views (story-learning.mjs).
+  const rated = await rateStoriesFn({
+    stories: eligible,
+    weights: await (deps.loadLearnedWeights || loadLearnedWeights)({ env, now }),
+    callOptions: writerCallOptions(cfg),
+    timeoutMs: cfg.agentTimeoutMs,
+    askAgentFn: deps.askAgentFn || askActiveAgent,
+  });
+  const best = shortlist(rated, { tieBreak: (s) => viralityScore(s, now) });
+  console.log(`\nStory ranking: ${events.length} found, ${eligible.length} not covered yet, best ${best.length}:\n${describeRanking(best)}\n`);
+
   return pickEventsFn({
-    candidates: eligible,
+    candidates: best,
     recentPublishedTitles: getRecentPublishedTitles(ledger, 30),
     performanceNote,
-    maxPicks: Math.min(eligible.length, count * 3),
+    maxPicks: Math.min(best.length, count * 3),
     writerAgent: cfg.writerAgent,
+    writerModel: cfg.writerModel,
+    writerEffort: cfg.writerEffort,
     timeoutMs: cfg.agentTimeoutMs,
     askAgentFn: deps.askAgentFn || askActiveAgent,
   });
@@ -234,7 +270,7 @@ export function buildStoryContext(topic, { now = new Date(), article = null } = 
   return buildAuthorPrompt(topic, { now, article, contextOnly: true });
 }
 
-export function buildAuthorPrompt(topic, { now = new Date(), article = null, contextOnly = false } = {}) {
+export function buildAuthorPrompt(topic, { now = new Date(), article = null, contextOnly = false, voiceGuide = "", recentScripts = [] } = {}) {
   const title = topic.title || "Breaking Story";
   const snippet = topic.snippet || "";
   const sourceUrl = String(article?.url || topic.link || topic?.sources?.[0] || "").trim();
@@ -302,8 +338,24 @@ ${describeAiTellsForPrompt()}`;
   if (contextOnly) return storyContext;
 
   return `You are Shaz, an internet-native animator and gaming commentator.
-Write an authentic, punchy, funny 30-second script about this breaking news:
+Write an authentic, punchy, funny 30-second script about this breaking news.
+${voiceGuide ? `
+THE VOICE GUIDE BELOW IS THE TARGET. Its approved samples are scripts Shaz loved. Match that voice and follow every lesson. Pick Shaz's own angle first, then write every line toward it.
+<<<VOICE GUIDE
+${voiceGuide}
+VOICE GUIDE>>>
+` : ""}
+THE STORY:
 ${storyContext}
+
+${KEEP_WATCHING_RULES}
+
+${WRITER_HARD_RULES}
+
+STAY FRESH. This is a daily show and the same people watch every day. The approved samples teach the voice; never reuse their jokes or stock phrases. At most one of "Be honest", "Somewhere a..." and "That's like..." may appear in a script, and only when it is clearly the best line.${recentScripts.length ? `
+These are the latest videos. Don't reuse their jokes, comparisons, sentence openings or closing question style:
+${recentScripts.map((text) => `- ${text}`).join("\n")}` : ""}
+Before you answer, write three complete versions in your head, each with a different angle, and output only the one Shaz would love most. No [pause] marks.
 
 Output ONLY valid JSON following this exact schema:
 {
@@ -331,7 +383,7 @@ Output ONLY valid JSON following this exact schema:
   ],
   "hook": {
     "formula": "<CHOOSE: uncomfortable-truth | surprising-stat | personal-confession | setup-payoff-tease>",
-    "text": "<string: 15-25 words, zero AI buzzwords like delve/revolutionize/game-changer>",
+    "text": "<string: 15-25 words in total. First sentence: at most 12 words, the wildest part. Then Shaz's reaction>",
     "cardHeadline": "<3-5 WORD CARD HEADLINE>",
     "cardBadge": "<1-2 WORD BADGE>"
   },
@@ -377,9 +429,7 @@ Output ONLY valid JSON following this exact schema:
     "type": "question",
     "text": "<string: 10-18 words>"
   },
-  "backgroundId": "<CHOOSE: living-room | map-photo-zone | sisters-room>",
-  "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"],
-  "sayAs": { "<name exactly as written in the script>": "<how to say it, spelled out for an English voice>" }
+  "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"]
 }
 Rules:
 1. Total spoken words across hook + beats + landing MUST be strictly between 70 and 85 words (hard validation gate rejects under 70 or over 88 words).
@@ -388,10 +438,28 @@ Rules:
 4. visualQueries MUST list 7 different image searches (at least 5) for the named people, products, companies, places and moments in THIS story, in the order the script mentions them. Use the real names (e.g. "Xie Na actress Hong Kong street photo", not "celebrity photo"). Never add filler words like key art, 16:9, 4k, press, official or screenshot unless the story is about that.
 5. Pacing & Voice: write short, punchy sentences in Shaz's irreverent gaming commentary voice. Never sound like corporate PR.
 6. Temporal grounding: All timeframes must be accurate relative to ${formattedToday}.
-7. backgroundId: Choose one of "living-room" (warm lounge gaming news), "map-photo-zone" (clean purple studio for specs/hardware), or "sisters-room" (pink comic room).
-8. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
-9. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.
-10. sayAs: an English voice reads the script and says foreign or unusual names wrong (it said Shein as "Xi'an", Zhuan Zhuan as "Juan Juan", Bilibili as "Billy Billy", Xie Na as "Xianna"). For every name an English speaker might say wrong, add it to sayAs with a sound-it-out spelling in letters, e.g. { "Shein": "SHE-in", "Xu": "Shoo", "Zhuan Zhuan": "Jwan Jwan", "Bilibili": "Bee-lee Bee-lee", "Xie Na": "Shyeh Nah" }. Keys must match the script's spelling exactly. Captions keep the real spelling. Use {} when every name is easy.`;
+7. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
+8. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.
+9. NAMES: say a person's, company's or place's name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "a German health insurer", "the studio's boss"). Never more than one unfamiliar name in a script, and introduce it in a few words. The viewer must never think "who is that?".`;
+}
+
+/** The spoken words of the latest published videos, newest first, so the writer doesn't repeat itself. */
+export async function loadRecentScripts({ ledgerPath, runDirectoryOf, count = 7 }) {
+  const { entries } = await loadLedger(ledgerPath);
+  const runIds = entries
+    .filter((e) => e?.published?.runId && e.published.at)
+    .sort((a, b) => Date.parse(b.published.at) - Date.parse(a.published.at))
+    .slice(0, count)
+    .map((e) => e.published.runId);
+  const texts = await Promise.all(runIds.map(async (id) => {
+    // Old run folders get cleaned up; a missing one just isn't in the list.
+    const raw = await fs.readFile(path.join(runDirectoryOf(id), "script.json"), "utf8").catch((err) => {
+      if (err.code === "ENOENT") return null;
+      throw err;
+    });
+    return raw && compileDialogueText(JSON.parse(raw));
+  }));
+  return texts.filter(Boolean);
 }
 
 const AUTHOR_RECEIPT_SYMBOL = Symbol("shazAuthorReceipt");
@@ -427,6 +495,8 @@ export async function authorShazScript(
     config = null,
     askAgentFn = askActiveAgent,
     allowUngroundedCustomTopic = false,
+    rooms = [],
+    recentScripts = [],
   } = {},
 ) {
   const cfg = config || await loadStudioConfig();
@@ -446,6 +516,7 @@ export async function authorShazScript(
       askAgentFn,
       storyContext: buildStoryContext(topic, { now, article }),
       requireGroundedClaims,
+      rooms,
     });
     Object.defineProperty(script, AUTHOR_RECEIPT_SYMBOL, { value: receipt, enumerable: false, configurable: true });
     Object.defineProperty(script, SCRIPT_ROOM_SYMBOL, { value: room, enumerable: false, configurable: true });
@@ -453,7 +524,7 @@ export async function authorShazScript(
   }
 
   const authoringStartedAt = Date.now();
-  const basePrompt = buildAuthorPrompt(topic, { now, article });
+  const basePrompt = buildAuthorPrompt(topic, { now, article, voiceGuide: await loadVoiceGuide(), recentScripts });
   const promptSha256 = crypto.createHash("sha256").update(basePrompt, "utf8").digest("hex");
   const attempts = [];
   let lastError = null;
@@ -473,7 +544,7 @@ export async function authorShazScript(
     let script;
     try {
       script = await askAgentFn(prompt, {
-        agent: cfg.writerAgent,
+        ...writerCallOptions(cfg),
         timeoutMs: cfg.agentTimeoutMs,
         requireJson: true,
       });
@@ -496,6 +567,10 @@ export async function authorShazScript(
 
     lastPayload = script;
     try {
+      for (const part of [script?.hook, ...(script?.beats || []), script?.landing]) {
+        if (part?.text) part.text = stripStageMarks(part.text);
+      }
+      checkOpening(script);
       validateScript(script, {
         topic,
         now,
@@ -505,7 +580,6 @@ export async function authorShazScript(
         requireGroundedClaims,
       });
       assertStoryImageQueries(script);
-      validateSayAs(script, compileDialogueText(script));
       const dialogueText = compileDialogueText(script);
       const durationMs = Date.now() - startedAt;
       attempts.push({ attempt, ok: true, durationMs });
@@ -513,6 +587,7 @@ export async function authorShazScript(
         schemaVersion: 1,
         agent: cfg.writerAgent,
         writerAgent: cfg.writerAgent,
+        writerModel: cfg.writerModel ?? null,
         finalAttempt: attempt,
         maxAttempts: cfg.maxScriptAttempts,
         finalWordCount: countWords(dialogueText),
@@ -1074,7 +1149,14 @@ function resolveStudioDeps(deps = {}) {
     compileDialogueText,
     sourceStoryMedia,
     synthesizeShazVoice,
-    planStory: planStoryWithAgent,
+    // Isolated mock suites record fake audio: just "speak" the text, with no agent call and no transcriber.
+    speakWithNames: typeof deps.synthesizeShazVoice === "function"
+      ? async ({ dialogueText, outputPath, synthesize }) => {
+          await synthesize({ text: dialogueText, outputPath, provider: "cartesia" });
+          return { nameSounds: {}, heardFine: [], characters: dialogueText.length, calls: 1, error: null };
+        }
+      : speakWithNames,
+    planStory: directStoryWithAgent,
     execute,
     resolveRunDirectory,
     pruneOldRuns: typeof deps.resolveRunDirectory === "function"
@@ -1102,6 +1184,7 @@ function resolveStudioDeps(deps = {}) {
     uploadPublishVideo,
     deletePublishVideo,
     publishVideoToAllChannels,
+    youtubePostsPerDay,
     getBufferPostsStatus,
     checkPublicVideoReachable: async (url) => {
       if (!url) return false;
@@ -1112,6 +1195,8 @@ function resolveStudioDeps(deps = {}) {
         return false;
       }
     },
+    loadRecentScripts: typeof deps.resolveRunDirectory === "function" || hasMockTelegram ? async () => [] : loadRecentScripts,
+    roomChoices: typeof deps.resolveRunDirectory === "function" || hasMockTelegram ? async () => [] : roomChoices,
     recordShown,
     recordTopic,
     sleepFn: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -1129,8 +1214,10 @@ async function produceGroundedCandidateRun({
   story,
   runId,
   cfg,
+  ledgerPath,
   isCustomTopic = false,
   newsMcpCalls = 0,
+  earlierToday = [], // videos already made in this batch
   d,
 }) {
   const runDirectory = d.resolveRunDirectory(root, runId);
@@ -1141,12 +1228,26 @@ async function produceGroundedCandidateRun({
   try {
     const article = isCustomTopic ? null : await d.fetchArticleForTopic(story.topic);
     if (!isCustomTopic) usage.recordArticleFetch(1);
+    // Today's earlier videos are not published yet, so they are left out by hand: no two alike on the same day.
+    const roomsToday = new Set(earlierToday.map((c) => c.script?.roomId));
+    const rooms = (await d.roomChoices({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) }))
+      .filter((room) => !roomsToday.has(room.id));
     const script = await d.authorShazScript(story.topic, {
       article,
       config: cfg,
       askAgentFn: d.askAgentFn,
       allowUngroundedCustomTopic: isCustomTopic,
+      rooms,
+      recentScripts: [
+        ...earlierToday.map((c) => c.dialogueText).reverse(),
+        ...await d.loadRecentScripts({ ledgerPath, runDirectoryOf: (id) => d.resolveRunDirectory(root, id) }),
+      ],
     });
+    // The writer picks the room that fits the story; without a usable answer, the one unseen for longest.
+    const room = rooms.find((r) => r.id === script.roomId) ?? rooms[0] ?? null;
+    if (room) script.roomId = room.id;
+    else delete script.roomId;
+    console.log(`  🛋️ Room: ${room ? `${room.id} (${room.about})` : "the usual living room"}`);
     const dialogueText = d.compileDialogueText(script);
     const receipt = script?.[AUTHOR_RECEIPT_SYMBOL] || {
       schemaVersion: 1,
@@ -1180,6 +1281,9 @@ async function produceGroundedCandidateRun({
       area: story.area ?? story.topic?.area ?? null,
       franchise: story.franchise ?? null,
       conflict: story.conflict ?? null,
+      ratings: story.topic?.ratings ?? null,
+      score: story.topic?.score ?? null,
+      newsrooms: story.topic?.newsrooms ?? null,
       writerAgent: cfg.writerAgent,
       runId,
     };
@@ -1206,14 +1310,19 @@ async function produceGroundedCandidateRun({
     }
 
     const audioFile = path.join(stageDir, "user-audio.wav");
-    // The voice reads the sound-it-out spellings; captions and posts keep the real names.
-    const spokenText = applySayAs(dialogueText, script.sayAs);
-    await d.synthesizeShazVoice({
-      text: spokenText,
+    // The voice gets exact sounds for hard names and is checked; captions and posts keep the real names.
+    const voiced = await d.speakWithNames({
+      script,
+      dialogueText,
+      article,
       outputPath: audioFile,
-      provider: "cartesia",
+      config: cfg,
+      synthesize: d.synthesizeShazVoice,
+      askAgentFn: d.askAgentFn,
     });
-    usage.recordCartesia({ calls: 1, characters: spokenText.length });
+    script.nameSounds = voiced.nameSounds;
+    await d.writeJson(path.join(stageDir, "script.json"), script);
+    usage.recordCartesia({ calls: voiced.calls, characters: voiced.characters });
 
     const durationSeconds = await measureAudioDurationSeconds(audioFile, {
       dialogueText,
@@ -1248,6 +1357,7 @@ async function produceGroundedCandidateRun({
 
     // Write traceability records into runDirectory ONLY after `runner.mjs init` creates it
     await fs.mkdir(runDirectory, { recursive: true });
+    if (room) await fs.copyFile(room.file, path.join(runDirectory, STORY_ROOM_FILE));
     await d.writeJson(path.join(runDirectory, "story.json"), storyRecord);
     if (articleRecord) {
       await d.writeJson(path.join(runDirectory, "article.json"), articleRecord);
@@ -1295,7 +1405,7 @@ async function produceGroundedCandidateRun({
         unmatchedWords: alignment.unmatchedWords ?? [],
         segments: alignment.segments ?? [],
       });
-      nameCheck = buildNameCheck(script, transcriptData);
+      nameCheck = buildNameCheck(script, transcriptData, voiced);
       await d.writeJson(path.join(runDirectory, NAME_CHECK_FILE), { schemaVersion: 1, ...nameCheck });
     } catch (err) {
       if (err instanceof CandidateSkipError || err instanceof RunStopError || isJsCodeBug(err)) {
@@ -1320,7 +1430,6 @@ async function produceGroundedCandidateRun({
       const transcriptData = JSON.parse(await fs.readFile(transcriptPath, "utf8"));
       const directed = await d.planStory({
         runDirectory,
-        kitRoot: root,
         script,
         story: storyRecord,
         transcript: transcriptData,
@@ -1403,9 +1512,13 @@ export async function readRunJson(file, { required = false } = {}) {
  * Names the voice may have said wrong. Never stops the video (owner's call): a failure here is
  * shouted in the log and shown as a warning in the Telegram review message instead.
  */
-export function buildNameCheck(script, transcript) {
+export function buildNameCheck(script, transcript, { heardFine = [], error = null } = {}) {
   try {
-    const result = checkSpokenNames({ script, transcript });
+    if (error) throw new Error(error);
+    const checked = checkSpokenNames({ script, transcript });
+    // Heard with another spelling but judged to sound right (see name-voice.mjs): not a warning.
+    const fine = (f) => heardFine.some((h) => h.name === f.name && h.heard === f.heard);
+    const result = { ...checked, flagged: checked.flagged.filter((f) => !fine(f)) };
     if (result.flagged.length > 0) {
       console.warn(`  ⚠️ NAME CHECK: ${formatNameWarnings(result).join(" | ")}`);
     }
@@ -1450,6 +1563,8 @@ function serializeCandidateForPendingBatch(c) {
   };
 }
 
+const centralTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+
 function formatChannelReceiptSummary(postResult) {
   const states = postResult?.channelStates;
   if (states && typeof states === "object") {
@@ -1458,7 +1573,7 @@ function formatChannelReceiptSummary(postResult) {
       const label = escapeTelegramHtml(
         key === "instagram" ? "Instagram" : key === "youtube" ? "YouTube" : key === "tiktok" ? "TikTok" : key,
       );
-      if (entry?.status === "posted") parts.push(`${label} ✓`);
+      if (entry?.status === "posted") parts.push(entry.dueAt ? `${label} 🗓️ ${centralTime(entry.dueAt)}` : `${label} ✓`);
       else if (entry?.status === "failed") parts.push(`${label} ❌`);
       else if (entry?.status === "unknown") parts.push(`${label} ❓`);
     }
@@ -1562,6 +1677,7 @@ async function publishWithCheckpointsAndLedger({
     caption: dialogueText,
     tags: tags || null,
     mode: "shareNow",
+    spaceOutYouTube: true,
     checkpoint: baseState,
     retryUnknownWhenMissing,
     onCheckpoint: syncCheckpointAndLedger,
@@ -1700,6 +1816,7 @@ async function completeBatchDecisionAndPublish({
   ledgerPath,
   env,
   noTelegram = false,
+  routineNotices = true, // false: Telegram only hears about problems
   noPickAction = "skip",
   d,
 }) {
@@ -1786,7 +1903,7 @@ async function completeBatchDecisionAndPublish({
   });
 
   const publishedChannels = Object.keys(postResult.channels).join(", ");
-  console.log(`  ✅ Successfully published to: ${publishedChannels}!`);
+  console.log(`  ✅ Handed to Buffer for: ${publishedChannels}`);
   if (postResult.pending.length > 0) {
     console.log(`  ℹ️ Pending channels: ${postResult.pending.map((p) => p.service).join(", ")}`);
   }
@@ -1796,7 +1913,7 @@ async function completeBatchDecisionAndPublish({
   const pendingNote = postResult.pending?.length > 0
     ? `\n<i>Not connected in Buffer: ${escapeTelegramHtml(postResult.pending.map((p) => p.service).join(", "))}</i>`
     : "";
-  if (!noTelegram && (decision?.messageId || winner.approval?.messageId)) {
+  if (!noTelegram && routineNotices && (decision?.messageId || winner.approval?.messageId)) {
     await sendNotice((a) => d.editTelegramMessageCaption(a), {
       chatId: winner.approval?.chatId,
       messageId: decision?.messageId || winner.approval?.messageId,
@@ -1807,7 +1924,7 @@ async function completeBatchDecisionAndPublish({
     }, { what: "Posted", env });
   }
 
-  if (!noTelegram) {
+  if (!noTelegram && routineNotices) {
     await sendNotice((a) => d.sendTelegramMessage(a), {
       text:
         `🎉 <b>DAILY POST LIVE!</b>${decision?.mode === "deadline-auto-pick" ? " (auto-picked: no pick by 8pm)" : decision?.mode === "ai-pick" ? " (AI pick)" : ""}\n\n` +
@@ -1827,6 +1944,55 @@ async function completeBatchDecisionAndPublish({
     winnerTitle: winner.script.title,
     postResult,
   };
+}
+
+/**
+ * Posts the day's other videos, spread over the afternoon: always to Instagram and TikTok, and to YouTube for as many
+ * as Buffer allows a day there (1 on its free plan, so only the top video; 3 on a paid plan, so all of them).
+ * A video that fails is reported and does not hold back the next one.
+ */
+async function publishOtherVideos({ others, mode, noTelegram, ledgerPath, env, d }) {
+  const posted = [];
+  const youtubeSlots = await d.youtubePostsPerDay({}).catch((err) => {
+    shoutFailure("Asking Buffer how many YouTube posts it allows", err, "Today's other videos go to Instagram and TikTok only. Check https://publish.buffer.com.");
+    return 1;
+  });
+  for (const [index, video] of others.entries()) {
+    const postAt = extraVideoSlot(index);
+    const onYouTube = index + 1 < youtubeSlots;
+    console.log(`\n➕ Also posting #${video.candidateNumber} ("${video.script.title}") to Instagram${onYouTube ? ", YouTube" : ""} and TikTok at ${centralTime(postAt.toISOString())}`);
+    try {
+      await finalizeUploadPublishAndCleanup({
+        runId: video.runId,
+        runDirectory: video.runDirectory,
+        rawMasterVideo: video.rawMasterVideo,
+        verticalVideoPath: video.verticalVideoPath,
+        masterVideoSha256: video.masterVideoSha256 ?? null,
+        qualityReport: video.qualityReport ?? null,
+        verticalGate: video.verticalGate ?? null,
+        title: video.script.title,
+        dialogueText: buildPostCaption(video.script, video.dialogueText),
+        tags: video.script.hashtags || null,
+        story: video.story,
+        mode,
+        publishState: {
+          postAt: postAt.toISOString(),
+          channels: onYouTube ? {} : { youtube: { service: "youtube", status: "skipped" } },
+        },
+        noTelegram,
+        ledgerPath,
+        env,
+        deps: d,
+      });
+      posted.push(video.runId);
+    } catch (err) {
+      const { canAlert, headline, error } = classifyRunError(err);
+      shoutFailure(`Posting "${video.script.title}"`, error, `Retry: node ops/shaz-daily-studio/studio-daily.mjs --resume-publish=${video.runId}`);
+      // A half-failed post has already sent its own message.
+      if (canAlert && !noTelegram) await notifyFatalStudioAlert(d.sendTelegramMessage, headline, error, env);
+    }
+  }
+  return posted;
 }
 
 /**
@@ -1862,8 +2028,16 @@ async function deleteMediaAfterBufferSent({ postResult, storageId, deps }) {
         };
       }
       if (statusResult?.hasError) {
-        console.warn("  ⚠️ Buffer reported a delivery error; leaving Convex media for 7-day auto-expiry.");
+        const refused = (statusResult.posts || []).filter((p) => p.status === "error").map((p) => {
+          const service = Object.values(postResult.channels).find((entry) => entry?.postId === p.id)?.service ?? p.id;
+          return `${service}: ${p.error || "no reason given"}`;
+        });
+        console.error(`  ❌ NOT PUBLISHED on ${refused.join(" | ") || "one channel"}\n     The alarm job (9:30, 12:30) sends this to Telegram with the fix. Convex media kept for 7 days.`);
         return { cleanupStatus: "deferred-to-7d-ttl", reason: "buffer-post-error", bufferStatusCalls, convexDeletes: 0 };
+      }
+      if (statusResult?.allSentOrScheduled) {
+        console.log("  🗓️ The rest is scheduled in Buffer; leaving Convex media for 7-day auto-expiry.");
+        return { cleanupStatus: "deferred-to-7d-ttl", reason: "scheduled-post", bufferStatusCalls, convexDeletes: 0 };
       }
     } catch (err) {
       console.warn(redactSecrets(`  ⚠️ Buffer status/cleanup check failed: ${err.message}; leaving for 7-day TTL.`));
@@ -1894,6 +2068,7 @@ async function finalizeUploadPublishAndCleanup({
   pick = null,
   pickedMessageId = null,
   pickedChatId = null,
+  publishState = null, // e.g. { postAt, channels: { youtube: { status: "skipped" } } }
   noTelegram = false,
   ledgerPath,
   env = process.env,
@@ -1980,6 +2155,7 @@ async function finalizeUploadPublishAndCleanup({
     tags,
     story,
     media: mediaReceipt,
+    publishState,
     pickedMessageId,
     pickedChatId,
     noTelegram,
@@ -2057,6 +2233,7 @@ export async function runDailyStudio({
       console.log(`  Selected Story: "${story.topic.title}" (${story.source})`);
       try {
         produced = await produceGroundedCandidateRun({
+          ledgerPath,
           story,
           runId,
           cfg,
@@ -2196,7 +2373,7 @@ export async function runDailyStudio({
       deps: d,
     });
     const publishedChannels = Object.keys(postResult.channels).join(", ");
-    console.log(`  ✅ Successfully published to: ${publishedChannels}!`);
+    console.log(`  ✅ Handed to Buffer for: ${publishedChannels}`);
     if (postResult.pending.length > 0) {
       console.log(`  ℹ️ Pending channels: ${postResult.pending.map((p) => p.service).join(", ")}`);
     }
@@ -2329,6 +2506,9 @@ export async function runDailyBatch({
     const cfg = await d.loadStudioConfig();
     // --auto-approve (CLI) or pickMode "ai-now" (config): no waiting for a Telegram pick.
     const aiPicksNow = autoApprove || cfg.pickMode === "ai-now";
+    // Nobody picks, so nobody needs previews or "it's live" messages. Telegram only hears about problems, and a
+    // Telegram hiccup while sending a preview can no longer stop the day's post.
+    const routineNotices = !noTelegram && (dryRun || !aiPicksNow);
     lock = await d.acquireStudioLock({ env, mode: "batch" });
     await d.assertFreeDiskSpace({ minFreeDiskMb: cfg.minFreeDiskMb, env, statfsFn: d.statfsFn });
 
@@ -2386,11 +2566,13 @@ export async function runDailyBatch({
       let produced;
       try {
         produced = await produceGroundedCandidateRun({
+          ledgerPath,
           story,
           runId,
           cfg,
           isCustomTopic: isCustomTopics,
           newsMcpCalls: candidates.length === 0 ? 1 : 0,
+          earlierToday: candidates,
           d,
         });
       } catch (err) {
@@ -2404,7 +2586,7 @@ export async function runDailyBatch({
       }
 
       let approval = null;
-      if (!noTelegram) {
+      if (routineNotices) {
         console.log(`  Dispatching Candidate ${candidateNumber} to Telegram...`);
         approval = await d.sendApprovalVideo({
           videoPath: produced.verticalVideoPath,
@@ -2449,7 +2631,7 @@ export async function runDailyBatch({
 
     const batchId = `batch-${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 8)}`;
 
-    if (!noTelegram) {
+    if (routineNotices) {
       try {
         const countLabel = candidates.length === 1 ? "CANDIDATE" : "CANDIDATES";
         const shortfallNote = candidates.length < targetCount
@@ -2547,17 +2729,32 @@ export async function runDailyBatch({
       });
     }
 
-    const batchOutcome = await completeBatchDecisionAndPublish({
-      decision,
-      candidates,
-      skips,
-      pendingBatchPath,
-      ledgerPath,
-      env,
-      noTelegram,
-      noPickAction: cfg.noPickAction,
-      d,
-    });
+    const others = aiPicksNow && cfg.postAll ? candidates.filter((c) => c.runId !== decision.runId) : [];
+    let batchOutcome = null;
+    let winnerError = null;
+    try {
+      batchOutcome = await completeBatchDecisionAndPublish({
+        decision,
+        candidates,
+        skips,
+        pendingBatchPath,
+        ledgerPath,
+        env,
+        noTelegram,
+        routineNotices,
+        noPickAction: cfg.noPickAction,
+        d,
+      });
+    } catch (err) {
+      // One channel said no: the other videos can still go out. Anything bigger (no upload, bad key) stops here.
+      if (!others.length || err?.code !== "PUBLISH_CHANNEL_INCOMPLETE") throw err;
+      winnerError = err;
+    }
+    if (others.length) {
+      const alsoPosted = await publishOtherVideos({ others, mode: decision.mode, noTelegram, ledgerPath, env, d });
+      if (batchOutcome) batchOutcome.alsoPosted = alsoPosted;
+    }
+    if (winnerError) throw winnerError;
     await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(shoutOnFail("Deleting old runs (disk will fill up)"));
     return batchOutcome;
   } catch (err) {

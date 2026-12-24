@@ -23,7 +23,7 @@ test("relocated ops/shaz-daily-studio resolves kit, config, external ledger, sec
   );
   assert.equal(fsSync.existsSync(DEFAULT_CONFIG_PATH), true, "studio.config.json must exist");
   const cfg = await loadStudioConfig();
-  assert.equal(cfg.writerAgent, "agy");
+  assert.equal(cfg.writerAgent, "claude");
   assert.equal(cfg.batchSize, 3);
 
   const expectedDefault = path.join(os.homedir(), ".wiggly", "shaz-daily-studio", "published-topics.json");

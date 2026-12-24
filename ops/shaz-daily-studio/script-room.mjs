@@ -82,7 +82,7 @@ export function voiceGuideWithoutSample(guide, title) {
 }
 
 /** Judge defaults: a different model from the writer (Shaz decision 2026-11-20: Claude judges, agy writes). */
-export const JUDGE_DEFAULTS = Object.freeze({ judgeAgent: "claude", judgeModel: "claude-opus-5-5", judgeEffort: "high" });
+export const JUDGE_DEFAULTS = Object.freeze({ judgeAgent: "claude", judgeModel: "claude-opus-5-6", judgeEffort: "high" });
 
 /**
  * Agent options for every judge call. Refuses a judge that is the same agent as the writer:
@@ -171,6 +171,7 @@ export function normalizeDraft(raw, { topic, article, index }) {
 }
 
 function validateSpoken(script, { topic, now, article, requireGroundedClaims, limits }) {
+  checkOpening(script);
   validateScript(script, {
     topic,
     now,
@@ -194,7 +195,33 @@ export const WRITER_HARD_RULES = `HARD RULES (the judge rejects drafts that brea
 4. NO STOCK GAMER JOKES. "Pray to the PR gods", "crash before the road renders", "my wallet is crying" are what anyone would say. Shaz's angle must be specific to THIS story.
 5. ESCALATE. Each beat is sharper or sillier than the last. The biggest laugh is near the end, and it gets [pause] right after it.
 6. VIVID, EVERYDAY COMPARISONS beat abstract ones: "my landlord says the same thing about rent".
+7. NO "WHO IS THAT?" NAMES. Say a name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "the studio's boss"). At most one unfamiliar name per script, introduced in a few words.
+8. JOKES MAY EXAGGERATE, FACTS MAY NOT. A silly comparison is fine because nobody believes it. Never state an invented event, motive or quote about a real person or company as if it happened ("he rushed it out to win a bet"). If the article doesn't say it, it must be obviously a joke.
+9. THE STORY STILL LANDS. After one watch, a stranger could tell a friend what happened and why people care, in one sentence. Name the actual thing once if it is famous or has a plain name ("State of Decay 3", "a butter chicken chalupa"); a joke never replaces the fact it is about.
 Before you output, reread every sentence of every draft and ask: "Is this a joke or a reaction?" If it's information, rewrite it.`;
+
+/**
+ * What keeps people watching (2026-12-24). Measured on 34 posted videos: people left after about 13 of 33 seconds,
+ * opening lines ran 18-20 words (7 seconds), and the most-watched openings told players what is happening to them.
+ */
+export const KEEP_WATCHING_RULES = `KEEP PEOPLE WATCHING (this decides how many people ever see the video):
+1. THE FIRST SENTENCE HAS AT MOST 12 WORDS and says the wildest part of the story outright. A stranger who is about to swipe must get it in 3 seconds with no background. Build it on something everyone knows (a famous game, a famous company, "you"). Never open on an unknown name, a city, a date, a statistic, or the setup. The approved samples have the right voice, but some of their first sentences are too long.
+   Good: "Xbox is banning GTA 6 players from chat over an achievement." / "Sony deleted its own Christmas post because fans roasted it."
+   Bad: "PlayStation Germany asked fans which games they unwrapped under the Christmas tree, while Sony plans to stop selling discs." (setup first, 19 words)
+2. THEN REACT, don't explain. The second sentence is Shaz's take, plus only the one fact the joke needs.
+3. A TURN AT WORDS 22-32. That is about 10 seconds in, when most people leave. Something new that makes the story worse, weirder or funnier lands there ("And here's the part that got me..." said in your own words). Hold back your second-best fact for it. Never put background there.
+4. NEVER FEEL FINISHED before the closing question. Each sentence makes the viewer want the next one, and the biggest laugh comes near the end.`;
+
+export const MAX_OPENING_WORDS = 14;
+
+/** The one part of KEEP_WATCHING_RULES a machine can check. A little looser than the prompt, so a good line isn't lost. */
+export function checkOpening(script) {
+  const first = String(script?.hook?.text || "").split(/(?<=[.!?]["\u201d]?)\s+/u)[0];
+  const words = countWords(first);
+  if (words > MAX_OPENING_WORDS) {
+    throw new Error(`the first sentence has ${words} words ("${first}"). Use at most 12: say the wildest part of the story outright, no setup`);
+  }
+}
 
 const DRAFT_SHAPE = `{
   "drafts": [
@@ -234,6 +261,8 @@ TASK: write ${draftCount} complete drafts of a ~30-second script about this stor
 - Every line must land instantly for a casual viewer. No niche jargon, no metaphors that need decoding.
 - Facts only from the article. 2-5 claims, at least one targeting "hook", each with an exact quote from the article.
 - You may put [pause] right after a punchline word that needs a beat of silence.
+
+${KEEP_WATCHING_RULES}
 
 ${WRITER_HARD_RULES}
 
@@ -298,6 +327,8 @@ ${best.text}
 JUDGE NOTES (fix every one):
 ${judgeNotes}
 
+${KEEP_WATCHING_RULES}
+
 ${WRITER_HARD_RULES}
 
 Write ONE improved draft. Fix every judge note. You may keep the angle or sharpen it. ${limits.minWords}-${limits.maxWords} spoken words. Same rules as before: facts only from the article, exact quotes in claims, at least one claim on "hook".
@@ -306,7 +337,7 @@ Output ONLY valid JSON in this shape (exactly one draft):
 ${DRAFT_SHAPE}`;
 }
 
-export function buildPaperworkPrompt({ storyContext, script }) {
+export function buildPaperworkPrompt({ storyContext, script, rooms = [] }) {
   const spoken = [
     `HOOK: ${script.hook.text}`,
     ...script.beats.map((b) => `${b.id.toUpperCase()}: ${b.text}`),
@@ -326,8 +357,7 @@ Output ONLY valid JSON:
   "hook": { "cardHeadline": "<3-5 words>", "cardBadge": "<1-2 words>" },
   "beats": [ ${script.beats.map((b) => `{ "id": "${b.id}", "shotTypeSuggestion": "<talk-to-camera | b-roll | chibi-commentary | text-card>", "cardHeadline": "<3-5 words>", "cardBadge": "<1-2 words>" }`).join(", ")} ],
   "visualQueries": ["<7 exact image searches for the named products, companies, people and moments in this script, in the order they are mentioned>"],
-  "backgroundId": "<living-room | map-photo-zone | sisters-room>",
-  "hashtags": ["#<3-5 lowercase topic tags>"]
+${rooms.length ? `  "roomId": "<the room behind Shaz that fits this story best, or is funniest for it: ${rooms.map((r) => `${r.id} (${r.about})`).join(" | ")}>",\n` : ""}  "hashtags": ["#<3-5 lowercase topic tags>"]
 }`;
 }
 
@@ -440,6 +470,7 @@ export async function runScriptRoom(topic, {
   storyContext,
   voiceGuide,
   requireGroundedClaims = true,
+  rooms = [],
   randomFn = Math.random,
   log = console,
 } = {}) {
@@ -581,7 +612,7 @@ export async function runScriptRoom(topic, {
   let finalScript = null;
   let paperErr = null;
   for (let a = 1; a <= limits.maxPaperworkAttempts && !finalScript; a += 1) {
-    const prompt = buildPaperworkPrompt({ storyContext, script: winner.script })
+    const prompt = buildPaperworkPrompt({ storyContext, script: winner.script, rooms })
       + (paperErr ? `\n\nYour previous answer failed: ${paperErr}. Fix it.` : "");
     const out = await ask("paperwork", prompt);
     if (out?.__agentError) { paperErr = out.__agentError; continue; }
@@ -597,13 +628,12 @@ export async function runScriptRoom(topic, {
         b.cardBadge = extra.cardBadge;
       }
       merged.visualQueries = out.visualQueries;
-      merged.backgroundId = out.backgroundId;
+      merged.roomId = out.roomId;
       merged.hashtags = out.hashtags;
       if (!merged.headline || merged.headline.length > 32) throw new Error("headline must be 1-32 characters");
       if (!Array.isArray(merged.visualQueries) || merged.visualQueries.length < 5) {
         throw new Error("visualQueries must list at least 5 image searches (7 wanted)");
       }
-      if (!merged.backgroundId) throw new Error("backgroundId is required");
       if (!Array.isArray(merged.hashtags) || merged.hashtags.length === 0) throw new Error("hashtags are required");
       for (const b of merged.beats) {
         if (!b.shotTypeSuggestion) throw new Error(`${b.id} needs a shotTypeSuggestion`);

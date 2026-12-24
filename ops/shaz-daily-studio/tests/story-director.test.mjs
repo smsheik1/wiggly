@@ -60,7 +60,7 @@ test("the agent gets the photo sheet, every photo, the timed cut points and the 
     transcript: TRANSCRIPT,
     totalFrames: TOTAL,
     story: { title: "Brother heist" },
-    config: { judgeModel: "claude-opus-5-5" },
+    config: { judgeModel: "claude-opus-5-6" },
     askAgentFn: async (prompt, options) => { calls.push({ prompt, options }); return plan(); },
   });
   assert.equal(calls.length, 1);
@@ -71,14 +71,16 @@ test("the agent gets the photo sheet, every photo, the timed cut points and the 
   assert.ok(prompt.includes("police car outside the house"), "prompt carries what each photo was searched for");
   assert.match(prompt, /CUT 66 \(phrase end\)/);
   assert.match(prompt, /Never pick a photo by its file order/);
+  assert.doesNotMatch(prompt, /'acting'|'face'/, "Shaz's acting belongs to the acting director");
   assert.equal(options.agent, "agy");
-  assert.equal(options.model, undefined, "agy default must not inherit judgeModel (claude-opus-5-5)");
+  assert.equal(options.model, undefined, "agy default must not inherit judgeModel (claude-opus-5-6)");
   assert.equal(options.requireJson, true);
   assert.ok(options.readDirs.includes(path.join(runDirectory, "director")));
   assert.ok(options.readDirs.includes(path.join(runDirectory, "media")));
   const meta = await sharp(sheet).metadata();
   assert.ok(meta.width > 0 && meta.height > 0, "photo sheet was written");
   assert.equal(out.shots.length, 9);
+  assert.equal(out.performed, true);
   const saved = JSON.parse(await fs.readFile(path.join(runDirectory, "story-plan.json"), "utf8"));
   assert.equal(saved.schemaVersion, "shaz-story-plan-v1");
   const receipt = JSON.parse(await fs.readFile(path.join(runDirectory, "story-director-receipt.json"), "utf8"));
@@ -138,18 +140,18 @@ test("directorAgent routes to explicit claude or agy with its own model config",
     runDirectory,
     transcript: TRANSCRIPT,
     totalFrames: TOTAL,
-    config: { directorAgent: "claude", judgeModel: "claude-opus-5-5" },
+    config: { directorAgent: "claude", judgeModel: "claude-opus-5-6" },
     askAgentFn: async (_prompt, options) => { seen.push(options); return plan(); },
   });
   await planStoryWithAgent({
     runDirectory,
     transcript: TRANSCRIPT,
     totalFrames: TOTAL,
-    config: { directorAgent: "agy", directorModel: "gemini-4-hydrogen-xhigh", judgeModel: "claude-opus-5-5" },
+    config: { directorAgent: "agy", directorModel: "gemini-4-hydrogen-xhigh", judgeModel: "claude-opus-5-6" },
     askAgentFn: async (_prompt, options) => { seen.push(options); return plan(); },
   });
   assert.equal(seen[0].agent, "claude");
-  assert.equal(seen[0].model, "claude-opus-5-5");
+  assert.equal(seen[0].model, "claude-opus-5-6");
   assert.equal(seen[1].agent, "agy");
   assert.equal(seen[1].model, "gemini-4-hydrogen-xhigh");
 });

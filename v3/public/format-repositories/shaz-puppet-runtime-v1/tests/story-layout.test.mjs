@@ -1,5 +1,5 @@
 // Guardrails for the layout B story framing, checked with the real rig.
-// YouTube Shorts covers the bottom-left with the channel name and caption (from y ~1340 down)
+// YouTube Shorts covers the bottom-left with the channel name and caption (from y ~1498 down)
 // and the right edge with the like/comment/share column (x > ~930). Shaz's face must stay clear.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import { preparePerformance } from "../runtime/performance-rig.mjs";
+import { PERFORMANCE_LAYOUT, STORY_LAYOUT as ROOM_LAYOUT, STORY_ROOM_FILE, STORY_ROOM_SIZE, storyBackground } from "../runtime/render-story.mjs";
 import { loadManifest } from "../runtime/rig-v2-renderer.mjs";
 import { loadPoseRegistry } from "../runtime/run-common.mjs";
 import { loadPerformanceApprovalsSync } from "../runtime/pose-approvals.mjs";
@@ -23,7 +25,7 @@ import {
 } from "../runtime/render-story.mjs";
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const YT_CHANNEL_NAME_TOP = 1340;
+const YT_CHANNEL_NAME_TOP = 1498; // published Shorts guides clear the bottom 300-422 pixels
 const YT_BUTTON_COLUMN_LEFT = 930;
 
 async function alphaBox(buffer) {
@@ -61,7 +63,7 @@ function stage() {
     const manifest = await loadManifest(path.join(KIT_ROOT, "rig-v2", "runtime.json"));
     const registry = await loadPoseRegistry(KIT_ROOT, manifest);
     const neutralPose = registry.byId.get("neutral-listening");
-    return { registry, neutralPose, ...(await prepareShazStage({ root: KIT_ROOT, manifest, neutralPose })) };
+    return { manifest, registry, neutralPose, ...(await prepareShazStage({ root: KIT_ROOT, manifest, neutralPose })) };
   })();
   return stagePromise;
 }
@@ -101,11 +103,18 @@ test("captions sit across the seam, inside the safe area", () => {
   assert.ok(captionTopY + captionHeight < YT_CHANNEL_NAME_TOP, "captions clear the channel name");
 });
 
-test("the desk hides the bottom edge of Shaz's waist-up crop", async () => {
-  const { placement } = await stage();
-  const cutY = placement.top + STORY_LAYOUT.rigHeight * placement.scale;
-  assert.ok(cutY >= STORY_LAYOUT.deskTopY + 8, `crop edge at y=${cutY.toFixed(0)} shows above the desk (y=${STORY_LAYOUT.deskTopY})`);
-  assert.ok(STORY_LAYOUT.deskTopY > YT_CHANNEL_NAME_TOP, "the desk sits under the YouTube caption area, not over Shaz's face");
+// Until 2026-12-24 a black "desk" strip covered the bottom 200 pixels to hide where he is cut off.
+// He is always cut at the waist, like in the show: showing more of the rig's body makes him a long tube.
+test("Shaz fills the frame down to the bottom, cut at the waist", async () => {
+  const { manifest, placement } = await stage();
+  const neutral = { m: 0, mh: 0, hr: 0, hy: 0, dy: 0, la: 4, lf: 4, lw: 0, ra: -26, rf: -4, rw: 0, gx: 0, gy: 0, by: 0.09, E: 1, P: 1, B: 9, L: 1, R: 1, M: 1 };
+  const { input, raw } = await preparePerformance({ root: KIT_ROOT, manifest, frames: [neutral] }).draw(0);
+  const performed = computeShazPlacement((await sharp(input, { raw }).trim().toBuffer({ resolveWithObject: true })).info, PERFORMANCE_LAYOUT);
+  for (const [layout, place] of [[STORY_LAYOUT, placement], [PERFORMANCE_LAYOUT, performed]]) {
+    const cutY = place.top + layout.rigHeight * place.scale;
+    assert.ok(cutY >= layout.height + 4, `his waist cut at y=${cutY.toFixed(0)} would show`);
+    assert.ok(cutY <= layout.height + 20, `he is bigger than he needs to be: waist cut at y=${cutY.toFixed(0)}`);
+  }
 });
 
 // The gestures were authored for the 16:9 stage, where Shaz stands right of centre and reaches left.
@@ -169,4 +178,24 @@ test("story encode args cap bitrate so 30-36s videos clear the 15 MB deliverable
   const maxrateK = Number.parseInt(argValue("-maxrate"), 10);
   assert.ok(Number.isFinite(maxrateK) && maxrateK <= 3200, `expected -maxrate <= 3200k, got ${argValue("-maxrate")}`);
   assert.ok(Boolean(argValue("-bufsize")), "expected -bufsize for VBV cap");
+});
+
+test("a run's own room is what gets drawn behind Shaz, from the photo to the bottom of the video", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "story-room-"));
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const pixel = async (y) => {
+    const { data, info } = await (await storyBackground({ root, runDirectory: dir, layout: ROOM_LAYOUT })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    return [...data.subarray((y * info.width + 5) * 3, (y * info.width + 5) * 3 + 3)];
+  };
+  const room = (width, height) => sharp({ create: { width, height, channels: 3, background: "#0000ff" } }).png().toFile(path.join(dir, STORY_ROOM_FILE));
+  try {
+    assert.notDeepEqual(await pixel(1200), [0, 0, 255]);
+    await room(STORY_ROOM_SIZE.width, STORY_ROOM_SIZE.height);
+    assert.deepEqual(await pixel(ROOM_LAYOUT.seamY), [0, 0, 255]);
+    assert.deepEqual(await pixel(ROOM_LAYOUT.height - 1), [0, 0, 255]);
+    await room(100, 100);
+    await assert.rejects(pixel(1200), /must be 1080x1060/);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

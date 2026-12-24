@@ -1,5 +1,6 @@
 import process from "node:process";
 import { getSecretKey, redactSecrets } from "./secrets.mjs";
+import { youtubeSlot } from "./youtube-slot.mjs";
 
 const BUFFER_GRAPHQL_ENDPOINT = "https://api.buffer.com";
 
@@ -293,6 +294,7 @@ export async function publishVideoToInstagram({
   videoUrl,
   caption,
   mode = "shareNow",
+  dueAt = null,
   apiKey,
   fetchFn = fetch,
 }) {
@@ -316,7 +318,8 @@ export async function publishVideoToInstagram({
     input: {
       channelId: targetChannelId,
       text: caption.trim(),
-      mode,
+      mode: dueAt ? "customScheduled" : mode,
+      ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
       schedulingType: "automatic",
       needsApproval: false,
       metadata: {
@@ -343,11 +346,58 @@ export async function publishVideoToInstagram({
     channelId: targetChannelId,
     postId: post.id,
     status: post.status,
+    ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
   };
 }
 
+/** How many posts a day Buffer takes for this channel. YouTube: 1 on Buffer's free plan, 3 on a paid one (Dec 2026). */
+async function dailyLimit({ channelId, apiKey, fetchFn }) {
+  const data = await executeBufferGraphQL({
+    query: "query DailyLimit($input: DailyPostingLimitsInput!) { dailyPostingLimits(input: $input) { channelId limit } }",
+    variables: { input: { channelIds: [channelId] } },
+    apiKey,
+    fetchFn,
+  });
+  const limit = data?.dailyPostingLimits?.find((entry) => entry.channelId === channelId)?.limit;
+  if (!Number.isInteger(limit) || limit < 1) throw new Error("Buffer did not say how many YouTube posts a day it allows.");
+  return limit;
+}
+
+/** How many videos a day YouTube can take through Buffer right now. */
+export async function youtubePostsPerDay({ apiKey, fetchFn = fetch } = {}) {
+  const { channels } = await getBufferChannels({ apiKey, fetchFn });
+  const youtube = channels.filter((c) => c.service === "youtube");
+  const channel = youtube.find((c) => c.name.toLowerCase().includes("shaz")) || youtube[0];
+  return channel ? dailyLimit({ channelId: channel.id, apiKey, fetchFn }) : 0;
+}
+
 /**
- * Publishes a vertical video as a YouTube Short via Buffer.
+ * The YouTube post the next one must stay 24 hours away from: the latest one when Buffer allows 1 a day, the third
+ * latest when it allows 3. Posts still waiting in Buffer count. Null when there is room anyway.
+ */
+async function blockingPostTime({ organizationId, channelId, now, apiKey, fetchFn }) {
+  const limit = await dailyLimit({ channelId, apiKey, fetchFn });
+  const data = await executeBufferGraphQL({
+    query: `query LastPosts($input: PostsInput!) {
+      posts(input: $input, first: 50) { edges { node { status sentAt dueAt } } }
+    }`,
+    variables: {
+      input: {
+        organizationId,
+        filter: { channelIds: [channelId], createdAt: { start: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString() } },
+      },
+    },
+    apiKey,
+    fetchFn,
+  });
+  const times = (data?.posts?.edges || []).map(({ node }) => (
+    node.status === "sent" ? node.sentAt : ["scheduled", "sending"].includes(node.status) ? node.dueAt : null
+  )).filter(Boolean);
+  return times.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-limit) ?? null;
+}
+
+/**
+ * Publishes a vertical video as a YouTube Short via Buffer: now, or at `dueAt`.
  */
 export async function publishVideoToYouTube({
   channelId,
@@ -357,6 +407,7 @@ export async function publishVideoToYouTube({
   categoryId = "20",
   mode = "shareNow",
   privacy = "public",
+  dueAt = null,
   apiKey,
   fetchFn = fetch,
 }) {
@@ -384,7 +435,8 @@ export async function publishVideoToYouTube({
     input: {
       channelId: targetChannelId,
       text: bodyText,
-      mode,
+      mode: dueAt ? "customScheduled" : mode,
+      ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
       schedulingType: "automatic",
       needsApproval: false,
       metadata: {
@@ -413,6 +465,7 @@ export async function publishVideoToYouTube({
     channelId: targetChannelId,
     postId: post.id,
     status: post.status,
+    ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
   };
 }
 
@@ -424,6 +477,7 @@ export async function publishVideoToTikTok({
   videoUrl,
   title,
   mode = "shareNow",
+  dueAt = null,
   apiKey,
   fetchFn = fetch,
 }) {
@@ -448,7 +502,8 @@ export async function publishVideoToTikTok({
     input: {
       channelId: targetChannelId,
       text: cleanTitle,
-      mode,
+      mode: dueAt ? "customScheduled" : mode,
+      ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
       schedulingType: "automatic",
       needsApproval: false,
       metadata: {
@@ -474,6 +529,7 @@ export async function publishVideoToTikTok({
     channelId: targetChannelId,
     postId: post.id,
     status: post.status,
+    ...(dueAt ? { dueAt: dueAt.toISOString() } : {}),
   };
 }
 
@@ -522,7 +578,9 @@ export function deriveStoryHashtags(title = "", script = {}) {
  * @param {string} [options.caption] - Spoken transcript / script body
  * @param {string[]} [options.tags] - Hashtags
  * @param {"shareNow" | "addToQueue"} [options.mode="shareNow"] - Immediate dispatch or queue
- * @param {Object} [options.checkpoint] - Prior `publish-state.json` snapshot when resuming
+ * @param {boolean} [options.spaceOutYouTube=false] - Hold YouTube for its daily slot (youtube-slot.mjs) instead of posting now
+ * @param {Object} [options.checkpoint] - Prior `publish-state.json` snapshot when resuming; `postAt` schedules
+ *   the video for later, and a channel with status "skipped" is left out
  * @param {boolean} [options.retryUnknownWhenMissing=false] - True in `--resume-publish` to retry once confirmed missing
  * @param {number} [options.maxAttempts=3] - Max attempts per failing channel
  * @param {number[]} [options.retryDelaysMs] - Backoff schedule between failed channel retries
@@ -538,6 +596,7 @@ export async function publishVideoToAllChannels({
   caption = "",
   tags = null,
   mode = "shareNow",
+  spaceOutYouTube = false,
   checkpoint = null,
   retryUnknownWhenMissing = false,
   maxAttempts = 3,
@@ -563,6 +622,9 @@ export async function publishVideoToAllChannels({
     organizationId: organization.id,
     channels: { ...(checkpoint?.channels || {}) },
   };
+
+  // `postAt` in the checkpoint holds the video for a later time. Once it has passed (a resume), post now.
+  const postAt = Date.parse(state.postAt) > nowFn().getTime() + 60_000 ? new Date(state.postAt) : null;
 
   const postedChannels = {};
   const pendingChannels = [];
@@ -591,6 +653,7 @@ export async function publishVideoToAllChannels({
       publishOnce: (channelId) =>
         publishVideoToInstagram({
           channelId,
+          dueAt: postAt,
           videoUrl,
           caption: `${cleanTitle}\n\n${caption.trim()}\n\n${tagString}`.trim(),
           mode,
@@ -606,9 +669,16 @@ export async function publishVideoToAllChannels({
       expectedTextPrefix: cleanTitle.toLowerCase().includes("#shorts") ? cleanTitle : `${cleanTitle} #Shorts`,
       optional: false,
       missingNote: "No connected YouTube channel found in Buffer organization (Shaz).",
-      publishOnce: (channelId) =>
+      publishOnce: async (channelId) =>
         publishVideoToYouTube({
           channelId,
+          dueAt: spaceOutYouTube
+            ? youtubeSlot({
+              now: nowFn(),
+              from: postAt,
+              lastPostAt: await blockingPostTime({ organizationId: organization.id, channelId, now: nowFn(), apiKey, fetchFn }),
+            })
+            : null,
           videoUrl,
           title: cleanTitle,
           description: `${caption.trim()}\n\n${tagString}`.trim(),
@@ -626,6 +696,7 @@ export async function publishVideoToAllChannels({
       publishOnce: (channelId) =>
         publishVideoToTikTok({
           channelId,
+          dueAt: postAt,
           videoUrl,
           title: `${cleanTitle} ${tagString}`.slice(0, 150).trim(),
           mode,
@@ -637,6 +708,7 @@ export async function publishVideoToAllChannels({
 
   for (const spec of specs) {
     const existing = state.channels[spec.service];
+    if (existing?.status === "skipped") continue; // left out on purpose, also when resuming
     if (existing?.status === "posted" && existing.postId) {
       postedChannels[spec.service] = {
         success: true,
@@ -719,6 +791,7 @@ export async function publishVideoToAllChannels({
           channelId: targetChannel.id,
           postId: res.postId,
           bufferStatus: res.status,
+          ...(res.dueAt ? { dueAt: res.dueAt } : {}),
           attempts: attempt,
           attemptedAt,
           lastError: null,
@@ -863,6 +936,7 @@ export async function getBufferPostsStatus({
     posts,
     allSent: posts.length > 0 && posts.every((p) => p.status === "sent"),
     hasError: posts.some((p) => p.status === "error"),
+    allSentOrScheduled: posts.length > 0 && posts.every((p) => ["sent", "scheduled"].includes(p.status)),
     pendingIds: posts.filter((p) => p.status !== "sent").map((p) => p.id),
   };
 }
