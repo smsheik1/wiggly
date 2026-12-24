@@ -265,8 +265,9 @@ const formatConfigs: FormatProfileConfig[] = [
     promise: "Turn a real news story into a 30-second short. Shaz tells it, reacts to it and acts it out.",
     lastUpdated: "December 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-shaz-news",
-    repositoryHref: "https://github.com/smsheik1/wiggly-shaz-news/releases/download/v0.1.0/wiggly-shaz-news-format-kit-0.1.0.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-shaz-news/releases/download/v0.1.1/wiggly-shaz-news-format-kit-0.1.1.zip",
     manifestPath: "format-repositories/shaz-news-v1/format.json",
+    historicalProofVersions: ["0.1.0"],
     whatStays: [
       "Shaz: his look, his humor and the way he moves",
       "The story's photos on top, Shaz below, captions between them",
