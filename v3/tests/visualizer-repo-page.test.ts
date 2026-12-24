@@ -15,7 +15,7 @@ assert.match(
 
 const profile = getDiscoveryFormatProfile("visualizer");
 assert.equal(profile?.technicalHref, "/format-lab/visualizer");
-assert.equal(profile?.version, "1.0.0");
+assert.equal(profile?.version, "1.0.1");
 assert.equal(profile?.handoff?.firstQuestion, "What website is this conversation ad for?");
 assert.match(profile?.handoff?.totalEstimate || "", /\$0\.01-\$0\.02/);
 

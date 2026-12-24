@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { mcpSetupAgents, type McpSetupAgent } from "./mcpSetupAgents";
 
 const MCP_URL = "https://wiggly.agentenamel.com/mcp";
@@ -217,7 +221,7 @@ const faqs = [
   ],
   [
     "How much does it cost?",
-    "MCP is free to use. Your agent uses your existing Wiggly credits at no additional MCP cost. Check your balance with wiggly_check_credits and top up with wiggly_buy_credits, or from your dashboard.",
+    "Connecting is free. Generation costs $19 USD per month for 1,900 credits. Subscribers can buy another 1,900 credits for a one-time payment of $19 USD.",
   ],
 ] as const;
 
@@ -249,12 +253,8 @@ const footerColumns = [
     ],
   },
   {
-    title: "Company",
-    links: ["About", "Pricing", "FAQ", "Support", "Email us"],
-  },
-  {
-    title: "Legal",
-    links: ["Legal", "Terms of Service", "Privacy Policy"],
+    title: "Billing",
+    links: ["Pricing", "Refunds and cancellations", "Privacy and payments", "Email support"],
   },
 ] as const;
 
@@ -462,10 +462,11 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
             <Link href="/mcp-setup">MCP</Link>
             <Link href="/discover">Skills</Link>
             <Link href="/submit">Publish</Link>
-            <a href="#faq">Blog</a>
-            <a href="#faq">Pricing</a>
+            <a href="#faq">FAQ</a>
+            <a href="#pricing">Pricing</a>
           </nav>
           <div className="flex items-center gap-1.5">
+            <a href="#pricing" className="px-1 text-sm md:hidden">Pricing</a>
             <a href="#setup" className="hidden h-8 items-center rounded-full px-3 text-sm font-medium sm:inline-flex">
               Log in
             </a>
@@ -684,6 +685,34 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
         </div>
       </section>
 
+      <section id="pricing" className="scroll-mt-[92px] bg-white py-12">
+        <div className="mx-auto max-w-5xl px-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">Pricing and billing</p>
+          <h2 className="font-heading mt-4 text-4xl font-extrabold tracking-tight">Credits for creating with Wiggly</h2>
+          <p className="mt-4 max-w-3xl leading-relaxed text-neutral-600">Connect your AI assistant to Wiggly for free. Use credits to generate images, video clips and voiceovers. Your assistant delivers the results digitally in your chat.</p>
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl bg-[#f7f5ee] p-6"><h3 className="text-xl font-bold">Monthly subscription</h3><p className="mt-3 text-3xl font-bold">$19 <span className="text-base font-normal">USD / month</span></p><p className="mt-3 text-sm leading-relaxed">Includes 1,900 credits each billing cycle. Your plan renews each month until you cancel. Unused monthly credits do not roll over.</p></div>
+            <div className="rounded-2xl bg-[#f7f5ee] p-6"><h3 className="text-xl font-bold">Additional credit pack</h3><p className="mt-3 text-3xl font-bold">$19 <span className="text-base font-normal">USD one time</span></p><p className="mt-3 text-sm leading-relaxed">Subscribers can add 1,900 credits that stay available until used. Packs do not renew.</p></div>
+          </div>
+          <p className="mt-6 text-sm leading-relaxed text-neutral-700">Your assistant provides a checkout link when you need credits. After Stripe confirms payment, Wiggly adds credits to your account. Generation time varies by project. All delivery is digital, so there are no shipping charges or physical returns.</p>
+          <h3 className="mt-8 text-xl font-bold">Refunds, cancellations and support</h3>
+          <p className="mt-3 text-sm leading-relaxed text-neutral-700">Only unused credits are eligible for a refund within 7 days of purchase. To request a refund or cancel your subscription before the next renewal, email <a className="break-all underline" href="mailto:buildwithshaz@gmail.com">buildwithshaz@gmail.com</a>. Cancelling a project does not cancel your subscription.</p>
+          <form action="https://formspree.io/f/myejnwjn" method="POST" className="mt-6 max-w-xl space-y-4" aria-label="Leave us a message">
+            <h4 className="text-lg font-semibold">Leave us a message</h4>
+            <p className="text-sm text-neutral-700">Tell us how we can help and we’ll get back to you by email. Formspree processes your message for Wiggly.</p>
+            <div className="space-y-2"><Label htmlFor="support-email">Your email</Label><Input id="support-email" name="email" type="email" autoComplete="email" required /></div>
+            <div className="space-y-2"><Label htmlFor="support-message">Message</Label><Textarea id="support-message" name="message" required maxLength={5000} rows={5} /></div>
+            <Button type="submit">Send message</Button>
+          </form>
+          <div id="privacy" className="mt-8 scroll-mt-[92px] border-t border-black/10 pt-6 text-sm leading-relaxed text-neutral-700">
+            <h3 className="text-xl font-bold text-[#12110f]">Privacy and payments</h3>
+            <p className="mt-3">You enter card details on Stripe’s secure HTTPS checkout page. Stripe processes your payment and sends Wiggly payment confirmation so we can credit your account. Wiggly does not collect your full card number.</p>
+            <p className="mt-2">Wiggly uses account identifiers and job history to manage credits and deliver your projects. We share prompts and uploaded media with AI providers as needed to generate your content. We may use PostHog to understand site usage. For privacy questions, <a className="underline" href="mailto:buildwithshaz@gmail.com">email support</a>.</p>
+            <p className="mt-2"><Link href="/privacy" className="underline">Read our full privacy policy</Link>.</p>
+          </div>
+        </div>
+      </section>
+
       <section id="faq" className="scroll-mt-[92px] bg-[#f7f5ee] py-[clamp(64px,8vw,120px)]">
         <div className="mx-auto w-full max-w-[760px] px-[clamp(20px,4vw,56px)]">
           <div className="text-center">
@@ -735,8 +764,8 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
             <span className="font-heading text-lg font-bold">Wiggly</span>
           </div>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-neutral-600">Any creative you imagine, produced with your AI agent.</p>
-          <a href="mailto:support@wiggly.agentenamel.com" className="mt-3 inline-block text-sm text-neutral-700">
-            support@wiggly.agentenamel.com
+          <a href="mailto:buildwithshaz@gmail.com" className="mt-3 inline-block text-sm text-neutral-700">
+            buildwithshaz@gmail.com
           </a>
           <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-6">
             {footerColumns.map((column) => (
@@ -745,7 +774,7 @@ export function McpSetupPage({ agent }: { agent: McpSetupAgent | null }) {
                 <ul className="mt-4 space-y-2.5">
                   {column.links.map((label) => (
                     <li key={label}>
-                      <Link href={label === "MCP setup" ? "/mcp-setup" : label === "Agent skills" ? "/discover" : "#faq"} className="text-sm text-neutral-700">
+                      <Link href={label === "MCP setup" ? "/mcp-setup" : label === "Agent skills" ? "/discover" : label === "Email support" ? "mailto:buildwithshaz@gmail.com" : label === "Privacy and payments" ? "#privacy" : column.title === "Billing" ? "#pricing" : "#faq"} className="text-sm text-neutral-700">
                         {label}
                       </Link>
                     </li>

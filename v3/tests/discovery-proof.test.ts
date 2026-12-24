@@ -25,7 +25,7 @@ for (const entry of discoveryCatalog) {
 
 const threeD = getDiscoveryFormatProfile("three-d-breakdown");
 assert.ok(threeD, "3D Breakdown should have a consumer Format proof.");
-assert.equal(threeD.version, "1.6.0");
+assert.equal(threeD.version, "1.6.1");
 assert.equal(
   threeD.proofEntries.length,
   6,
@@ -41,7 +41,7 @@ assert.equal(mugsyExplains.technicalHref, "/format-lab/mugsy-explains");
 
 const cartoon = getDiscoveryFormatProfile("otaku-explainer");
 assert.ok(cartoon, "Cartoon Explainer should have a consumer Format proof.");
-assert.equal(cartoon.version, "1.2.0-experiment");
+assert.equal(cartoon.version, "1.2.1-experiment");
 assert.ok(
   cartoon.proofEntries.length >= 3,
   "Cartoon Explainer should show at least three real proof outputs.",
@@ -59,7 +59,7 @@ assert.equal(
 
 const videoMeme = getDiscoveryFormatProfile("video-meme");
 assert.ok(videoMeme, "Video Meme should have a consumer Format proof.");
-assert.equal(videoMeme.version, "1.0.0");
+assert.equal(videoMeme.version, "1.0.1");
 assert.equal(
   videoMeme.proofEntries.length,
   35,

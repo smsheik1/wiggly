@@ -3,7 +3,7 @@ name: tutorial-video
 description: Render a proof-first Wiggly tutorial from editable browser, terminal, narration, caption, checkpoint, and finished-result ingredients using the packaged 16:9 compositor.
 ---
 
-# Tutorial Video Wiggly Repo (v0.4.0)
+# Tutorial Video Wiggly Repo (v0.4.1)
 
 Use this skill when a user wants a polished first-run tutorial for a Wiggly
 Format. The official renderer is `runner.mjs` plus `runtime/tutorial-video.jsx`.
@@ -138,7 +138,7 @@ When a tutorial video is rendered and approved, the agent can distribute it acro
    - **TikTok:** Engaging caption with trending tutorial tags (≤2200 chars).
 2. **Dry-run validation:**
    ```sh
-   node runtime/publish.mjs --dry-run inputs/distribution.json examples/animal-conversations-first-run/final.mp4
+   node runtime/publish.mjs --dry-run inputs/distribution.json examples/animal-conversations-compositor/final.mp4
    ```
 3. **Live dispatch requires explicit human sign-off:**
    - Confirm target channels and copy with the user (`approvalRequired: true`).

@@ -24,6 +24,8 @@ const RemotionVideoAsset: RenderVideoComponent = ({
   clipEndSeconds,
   clipStartSeconds = 0,
   clipTimeSeconds: _clipTimeSeconds,
+  // Preview-only. OffthreadVideo never looped in renders, and Remotion 4.0.551 throws if it receives `loop` without a duration.
+  loop: _loop,
   sourceOffsetSeconds = 0,
   onTimeUpdate: _onTimeUpdate,
   src,

@@ -35,7 +35,7 @@ for (const file of runtime) {
 const format = JSON.parse(readFileSync(path.join(packageRoot, "format.json"), "utf8"));
 const pipeline = JSON.parse(readFileSync(path.join(packageRoot, "pipeline.json"), "utf8"));
 const requirements = JSON.parse(readFileSync(path.join(packageRoot, "requirements.json"), "utf8"));
-if (format.id !== "reviews" || format.version !== "1.0.0") throw new Error("Format identity is invalid.");
+if (format.id !== "reviews" || format.version !== "1.0.1") throw new Error("Format identity is invalid.");
 if (pipeline.stages.length !== 4) throw new Error("Reviews must have four assembly steps.");
 if (pipeline.stages.some((stage) => stage.paid)) throw new Error("Reviews must not declare a paid provider step.");
 if (requirements.providers.length || requirements.environment.length) throw new Error("Reviews must not require provider keys.");

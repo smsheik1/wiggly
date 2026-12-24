@@ -35,7 +35,11 @@ for (const required of [
 
 const requirements = JSON.parse(readFileSync(path.join(packageRoot, "requirements.json"), "utf8"));
 assert.deepEqual(requirements.environment, {});
-assert.deepEqual(requirements.providers, []);
+// Publishing is the only provider, and it is optional: rendering never needs a key.
+assert.deepEqual(
+  requirements.providers.map(({ name, optional }) => ({ name, optional })),
+  [{ name: "Social Publisher (Buffer MCP or API)", optional: true }],
+);
 
 const format = JSON.parse(readFileSync(path.join(packageRoot, "format.json"), "utf8"));
 assert.equal(format.providerCostUsd, 0);
