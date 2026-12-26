@@ -622,8 +622,9 @@ const formatConfigs: FormatProfileConfig[] = [
     lastUpdated: "August 2026",
     githubRepo: "https://github.com/smsheik1/wiggly-bikini-bottom-dance-off",
     technicalHref: "/format-lab/character-dance-lab",
-    repositoryHref: "https://github.com/smsheik1/wiggly-bikini-bottom-dance-off/releases/download/v0.17.0/wiggly-bikini-bottom-dance-off-format-kit.zip",
+    repositoryHref: "https://github.com/smsheik1/wiggly-bikini-bottom-dance-off/releases/download/v0.17.1/wiggly-bikini-bottom-dance-off-format-kit.zip",
     manifestPath: "format-repositories/bikini-bottom-dance-off-v1/format.json",
+    historicalProofVersions: ["0.17.0"],
     whatStays: [
       "A three-beep countdown with no music underneath",
       "Four taunting characters with five-second solo showcases",

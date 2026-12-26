@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { wrapWords } from "../runtime/compose.mjs";
 import { CAPTION_HEIGHT, CAPTION_Y, CELL_HEIGHT, CELL_POSITIONS, GRID_TOP } from "../runtime/layout.mjs";
@@ -513,4 +513,18 @@ test("finalization requires a hash-bound blind review and returns one scored del
   assert.match(runner, /compareBlindReviews/);
   assert.doesNotMatch(runner, /human-review=pass/);
   assert.match(runner, /grade: evaluation\.overall\.grade/);
+});
+
+test("the packaged runtimes avoid options that ffmpeg 9 removed", async () => {
+  for (const directory of ["runtime/", "../mixamo-character-motion-v1/runtime/"]) {
+    const names = await readdir(new URL(directory, root), { recursive: true });
+    const sources = names.filter((name) => name.endsWith(".mjs"));
+    assert.ok(sources.length > 0, `${directory} must contain runtime sources`);
+    for (const name of sources) {
+      const source = await readFile(new URL(name, new URL(directory, root)), "utf8");
+      assert.doesNotMatch(source, /["'`]-(?:filter_complex_script|filter_script|vsync)\b/, `${directory}${name}`);
+    }
+  }
+  const compose = await readFile(new URL("runtime/compose.mjs", root), "utf8");
+  assert.match(compose, /"-filter_complex", filterGraph,/);
 });
