@@ -90,14 +90,14 @@ assert.ok(
   profile?.handoff,
   "Animal Conversations should offer a runnable agent handoff.",
 );
-assert.equal(profile.version, "0.17.0");
+assert.equal(profile.version, "0.17.1");
 assert.ok(
   profile.proofEntries.every((entry) => entry.format.version === "0.15.1"),
   "Earlier example videos must not be relabeled as new-release proof.",
 );
 assert.equal(
   profile.repositoryHref,
-  "https://github.com/smsheik1/wiggly-animal-conversations/releases/download/v0.17.0/wiggly-animal-conversations-format-kit-0.17.0.zip",
+  "https://github.com/smsheik1/wiggly-animal-conversations/releases/download/v0.17.1/wiggly-animal-conversations-format-kit-0.17.1.zip",
 );
 assert.match(profile.handoff.firstQuestion, /video link or local clip/);
 assert.match(
@@ -116,8 +116,8 @@ assert.match(
 if (existsSync(download)) {
   assert.equal(
     createHash("sha256").update(readFileSync(download)).digest("hex"),
-    "9f1f11a666b7f29e8d1a72963c7d55216d98455af1453beb00d66576798d3b80",
-    "The public download must match the exact tested v0.17.0 kit.",
+    "920019b94a9b190f005dbf19cf9acf5364ba90593da4985e05b781173961753f",
+    "The public download must match the exact tested v0.17.1 kit.",
   );
   const historical0162 = `${repositoryRoot}/downloads/wiggly-animal-conversations-format-kit-0.16.2.zip`;
   if (existsSync(historical0162)) {
@@ -174,7 +174,7 @@ if (existsSync(download)) {
   ) as { formatVersion: string; canonicalSkill: string };
   assert.deepEqual(archivedManifest, {
     ...archivedManifest,
-    formatVersion: "0.17.0",
+    formatVersion: "0.17.1",
     canonicalSkill: "SKILL.md",
   });
   const archivedFormat = JSON.parse(
