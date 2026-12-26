@@ -570,3 +570,34 @@ test("high-res story renders match finished sleeve border thickness to body outl
     `Right_Forearm median (${rightMedian}px) must match Body (${bodyMedian}px)`,
   );
 });
+
+test("the hoodie collar is painted hoodie pink, never skin", async () => {
+  // A skin-coloured collar reads as a double chin (Ep05 artist reference comparison).
+  const kitRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+  const manifest = await loadManifest(path.join(kitRoot, "rig-v2", "runtime.json"));
+  const rendered = await renderRigFrame({
+    manifest,
+    frame: 299,
+    assetRoot: path.join(kitRoot, "rig-v2", "assets"),
+    outputWidth: 640,
+    outputHeight: 360,
+    background: { r: 0, g: 0, b: 0, alpha: 0 },
+    includeLayerBuffers: true,
+  });
+  const collar = rendered.analysisLayers.find((layer) => (
+    layer.nodePath.endsWith("/Collar") && layer.variant === "main"
+  ));
+  assert.ok(collar, "missing collar layer");
+  const { data } = await sharp(collar.input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let pink = 0;
+  let skin = 0;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    if (data[offset + 3] < 250) continue;
+    const matches = (r, g, b) => Math.abs(data[offset] - r) <= 2
+      && Math.abs(data[offset + 1] - g) <= 2 && Math.abs(data[offset + 2] - b) <= 2;
+    if (matches(255, 170, 153)) pink += 1;
+    if (matches(255, 187, 152)) skin += 1;
+  }
+  assert.ok(pink > 200, `collar fill must be hoodie pink (${pink}px)`);
+  assert.equal(skin, 0, "collar must not contain skin fill");
+});
