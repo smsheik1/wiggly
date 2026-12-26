@@ -43,6 +43,7 @@ const ELEMENT_ASSET_IDS = Object.freeze({
   Strings: "strings",
 });
 
+// Light hoodie band shared by the torso stripe and the rolled collar.
 const SHAZ_COLLAR_COLOR = Object.freeze({ r: 255, g: 170, b: 153, alpha: 255 });
 const SHAZ_SKIN_COLOR = Object.freeze({ r: 255, g: 187, b: 152, alpha: 255 });
 const SHAZ_EYELID_COLOR = Object.freeze({ r: 226, g: 128, b: 91, alpha: 255 });
@@ -954,13 +955,13 @@ async function renderRigFrame({
     const isHeadBase = nodePath.endsWith("/Head_Base") && variant === "main";
     const restoresForeheadShade = isHeadBase && ["1", "3"].includes(String(drawing.drawing));
     if (nodePath.endsWith("/Collar") && variant === "main") {
-      const derivedKey = `derived:${path.join(assetRoot, filename)}:${performanceRig ? "collar" : "skin"}-fill`;
+      const derivedKey = `derived:${path.join(assetRoot, filename)}:collar-fill`;
       if (!assetCache.has(derivedKey)) {
         assetCache.set(derivedKey, fillEnclosedOutline(
           asset.buffer,
           asset.canvas.width,
           asset.canvas.height,
-          performanceRig ? SHAZ_COLLAR_COLOR : SHAZ_SKIN_COLOR,
+          SHAZ_COLLAR_COLOR,
         ));
       }
       renderBuffer = await assetCache.get(derivedKey);
