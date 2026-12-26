@@ -2,7 +2,7 @@
   "id": "bikini-bottom-dance-off",
   "title": "Bikini Bottom Dance Off",
   "name": "Bikini Bottom Dance Off",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Turn a song excerpt into a replayable 47-second vertical four-character dance-off with reproducible non-repeating choreography, optional Fish Audio generation, and a seamless countdown loop.",
   "runtime": "runner.mjs",
   "renderer": "../mixamo-character-motion-v1/runtime/renderer/app.js",

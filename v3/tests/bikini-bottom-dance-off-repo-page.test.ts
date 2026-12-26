@@ -107,7 +107,7 @@ assert.equal(delivery.finalVideo.path, "final.mp4");
 assert.match(delivery.finalVideo.sha256, /^[0-9a-f]{64}$/);
 
 assert.ok(profile?.handoff);
-assert.equal(profile.version, "0.17.0");
+assert.equal(profile.version, "0.17.1");
 assert.equal(profile.technicalHref, "/format-lab/character-dance-lab");
 assert.equal(
   profile.handoff.output,
@@ -115,7 +115,7 @@ assert.equal(
 );
 assert.equal(
   profile.repositoryHref,
-  "https://github.com/smsheik1/wiggly-bikini-bottom-dance-off/releases/download/v0.17.0/wiggly-bikini-bottom-dance-off-format-kit.zip",
+  "https://github.com/smsheik1/wiggly-bikini-bottom-dance-off/releases/download/v0.17.1/wiggly-bikini-bottom-dance-off-format-kit.zip",
 );
 assert.equal(profile.proofEntries.length, 2);
 assert.match(repoPageRegistrySource, /Finished Dance Offs\./);
@@ -157,7 +157,7 @@ if (existsSync(download)) {
   const archivedManifest = JSON.parse(
     await readArchivedText("KIT-MANIFEST.json"),
   ) as { formatVersion: string };
-  assert.equal(archivedManifest.formatVersion, "0.17.0");
+  assert.equal(archivedManifest.formatVersion, "0.17.1");
   const archivedAgents = await readArchivedText("AGENTS.md");
   assert.match(archivedAgents, /bikini-bottom-dance-off-v1\/SKILL\.md/);
   assert.match(archivedAgents, /exact resolved version/);
@@ -520,7 +520,7 @@ const motionReadyCharacterCatalog = (
     packs: Array<{ id: string; label: string; status: string }>;
   }
 ).packs.filter((character) => character.status === "motion-ready");
-assert.equal(trustData.version, "0.17.0");
+assert.equal(trustData.version, "0.17.1");
 assert.deepEqual(trustData.stats, {
   motions: 25,
   motionReadyCharacters: 22,

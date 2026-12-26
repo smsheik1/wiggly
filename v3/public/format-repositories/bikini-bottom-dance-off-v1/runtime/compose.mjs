@@ -303,7 +303,8 @@ export async function composeRun({ input, dialogueAssets, runDirectory, outputPa
   filters.push(`[silence]${musicWindows.map((_, index) => `[music${index}]`).join("")}${dialogueAssets.map((_, index) => `[voice${index}]`).join("")}${timeline.rounds.map((_, index) => `[stinger${index}]`).join("")}[beep0][beep1][beep2]amix=inputs=${musicWindows.length + dialogueAssets.length + timeline.rounds.length + 4}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[music]`);
 
   const filterPath = path.join(runDirectory, "filter-complex.txt");
-  await writeFile(filterPath, `${filters.join(";\n")}\n`);
+  const filterGraph = filters.join(";\n");
+  await writeFile(filterPath, `${filterGraph}\n`);
   const songPath = path.join(runDirectory, input.songFile);
   await execute("ffmpeg", [
     "-y",
@@ -314,7 +315,8 @@ export async function composeRun({ input, dialogueAssets, runDirectory, outputPa
     ...dialogueAssets.flatMap((asset) => ["-i", asset.file]),
     "-loop", "1", "-framerate", "30", "-i", outerBackground.file,
     ...graphics.flatMap((graphic) => ["-loop", "1", "-framerate", "30", "-i", graphic.file]),
-    "-filter_complex_script", filterPath,
+    // Passed inline because ffmpeg 9 removed the option that read it from a file.
+    "-filter_complex", filterGraph,
     "-map", "[vout]", "-map", "[music]",
     "-t", String(DURATION),
     "-threads", "1",
