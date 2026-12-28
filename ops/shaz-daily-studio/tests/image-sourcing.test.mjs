@@ -488,3 +488,24 @@ test("an article page's pictures of its other stories wait until the searches ha
     await fs.rm(stageDir, { recursive: true, force: true });
   }
 });
+
+test("fan art and video thumbnails wait until the real pictures run out", async () => {
+  const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), "wiggly-media-fanart-"));
+  const urls = ["https://cdna.artstation.com/0.png", "https://i.ytimg.com/1.png", "https://media.example.com/2.png", "https://media.example.com/3.png"];
+  const files = Object.fromEntries(await Promise.all(urls.map(async (u, v) => [u, await makeTestPng({ width: 1200, height: 700, variant: v })])));
+  try {
+    await sourceStoryMedia({
+      topic: { title: "GTA 6" },
+      article: { url: "https://a.example.com/post", images: [] },
+      script: { visualQueries: ["Lucia", "Jason"] },
+      targetCount: 3,
+      stageDir,
+      searchFn: async () => urls.map((imageUrl) => ({ imageUrl, domain: new URL(imageUrl).hostname, width: 1200, height: 700 })),
+      fetchFn: async (url) => new Response(files[url], { status: 200, headers: { "content-type": "image/png" } }),
+    });
+    const { items } = JSON.parse(await fs.readFile(path.join(stageDir, "media-sources.json"), "utf8"));
+    assert.deepEqual(items.map((i) => i.sourceUrl), [urls[2], urls[3], urls[0]]);
+  } finally {
+    await fs.rm(stageDir, { recursive: true, force: true });
+  }
+});

@@ -183,6 +183,8 @@ export function buildStoryDirectorPrompt({
     "   clear subject in each. It is the best opening when the story is someone doing something to something: who did it on the left,",
     "   what it happened to on the right. Use it at most three times, and only when both photos show exactly what the words say.",
     "   Never put two unrelated photos side by side.",
+    "   VARIETY: never two close-ups of the same face in a row, and at most three shots of one face in the whole video.",
+    "   Never open on a picture that looks like fan art or a video thumbnail when a real one shows the same thing.",
     ...(award !== null ? [
       `7. THE AWARD CARD, exactly one card shot. Near the end Shaz gives out today's ${AWARD_NAME}: at frame ${award} he says its name.`,
       "   That whole sentence (from its first word to its last) is a full-screen cartoon Shaz instead of a photo. No other card anywhere.",
