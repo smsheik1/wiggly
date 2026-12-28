@@ -41,7 +41,7 @@ export function groupWordsIntoCues(words) {
     currentChunk.push(word);
 
     const text = (word.text || word.word || "").trim();
-    const hasPunctuation = /[.,!?;:]$/.test(text);
+    const hasPunctuation = /[.,!?;:]["'”’)\]]*$/.test(text); // also when a quote closes right after it: `better."`
     const nextWord = words[i + 1];
     const hasPause = nextWord ? nextWord.startMs - word.endMs > 250 : true;
 
