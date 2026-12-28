@@ -48,7 +48,11 @@ less than 24 hours after the last YouTube post (`youtube-slot.mjs`): Buffer refu
 - `render-story` splits the frames across CPU cores (`--workers=1` turns that off; the picture is the same).
 - The kit renders the vertical layout B video directly (`runner.mjs render-story` -> `story.mp4`, copied to
   `final-vertical.mp4`). There is no letterbox step. Captions show spoken numbers as digits.
-- The headline is not burned into the video: it leads the post text (headline, blank line, spoken script).
+- The headline is on the first frame, in a yellow band under the opening photo, and leads the post text (headline,
+  blank line, spoken script). Captions wait until the band is gone.
+- The full-screen Chibi Shaz has one job: giving out the Shameless Award near the end of every video. The show writes
+  the card's words; the director only picks the look and the moment is where he says it (`story-director.mjs`).
+- A photo shot may show two photos side by side (`top.beside`), for who did it and what it was done to.
 
 ## How a Story Is Chosen
 
@@ -110,7 +114,7 @@ edits, written to `~/.wiggly/shaz-daily-studio/voice-guide-proposals/<date>.md`;
 ## How Scripts Keep People Watching
 
 The live flow is `"scriptFlow": "single"`. Since 2026-12-24 that writer also gets `voice-guide.md` (the scripts Shaz
-loved), `KEEP_WATCHING_RULES` (first sentence at most 12 words and the wildest part; a turn at about 10 seconds) and its
+loved), `KEEP_WATCHING_RULES` (what happened in the first 12 words, a teaser, then the story in order with the best part held back, Shaz's side and the award; `checkClearStory` checks what a machine can) and its
 last 7 posted scripts, so it doesn't repeat itself. Before, it got none of these. In a blind test on 10 stories the new
 scripts won every time on stopping the scroll and being sent to a friend. Real check: average watch time in
 `post-stats.json` (before: about 13 s on TikTok, 11 s on Instagram).
