@@ -197,7 +197,7 @@ test("buildAuthorPrompt injects sourceUrl and capped article text without leaked
 
   assert.match(prompt, /Source URL: https:\/\/open\.example\.com\/valve-steam-frame/);
   assert.match(prompt, /"claims":/);
-  assert.match(prompt, /between 70 and 85 words/);
+  assert.match(prompt, /between 75 and 95 words/);
   assert.equal(prompt.includes("END_MARKER"), false, "article injection must cap around 12,000 characters");
   assert.equal(prompt.includes("CRUSTY USED HARDWARE"), false);
   assert.equal(prompt.includes("ZERO ACTUAL DISCOUNTS"), false);

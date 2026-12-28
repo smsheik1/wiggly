@@ -50,6 +50,7 @@ export const STORY_LAYOUT = Object.freeze({
   backgroundCrop: { left: 1312, top: 0, width: 1215, height: 2160 },
   rigWidth: 2560,
   rigHeight: 1440,
+  besideGap: 16, // the line between two photos shown side by side
   photoOversample: 1.25, // photos are prepared a bit larger than the slot so camera moves stay sharp
   popVolume: 0.6,
 });
@@ -379,15 +380,28 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
   const photoCache = new Map();
   const preparePhoto = async (top) => {
     const srcH = photoSourceHeight(top);
-    const key = JSON.stringify([top.media, top.focus, top.zoom, srcH]);
+    const key = JSON.stringify([top.media, top.focus, top.zoom, top.beside, srcH]);
     if (!photoCache.has(key)) {
-      const file = storyPhotoSource(runDirectory, top.media);
-      if (!fsSync.existsSync(file)) throw new Error(`story photo missing on disk: ${file}`);
-      const oriented = await sharp(file).rotate().png().toBuffer();
-      const meta = await sharp(oriented).metadata();
-      const win = photoWindow({ width: meta.width, height: meta.height }, top, { ...layout, seamY: photoHeight(top) });
+      const crop = async (photo, width) => {
+        const file = storyPhotoSource(runDirectory, photo.media);
+        if (!fsSync.existsSync(file)) throw new Error(`story photo missing on disk: ${file}`);
+        const oriented = await sharp(file).rotate().png().toBuffer();
+        const meta = await sharp(oriented).metadata();
+        const win = photoWindow({ width: meta.width, height: meta.height }, photo, { width, seamY: srcH });
+        return sharp(oriented).extract(win).resize(width, srcH, { fit: "fill" }).png().toBuffer();
+      };
+      let sourceBuffer;
+      if (top.beside) {
+        // Two photos next to each other: who did it, and what it was done to.
+        const half = Math.round((srcW - layout.besideGap * layout.photoOversample) / 2);
+        const [left, right] = await Promise.all([crop(top, half), crop(top.beside, half)]);
+        sourceBuffer = await sharp({ create: { width: srcW, height: srcH, channels: 3, background: "#111111" } })
+          .composite([{ input: left, left: 0, top: 0 }, { input: right, left: srcW - half, top: 0 }]).png().toBuffer();
+      } else {
+        sourceBuffer = await crop(top, srcW);
+      }
       photoCache.set(key, await prepareKenBurnsSource({
-        sourceBuffer: await sharp(oriented).extract(win).resize(srcW, srcH, { fit: "fill" }).png().toBuffer(),
+        sourceBuffer,
         sourceWidth: srcW, sourceHeight: srcH,
       }));
     }
@@ -593,7 +607,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
     workers: Math.max(1, segments.length),
     durationSeconds: Number(videoSeconds.toFixed(3)),
     shots: plan.shots.length,
-    photosUsed: new Set(plan.shots.filter((s) => s.top.type === "photo").map((s) => s.top.media)).size,
+    photosUsed: new Set(plan.shots.filter((s) => s.top.type === "photo").flatMap((s) => [s.top.media, ...(s.top.beside ? [s.top.beside.media] : [])])).size,
     photosAvailable: media.length,
     ...(performed ? { performanceSha256: await sha256(path.join(runDirectory, PERFORMANCE_FILE)) } : {}),
     placement,

@@ -81,7 +81,7 @@ function makeValidGroundedScript(url = "https://news.example.com/gta6-date", tit
       {
         id: "beat-03",
         connector: "THEREFORE",
-        text: "Delete three bloated shooters tonight before everybody else starts downloading Vice City at launch.",
+        text: "Delete three bloated shooters tonight before everybody else starts downloading Vice City at launch. Your hard drive wins today's Shameless Award.",
         impliedQuestion: "What should players prepare tonight?",
       },
     ],

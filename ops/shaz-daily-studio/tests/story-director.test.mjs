@@ -163,3 +163,50 @@ test("refuses to direct a run without photos", async () => {
     (err) => err instanceof StoryDirectorError && /needs photos/.test(err.message),
   );
 });
+
+// 2026-12-28: Chibi Shaz has one job now, handing out the award; the headline is on the first frame of every video.
+const AWARD_WORDS = WORDS.map((w, i) => (i === 45 ? { ...w, text: "Shameless" } : i === 46 ? { ...w, text: "Award." } : w));
+const AWARD_SCRIPT = {
+  headline: "HE CLONED THIS GAME IN 20 MINUTES",
+  hook: { text: "He cloned it." },
+  beats: [{ text: "xQc, you win today's Shameless Award." }],
+  landing: { text: "Whose side are you on?" },
+};
+function awardPlan({ card = 6, chibiPose = "talk-gesture" } = {}) {
+  const p = plan();
+  if (card !== null) p.shots[card].top = { type: "card", chibiPose, closeup: { look: "coral-rays", layout: "classic" } };
+  return p;
+}
+const direct = async (answers, script = AWARD_SCRIPT) => {
+  const prompts = [];
+  const result = await planStoryWithAgent({
+    runDirectory: await makeRun(), script, transcript: { words: AWARD_WORDS }, totalFrames: TOTAL,
+    askAgentFn: async (prompt) => { prompts.push(prompt); return answers.shift(); },
+  });
+  return { ...result, prompts };
+};
+
+test("the headline and the award card's words come from the show, not from the agent", async () => {
+  const { plan: out, prompts, attempts } = await direct([awardPlan()]);
+  assert.equal(attempts.length, 1);
+  assert.equal(out.shots[0].top.headline, AWARD_SCRIPT.headline);
+  assert.equal(out.shots[6].top.card.headline, "SHAMELESS AWARD");
+  assert.match(prompts[0], /HE CLONED THIS GAME IN 20 MINUTES/);
+  assert.match(prompts[0], /THE AWARD CARD, exactly one card shot/);
+});
+
+test("a plan without the award card, with it at the wrong moment, or ending head down is sent back", async () => {
+  const { attempts } = await direct([awardPlan({ card: null }), awardPlan({ card: 3 }), awardPlan()]);
+  assert.deepEqual(attempts.map((a) => a.ok), [false, false, true]);
+  assert.match(attempts[0].problems[0], /must be on screen at frame 442/);
+  assert.match(attempts[1].problems[0], /must be on screen at frame 442/);
+  const sad = await direct([awardPlan({ chibiPose: "think-chin" }), awardPlan()]);
+  assert.match(sad.attempts[0].problems[0], /chibiPose must be one of talk-gesture/);
+});
+
+test("a script without the award gets no card shot at all", async () => {
+  const { attempts, prompts } = await direct([awardPlan(), plan()], { headline: "TWO WORDS", hook: { text: "Hi." }, beats: [], landing: { text: "Why?" } });
+  assert.match(prompts[0], /no card shots/);
+  assert.equal(attempts[0].ok, false);
+  assert.equal(attempts[1].ok, true);
+});

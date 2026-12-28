@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
 import { directStoryWithAgent } from "./acting-director.mjs";
-import { JUDGE_DEFAULTS, KEEP_WATCHING_RULES, WRITER_HARD_RULES, checkOpening, loadVoiceGuide, runScriptRoom, stripStageMarks } from "./script-room.mjs";
+import { AWARD_NAME, HEADLINE_RULE, JUDGE_DEFAULTS, KEEP_WATCHING_RULES, SCRIPT_ROOM_DEFAULTS, WRITER_HARD_RULES, checkClearStory, checkHeadline, checkOpening, loadVoiceGuide, runScriptRoom, stripStageMarks } from "./script-room.mjs";
 import { flushMissedNotices, sendNotice, shoutFailure, shoutOnFail } from "./notices.mjs";
 import { NAME_CHECK_FILE, checkSpokenNames, formatNameWarnings } from "./name-check.mjs";
 import { speakWithNames } from "./name-voice.mjs";
@@ -352,7 +352,7 @@ ${KEEP_WATCHING_RULES}
 
 ${WRITER_HARD_RULES}
 
-STAY FRESH. This is a daily show and the same people watch every day. The approved samples teach the voice; never reuse their jokes or stock phrases. At most one of "Be honest", "Somewhere a..." and "That's like..." may appear in a script, and only when it is clearly the best line.${recentScripts.length ? `
+STAY FRESH. This is a daily show and the same people watch every day. The approved samples teach the voice; never reuse their jokes or stock phrases. The older samples tell a story in a looser shape than the rules above; when they disagree, the rules win.${recentScripts.length ? `
 These are the latest videos. Don't reuse their jokes, comparisons, sentence openings or closing question style:
 ${recentScripts.map((text) => `- ${text}`).join("\n")}` : ""}
 Before you answer, write three complete versions in your head, each with a different angle, and output only the one Shaz would love most. No [pause] marks.
@@ -362,7 +362,7 @@ Output ONLY valid JSON following this exact schema:
   "schemaVersion": "shaz-script-v1",
   "sourceUrl": "${sourceUrl.replace(/"/g, "")}",
   "title": "<STORY TITLE>",
-  "headline": "<PUNCHY 3-5 WORD UPPERCASE TOP CARD TITLE>",
+  "headline": "<WHAT HAPPENED, 4-7 WORDS, UPPERCASE>",
   "targetDurationSeconds": 30,
   "research": {
     "primaryInsight": "<string >10 chars>",
@@ -383,7 +383,7 @@ Output ONLY valid JSON following this exact schema:
   ],
   "hook": {
     "formula": "<CHOOSE: uncomfortable-truth | surprising-stat | personal-confession | setup-payoff-tease>",
-    "text": "<string: 15-25 words in total. First sentence: at most 12 words, the wildest part. Then Shaz's reaction>",
+    "text": "<string: 12-22 words in total. First sentence: at most 12 words, the wildest part. Then the teaser>",
     "cardHeadline": "<3-5 WORD CARD HEADLINE>",
     "cardBadge": "<1-2 WORD BADGE>"
   },
@@ -403,7 +403,7 @@ Output ONLY valid JSON following this exact schema:
       "shotTypeSuggestion": "talk-to-camera",
       "cardHeadline": "<3-5 WORD CARD HEADLINE>",
       "cardBadge": "<1-2 WORD BADGE>",
-      "text": "<string: 12-18 words>",
+      "text": "<string: 12-22 words>",
       "impliedQuestion": "<string>"
     },
     {
@@ -412,7 +412,7 @@ Output ONLY valid JSON following this exact schema:
       "shotTypeSuggestion": "b-roll",
       "cardHeadline": "<3-5 WORD CARD HEADLINE>",
       "cardBadge": "<1-2 WORD BADGE>",
-      "text": "<string: 12-18 words>",
+      "text": "<string: 12-22 words>",
       "impliedQuestion": "<string>"
     },
     {
@@ -421,25 +421,34 @@ Output ONLY valid JSON following this exact schema:
       "shotTypeSuggestion": "chibi-commentary",
       "cardHeadline": "<3-5 WORD CARD HEADLINE>",
       "cardBadge": "<1-2 WORD BADGE>",
-      "text": "<string: 12-18 words>",
+      "text": "<string: 12-22 words, the held-back best part>",
+      "impliedQuestion": "<string>"
+    },
+    {
+      "id": "beat-04",
+      "connector": "THEREFORE",
+      "shotTypeSuggestion": "chibi-commentary",
+      "cardHeadline": "<3-5 WORD CARD HEADLINE>",
+      "cardBadge": "<1-2 WORD BADGE>",
+      "text": "<string: 14-24 words: reaction, whose side Shaz is on, then today's ${AWARD_NAME}>",
       "impliedQuestion": "<string>"
     }
   ],
   "landing": {
     "type": "question",
-    "text": "<string: 10-18 words>"
+    "text": "<string: 6-12 words>"
   },
   "hashtags": ["#<topic1>", "#<topic2>", "#<topic3>"]
 }
 Rules:
-1. Total spoken words across hook + beats + landing MUST be strictly between 70 and 85 words (hard validation gate rejects under 70 or over 88 words).
+1. Total spoken words across hook + beats + landing MUST be strictly between ${SCRIPT_ROOM_DEFAULTS.minWords} and ${SCRIPT_ROOM_DEFAULTS.maxWords} words (hard validation gate rejects under ${SCRIPT_ROOM_DEFAULTS.minWords} or over ${SCRIPT_ROOM_DEFAULTS.hardMaxWords} words).
 2. Grounding: include 2 to 5 claims in "claims", with at least one targeting "hook". Every "quote" must appear verbatim (4–30 words) in the SOURCE ARTICLE TEXT.
-3. Causality connectors for beats 2 and 3 MUST be 'THEREFORE' or 'BUT'.
-4. visualQueries MUST list 7 different image searches (at least 5) for the named people, products, companies, places and moments in THIS story, in the order the script mentions them. Use the real names (e.g. "Xie Na actress Hong Kong street photo", not "celebrity photo"). Never add filler words like key art, 16:9, 4k, press, official or screenshot unless the story is about that.
+3. Causality connectors for beats 2, 3 and 4 MUST be 'THEREFORE' or 'BUT'.
+4. visualQueries MUST list 7 different image searches (at least 5) for the named people, products, companies, places and moments in THIS story, in the order the script mentions them. The FIRST is the picture for the first frame: the main thing in the story, up close. Only search for what really is in the story, never for something from a joke or comparison (no toasters, no cats). Use the real names (e.g. "Xie Na actress Hong Kong street photo", not "celebrity photo"). Never add filler words like key art, 16:9, 4k, press, official or screenshot unless the story is about that.
 5. Pacing & Voice: write short, punchy sentences in Shaz's irreverent gaming commentary voice. Never sound like corporate PR.
 6. Temporal grounding: All timeframes must be accurate relative to ${formattedToday}.
 7. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
-8. headline: A crisp 3-5 word uppercase title (max 32 chars) for the top video card. NEVER slice words mid-syllable.
+8. headline: ${HEADLINE_RULE}.
 9. NAMES: say a person's, company's or place's name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "a German health insurer", "the studio's boss"). Never more than one unfamiliar name in a script, and introduce it in a few words. The viewer must never think "who is that?".`;
 }
 
@@ -478,7 +487,7 @@ function buildRetrySuffix({ attempt, maxAttempts, errorMessage, previousPayload 
     `\n\nRETRY REVISION REQUIRED (ATTEMPT ${attempt}/${maxAttempts}):\n` +
     `Your previous script failed validation with this EXACT error:\n${errorMessage}\n` +
     (payloadPreview ? `\nPrevious JSON output to repair:\n${payloadPreview}\n` : "") +
-    `Fix the error cleanly while keeping every grounding quote verbatim from SOURCE ARTICLE TEXT and total spoken words strictly 70–88.`
+    `Fix the error cleanly while keeping every grounding quote verbatim from SOURCE ARTICLE TEXT and total spoken words strictly ${SCRIPT_ROOM_DEFAULTS.minWords}–${SCRIPT_ROOM_DEFAULTS.hardMaxWords}.`
   );
 }
 
@@ -571,11 +580,13 @@ export async function authorShazScript(
         if (part?.text) part.text = stripStageMarks(part.text);
       }
       checkOpening(script);
+      checkClearStory(script);
+      checkHeadline(script.headline);
       validateScript(script, {
         topic,
         now,
-        minWords: 70,
-        maxWords: 88,
+        minWords: SCRIPT_ROOM_DEFAULTS.minWords,
+        maxWords: SCRIPT_ROOM_DEFAULTS.hardMaxWords,
         articleText: article?.text ?? null,
         requireGroundedClaims,
       });
@@ -625,7 +636,7 @@ export async function authorShazScript(
 }
 
 /**
- * The post text: the headline (no longer drawn on the video) above the spoken script.
+ * The post text: the headline above the spoken script.
  */
 export function buildPostCaption(script, spoken) {
   const headline = String(script?.headline || "").trim();
@@ -834,6 +845,9 @@ export function filterCandidateImages(candidates = [], { minW = 600, minH = 400 
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const DHASH_DUPLICATE_THRESHOLD = 6;
+// Article pages also carry pictures of their other stories: 6 of the 8 photos in the xQc video (2026-12-26) were
+// about something else. The first few belong to the story; the rest wait until the searches have had their turn.
+export const MAX_ARTICLE_PHOTOS_FIRST = 3;
 // Vertical videos show story photos full-width (1080px). Search photos narrower than this are held
 // back as reserves and only used when not enough full-width photos turn up.
 export const PREFERRED_PHOTO_MIN_WIDTH = 1080;
@@ -1011,10 +1025,14 @@ export async function sourceStoryMedia({
     : Array.isArray(article?.imageCandidates)
       ? article.imageCandidates
       : [];
-  for (const item of articleCandidates) {
-    if (uniqueRecords.length >= desiredCount) break;
-    await tryAcceptCandidate(item, "article", null);
-  }
+  const useArticlePhotos = async (limit) => {
+    for (const item of articleCandidates) {
+      if (uniqueRecords.length >= limit) break;
+      await tryAcceptCandidate(item, "article", null);
+    }
+  };
+  // Without searches from the writer there is nothing to wait for.
+  await useArticlePhotos(storyImageQueries(script).length >= 2 ? Math.min(desiredCount, MAX_ARTICLE_PHOTOS_FIRST) : desiredCount);
 
   // 2. Fill remaining slots via Serper Google Images
   if (uniqueRecords.length < desiredCount) {
@@ -1027,10 +1045,10 @@ export async function sourceStoryMedia({
       const results = filterCandidateImages(await searchFn(query, { count: 10 })).slice(0, 10);
       resultsByQuery.push({ query, results });
 
-      // At most 2 photos per search on the first pass, so the video covers every named thing.
+      // One photo per search on the first pass, so the video covers every named thing.
       let pickedThisQuery = 0;
       for (const candidate of results) {
-        if (uniqueRecords.length >= desiredCount || pickedThisQuery >= 2) break;
+        if (uniqueRecords.length >= desiredCount || pickedThisQuery >= 1) break;
         const accepted = await tryAcceptCandidate(candidate, "serper", query);
         if (accepted) pickedThisQuery += 1;
       }
@@ -1043,6 +1061,9 @@ export async function sourceStoryMedia({
       }
     }
   }
+
+  // The rest of the article's photos, if the searches did not fill the video.
+  await useArticlePhotos(desiredCount);
 
   // 3. Not enough full-width photos: fall back to the small ones we held back, in the order found.
   let reservesUsed = 0;

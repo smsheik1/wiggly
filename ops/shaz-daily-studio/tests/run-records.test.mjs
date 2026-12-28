@@ -117,7 +117,7 @@ test("runDailyBatch never touches runDirectory before runner.mjs init and persis
       {
         id: "beat-03",
         connector: "THEREFORE",
-        text: "Grab the update before jumping into Friday downloads so docked sync stays responsive.",
+        text: "Grab the update before jumping into Friday downloads so docked sync stays responsive. Nintendo wins today's Shameless Award.",
         impliedQuestion: "What should players do tonight?",
       },
     ],
@@ -223,7 +223,7 @@ test("runDailyBatch never touches runDirectory before runner.mjs init and persis
     assert.ok(typeof receiptJson.durationMs === "number" && receiptJson.durationMs >= 0);
     assert.match(receiptJson.promptSha256, /^[a-f0-9]{64}$/);
     assert.deepEqual(receiptJson.errors, []);
-    assert.ok(receiptJson.finalWordCount >= 70 && receiptJson.finalWordCount <= 88);
+    assert.ok(receiptJson.finalWordCount >= 75 && receiptJson.finalWordCount <= 102);
   } finally {
     await fs.rm(tempRoot, { recursive: true, force: true });
   }

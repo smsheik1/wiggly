@@ -7,12 +7,11 @@ import path from "node:path";
 
 import { AgentOutputError, AgentUnavailableError, askActiveAgent } from "../../v3/lib/agent-bridge.ts";
 import { CandidateSkipError } from "./errors.mjs";
+import { AWARD_NAME } from "./script-room.mjs";
 import sharp from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/sharp.mjs";
 import { CHIBI_HOLDS } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/chibi-choreography.mjs";
 import { CLOSEUP_LAYOUTS, CLOSEUP_LOOKS } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/chibi-closeup.mjs";
 import {
-  CARD_ICONS,
-  CARD_THEMES,
   MAX_SHOT_FRAMES,
   MIN_DISTINCT_PHOTOS,
   MIN_SHOT_FRAMES,
@@ -38,6 +37,48 @@ export class StoryDirectorError extends CandidateSkipError {
     this.name = "StoryDirectorError";
     this.attempts = attempts;
   }
+}
+
+// The full-screen Chibi Shaz has one job: handing out the award near the end of every video, so people learn to wait
+// for it (user decision, 2026-12-28). Before, he turned up in 50 of 57 videos, mostly repeating a fact.
+export const AWARD_CARD = Object.freeze({ badge: "TODAY'S WINNER", headline: AWARD_NAME.toUpperCase(), icon: "trophy" });
+// His routine has to end on a happy pose. "present-card" and "think-chin" end with his head down.
+export const AWARD_POSES = Object.freeze(["talk-gesture", "shrug-open", "point-emphasis"]);
+
+const plain = (text) => String(text ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The frame on which Shaz says the award's name, or null when this script has no award. */
+export function awardFrame(script, words) {
+  const spoken = [script?.hook, ...(script?.beats ?? []), script?.landing].map((part) => part?.text ?? "").join(" ");
+  if (!spoken.toLowerCase().includes(AWARD_NAME.toLowerCase())) return null;
+  const [first, second] = AWARD_NAME.toLowerCase().split(" ");
+  const i = words.findLastIndex((w, k) => plain(w.text) === first || (plain(w.text) === second && k > words.length / 2));
+  if (i < 0) throw new StoryDirectorError(`the script says "${AWARD_NAME}" but the voice recording's words do not have it`);
+  return Math.round((words[i].startMs / 1000) * 24);
+}
+
+/** Puts the words the show decides on (headline, award card) into the agent's plan, so they are never misspelled. */
+export function dressPlan(raw, { headline, award }) {
+  if (!Array.isArray(raw?.shots)) return raw;
+  return {
+    ...raw,
+    shots: raw.shots.map((shot, i) => {
+      if (i === 0 && headline && shot?.top?.type === "photo") return { ...shot, top: { ...shot.top, headline } };
+      if (award !== null && shot?.top?.type === "card") return { ...shot, top: { ...shot.top, card: { theme: "warm-red", ...AWARD_CARD } } };
+      return shot;
+    }),
+  };
+}
+
+/** The award rules the kit does not know about. */
+export function awardProblems(plan, award) {
+  const cards = plan.shots.filter((s) => s.top.type === "card");
+  if (award === null) return cards.length ? ["this script has no award, so use no card shot"] : [];
+  if (!cards.some((s) => award >= s.startFrame && award < s.endFrameExclusive)) {
+    return [`the award card must be on screen at frame ${award}, when he says "${AWARD_NAME}"`];
+  }
+  if (!AWARD_POSES.includes(cards[0].top.chibiPose)) return [`the award card's chibiPose must be one of ${AWARD_POSES.join(", ")}`];
+  return [];
 }
 
 /**
@@ -89,6 +130,8 @@ export function buildStoryDirectorPrompt({
   mediaNotes = {},
   photoSheetPath,
   photoPaths,
+  headline = null,
+  award = null,
 }) {
   const { lines } = wordTimeline(words, totalFrames);
   const needPhotos = Math.min(MIN_DISTINCT_PHOTOS, media.length);
@@ -99,7 +142,7 @@ export function buildStoryDirectorPrompt({
   return [
     "You are the director of a 9:16 YouTube Short starring Shaz, a cartoon news commentator.",
     "Layout: the story PHOTO fills the top half of the screen; Shaz is always below it, talking (lip-sync is automatic);",
-    "captions run across the seam. You choose the 'shots': what is on top (photos or, at most once, a chibi card),",
+    "captions run across the seam. You choose the 'shots': what is on top (photos, and the award card near the end),",
     "with camera framing and motion. Shaz's own acting is directed separately, after you.",
     "",
     "FIRST, LOOK AT THE PHOTOS. Open this contact sheet with your Read tool:",
@@ -120,7 +163,7 @@ export function buildStoryDirectorPrompt({
     "   Every cut (each shot's startFrame after the first) must be one of the listed cut frames. Never cut inside a word.",
     "   When a phrase-end CUT is within reach (1.5-4s after the previous cut), you must cut on a phrase end, not mid-phrase.",
     "   Only a long sentence with no phrase end in reach may be split at a plain 'cut'.",
-    "2. First and last shot must be photos (no card first or last). The closing section shows a photo while Shaz wraps up or asks the closing question.",
+    "2. First and last shot must be photos. The last shot shows the thing or people the closing question is about, side by side when it is a choice between two.",
     `3. Use at least ${needPhotos} different photos. Never the same photo back to back. A photo may be reused, but not leaned on.`,
     `4. Camera move per photo shot, one of: ${STORY_MOTIONS.join(", ")}. Never the same move on two photo shots in a row.`,
     "   Pick the move that suits the photo: zoom-in on a face or detail, pan across a wide scene or a row of things, zoom-out to reveal.",
@@ -131,13 +174,22 @@ export function buildStoryDirectorPrompt({
     "   THE FIRST SHOT DECIDES WHO STAYS: open on the most striking photo of the thing the first sentence names, framed tight,",
     "   so a stranger with the sound off knows what this is about. Never open on a building, a plain logo or a wall of text",
     "   if any photo shows the real thing.",
-    "7. Optional, at most ONE card shot (never first or last): a cartoon explainer card instead of a photo, for a key number or rule",
-    "   that no photo shows. Card text must be clean, readable English, not chopped keywords.",
-    `   top = {"type":"card","card":{"badge":"<=16 chars","headline":"<=28 chars","quote":"<=140 chars","theme":"${CARD_THEMES.join('"|"')}","icon":"${CARD_ICONS.join('"|"')}"},"chibiPose":"${Object.keys(CHIBI_HOLDS).join('"|"')}","closeup":{"look":"<look id>","layout":"<layout id>"}}`,
-    "   The card shot cuts to a full-screen chibi close-up. Pick the look whose mood fits the story:",
-    ...CLOSEUP_LOOKS.map((l) => `     ${l.id}: ${l.mood}`),
-    "   and the layout: classic (chibi's whole gesture, arms in frame; the usual choice) or punch-in (his face fills",
-    "   the frame, arms off screen; only for a big shocked or excited reaction).",
+    ...(headline ? [
+      `   A big headline, "${headline}", is added under this photo from the first frame, so its slot is wider and flatter`,
+      "   (1080x610): pick a focus and zoom that keep the subject whole in it. End this shot at the end of the first sentence.",
+    ] : []),
+    "   SIDE BY SIDE: any photo shot may show a second photo in its right half:",
+    '   "beside": {"media":"media/broll-05.png","focus":{"x":0.5,"y":0.5},"zoom":1.3}. Each half is narrow (about 530 wide), so frame one',
+    "   clear subject in each. It is the best opening when the story is someone doing something to something: who did it on the left,",
+    "   what it happened to on the right. Use it at most three times, and only when both photos show exactly what the words say.",
+    "   Never put two unrelated photos side by side.",
+    ...(award !== null ? [
+      `7. THE AWARD CARD, exactly one card shot. Near the end Shaz gives out today's ${AWARD_NAME}: at frame ${award} he says its name.`,
+      "   That whole sentence (from its first word to its last) is a full-screen cartoon Shaz instead of a photo. No other card anywhere.",
+      `   top = {"type":"card","chibiPose":"${AWARD_POSES.join('"|"')}","closeup":{"look":"<look id>","layout":"classic"}}. Its text is added for you.`,
+      "   Pick the look whose mood fits the story:",
+      ...CLOSEUP_LOOKS.map((l) => `     ${l.id}: ${l.mood}`),
+    ] : ["7. Photos only: no card shots."]),
     "",
     "Return ONLY this JSON object, no markdown fences, no commentary:",
     "{",
@@ -195,7 +247,11 @@ export async function planStoryWithAgent({
   const directorDir = path.join(runDirectory, DIRECTOR_DIR);
   const photoSheetPath = await buildPhotoSheet({ runDirectory, media, outputPath: path.join(directorDir, PHOTO_SHEET_FILE) });
   const photoPaths = media.map((m) => storyPhotoSource(runDirectory, m));
+  const headline = script?.headline?.trim() || null;
+  const award = awardFrame(script, transcript.words);
   const basePrompt = buildStoryDirectorPrompt({
+    headline,
+    award,
     script,
     story,
     words: transcript.words,
@@ -237,10 +293,12 @@ export async function planStoryWithAgent({
     }
     lastPayload = raw;
     try {
-      const plan = validateStoryPlan({ ...raw, performed: true }, {
+      const plan = validateStoryPlan({ ...dressPlan(raw, { headline, award }), performed: true }, {
         totalFrames, words: transcript.words, media, chibiPoses,
         closeupLooks: CLOSEUP_LOOKS.map((l) => l.id), closeupLayouts: Object.keys(CLOSEUP_LAYOUTS),
       });
+      const awards = awardProblems(plan, award);
+      if (awards.length) throw new StoryPlanError(awards);
       attempts.push({ attempt, ok: true, durationMs: Date.now() - startedAt });
       await fs.writeFile(path.join(runDirectory, STORY_PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
       await fs.writeFile(path.join(runDirectory, STORY_DIRECTOR_RECEIPT), `${JSON.stringify({

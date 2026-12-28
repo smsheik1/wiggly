@@ -54,7 +54,8 @@ test("the real voice guide has the approved samples Shaz loved", async () => {
   const samples = parseApprovedSamples(await loadVoiceGuide());
   assert.ok(samples.length >= 9, "6 originals + 3 from the 2026-11-23 blind grading");
   assert.ok(samples.every((s) => s.text.split(/\s+/).length >= 60), "each sample is a full script");
-  assert.match(samples[0].title, /Nier/);
+  assert.match(samples[0].title, /xQc cloned a game/, "the first sample is the story shape every new script follows");
+  assert.ok(samples.some((x) => /Nier/.test(x.title)));
 });
 
 test("hiding a sample removes only that sample; lessons, other samples and rejects stay", async () => {

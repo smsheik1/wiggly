@@ -49,7 +49,7 @@ function draft(angle, { landing = "Are you paying $69.99 on day one or waiting u
     beats: [
       { connector: "THEREFORE", text: "Clear out 120GB right now because the base digital edition alone costs $69.99 worldwide." },
       { connector: "BUT", text: "At least pre-orders open across retail stores Monday morning so you still have time to budget." },
-      { connector: "THEREFORE", text: "Delete three bloated shooters tonight [pause] before everybody else starts downloading Vice City at launch." },
+      { connector: "THEREFORE", text: "Delete three bloated shooters tonight [pause] before everybody else starts downloading Vice City at launch. Your hard drive wins today's Shameless Award." },
     ],
     landing: { type: "question", text: landing },
   };
@@ -239,14 +239,16 @@ test("still not good after one rewrite -> skip the story; drafts are kept on the
   assert.equal(agent.calls.filter((c) => c.prompt.includes("A strict judge read")).length, 1, "only one rewrite");
 });
 
-test("writer prompts carry the hard rules (no explainer lines, 1-3 word ending question)", async () => {
+test("writer prompts carry the hard rules (plain facts first, 1-3 word ending question, the award)", async () => {
   const agent = makeAgent({
     drafts: () => ({ drafts: [draft("Storage is the real boss fight"), draft("The price is the scary part"), draft("Pre-order panic is the joke")] }),
     judge: (_p, labels) => verdict(labels),
     paperwork: () => PAPERWORK,
   });
   await runScriptRoom(TOPIC, ROOM_OPTS(agent));
-  assert.match(agent.calls[0].prompt, /NO EXPLAINER LINES/);
+  assert.match(agent.calls[0].prompt, /FACTS FIRST, PLAIN AND SHORT/);
+  assert.match(agent.calls[0].prompt, /AT MOST ONE COMPARISON/);
+  assert.match(agent.calls[0].prompt, /THE SHAMELESS AWARD/);
   assert.match(agent.calls[0].prompt, /ANSWERABLE IN 1-3 WORDS/);
   assert.doesNotMatch(agent.calls[1].prompt, /HARD RULES/, "the judge keeps its own criteria");
 });
