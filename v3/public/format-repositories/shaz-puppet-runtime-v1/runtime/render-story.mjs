@@ -21,6 +21,7 @@ import { assertScriptAligned } from "./script-alignment.mjs";
 import { loadPerformanceApprovalsSync } from "./pose-approvals.mjs";
 import { validateRun, sha256, writeJson, readJson, probeMedia, measuredAudioDuration } from "./run-common.mjs";
 import { FPS, validateStoryPlan } from "./story-plan.mjs";
+import { HEADLINE_BAND, renderHeadlineBand } from "./story-headline.mjs";
 import { recipeFrameForShot } from "./pose-frames.mjs";
 import { buildLifeTrack, lifeKey, withLife } from "./life-layer.mjs";
 import { buildFaceTrack, faceKey, withFaceExpression } from "./face-layer.mjs";
@@ -298,10 +299,10 @@ export function poseFrameFor(pose, poseId, localFrame) {
  */
 /**
  * Whether a shot shows the running captions. Chibi close-ups do not: their headline already pops in word by word
- * as Shaz says it, and two blocks of moving text fight for the eye (2026-12-08).
+ * as Shaz says it, and two blocks of moving text fight for the eye (2026-12-08). The opening headline is the same.
  */
 export function shotShowsCaptions(shot) {
-  return shot.top?.type !== "card";
+  return shot.top?.type !== "card" && !shot.top?.headline;
 }
 
 /** On-screen caption cues: spoken numbers as digits ("twenty-seven percent" -> "27%"). */
@@ -372,16 +373,19 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
 
   // Prepare each photo once: crop to the slot shape at the planned focus/zoom, a bit oversized.
   const srcW = Math.round(W * layout.photoOversample);
-  const srcH = Math.round(SEAM * layout.photoOversample);
+  // A shot with a headline shows its photo above the headline band, so the band never covers the subject.
+  const photoHeight = (top) => (top.headline ? SEAM - HEADLINE_BAND.height : SEAM);
+  const photoSourceHeight = (top) => Math.round(photoHeight(top) * layout.photoOversample);
   const photoCache = new Map();
   const preparePhoto = async (top) => {
-    const key = JSON.stringify([top.media, top.focus, top.zoom]);
+    const srcH = photoSourceHeight(top);
+    const key = JSON.stringify([top.media, top.focus, top.zoom, srcH]);
     if (!photoCache.has(key)) {
       const file = storyPhotoSource(runDirectory, top.media);
       if (!fsSync.existsSync(file)) throw new Error(`story photo missing on disk: ${file}`);
       const oriented = await sharp(file).rotate().png().toBuffer();
       const meta = await sharp(oriented).metadata();
-      const win = photoWindow({ width: meta.width, height: meta.height }, top, layout);
+      const win = photoWindow({ width: meta.width, height: meta.height }, top, { ...layout, seamY: photoHeight(top) });
       photoCache.set(key, await prepareKenBurnsSource({
         sourceBuffer: await sharp(oriented).extract(win).resize(srcW, srcH, { fit: "fill" }).png().toBuffer(),
         sourceWidth: srcW, sourceHeight: srcH,
@@ -464,6 +468,7 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
           ? buildChibiSchedule({ routine: deriveChibiRoutine(shot.top.chibiPose, durationFrames), durationFrames })
           : null;
         const photo = shot.top.type === "photo" ? await preparePhoto(shot.top) : null;
+        const headline = shot.top.headline ? await toPixels(sharp(await renderHeadlineBand({ text: shot.top.headline, width: W }))) : null;
         // Close-up headline words pop in on the frame Shaz says them (like the hand-animated reference).
         const wordFrames = schedule ? headlinePopFrames(shot.top.card.headline, spokenDigits, { shotStartFrame: shot.startFrame, shotDurationFrames: durationFrames, fps: FPS }) : null;
         // Each close-up gets a designed look and layout: the director's choice (top.closeup), else a look that
@@ -482,12 +487,13 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
           } else {
             const shaz = performed ? await shazPicture(performed.keyAt(g), () => performed.draw(g)) : await posedShaz(g);
             const top = await renderKenBurnsFrame({
-              prepared: photo, rawOutput: true, sourceWidth: srcW, sourceHeight: srcH, targetWidth: W, targetHeight: SEAM,
+              prepared: photo, rawOutput: true, sourceWidth: srcW, sourceHeight: photoSourceHeight(shot.top), targetWidth: W, targetHeight: photoHeight(shot.top),
               motion: shot.top.motion, localFrame: f, durationFrames,
             });
             layers = [
               shaz,
               { input: top.data, raw: top.raw, left: 0, top: 0 },
+              ...(headline ? [{ ...headline, left: 0, top: photoHeight(shot.top) }] : []),
               { ...seam, left: 0, top: SEAM - layout.seamHeight },
             ];
           }

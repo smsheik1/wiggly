@@ -2,6 +2,7 @@
 // The director agent writes this plan; this file only checks it. Every rule here is a hard rule:
 // a plan that breaks one is rejected with every problem listed, so the agent can fix it (Rule 12/13).
 
+import { MAX_HEADLINE_LENGTH } from "./story-headline.mjs";
 import { FACE_EXPRESSION_IDS, GAZE_DIRECTION_IDS, normalizeFaceCue } from "./face-layer.mjs";
 
 export const STORY_PLAN_SCHEMA = "shaz-story-plan-v1";
@@ -240,7 +241,18 @@ export function validateStoryPlan(plan, {
       if (typeof shot.why !== "string" || !shot.why.trim()) {
         problems.push(`${label}.why must say what in this photo matches the words spoken over it`);
       }
-      return { ...shot, top: { type: "photo", media: top.media, motion: top.motion, focus, zoom } };
+      // Optional: a big headline under the opening photo, on screen from the first frame.
+      const { headline } = top;
+      if (headline !== undefined) {
+        if (i !== 0) problems.push(`${label}.top.headline: only the opening shot may have a headline`);
+        if (typeof headline !== "string" || !headline.trim() || headline.trim().length > MAX_HEADLINE_LENGTH) {
+          problems.push(`${label}.top.headline must be 1-${MAX_HEADLINE_LENGTH} characters`);
+        }
+      }
+      return {
+        ...shot,
+        top: { type: "photo", media: top.media, motion: top.motion, focus, zoom, ...(typeof headline === "string" ? { headline: headline.trim() } : {}) },
+      };
     }
     const card = top.card;
     if (!isObject(card)) {

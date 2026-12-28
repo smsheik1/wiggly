@@ -213,3 +213,24 @@ test("lists every broken rule at once so the agent can fix them all", () => {
   plan.shots[8].pose = "aha";
   assert.ok(problemsOf(plan).length >= 3);
 });
+
+// The opening headline (2026-12-28): the first frame had no words on it, so people scrolling with the sound off
+// could not tell what the video was about.
+test("the opening shot may carry a short headline, and it survives validation", () => {
+  const plan = validPlan();
+  plan.shots[0].top.headline = " HE CLONED THIS GAME IN 20 MINUTES ";
+  const out = validateStoryPlan(plan, CTX);
+  assert.equal(out.shots[0].top.headline, "HE CLONED THIS GAME IN 20 MINUTES");
+  assert.equal("headline" in out.shots[1].top, false);
+});
+
+test("a headline is only for the opening shot, and never empty or too long to read", () => {
+  const later = validPlan();
+  later.shots[2].top.headline = "TOO LATE";
+  assertRejects(later, /only the opening shot may have a headline/);
+  for (const headline of ["", "   ", "X".repeat(35), 7]) {
+    const plan = validPlan();
+    plan.shots[0].top.headline = headline;
+    assertRejects(plan, /headline must be 1-34 characters/);
+  }
+});
