@@ -444,7 +444,7 @@ Rules:
 1. Total spoken words across hook + beats + landing MUST be strictly between ${SCRIPT_ROOM_DEFAULTS.minWords} and ${SCRIPT_ROOM_DEFAULTS.maxWords} words (hard validation gate rejects under ${SCRIPT_ROOM_DEFAULTS.minWords} or over ${SCRIPT_ROOM_DEFAULTS.hardMaxWords} words).
 2. Grounding: include 2 to 5 claims in "claims", with at least one targeting "hook". Every "quote" must appear verbatim (4–30 words) in the SOURCE ARTICLE TEXT.
 3. Causality connectors for beats 2, 3 and 4 MUST be 'THEREFORE' or 'BUT'.
-4. visualQueries MUST list 7 different image searches (at least 5) for the named people, products, companies, places and moments in THIS story, in the order the script mentions them. The FIRST is the picture for the first frame: the main thing in the story, up close. Only search for what really is in the story, never for something from a joke or comparison (no toasters, no cats). Use the real names (e.g. "Xie Na actress Hong Kong street photo", not "celebrity photo"). Never add filler words like key art, 16:9, 4k, press, official or screenshot unless the story is about that.
+4. visualQueries MUST list 7 different image searches (at least 5) for the named people, products, companies, places and moments in THIS story, in the order the script mentions them. The FIRST is the picture for the first frame: the main thing in the story, up close. At most two searches for the same person or character: spread the rest over the other people, the product, the place, the company and the proof (the post, the chart, the score). Only search for what really is in the story, never for something from a joke or comparison (no toasters, no cats). Use the real names (e.g. "Xie Na actress Hong Kong street photo", not "celebrity photo"). Never add filler words like key art, 16:9, 4k, press, official or screenshot unless the story is about that.
 5. Pacing & Voice: write short, punchy sentences in Shaz's irreverent gaming commentary voice. Never sound like corporate PR.
 6. Temporal grounding: All timeframes must be accurate relative to ${formattedToday}.
 7. hashtags: 3-5 lowercase hashtags starting with #, tailored specifically to this story.
@@ -930,6 +930,14 @@ export async function copyOriginalMedia({ stageDir, runDirectory }) {
  * deduplicates via URL + SHA-256 + 8x8 dHash (Hamming <= 6), records provenance in `media-sources.json`,
  * allows spread non-adjacent repeats when 2 <= unique < target, and skips candidate when < 2 unique images.
  */
+// Fan art, wallpapers and video thumbnails look real but are not: the first automatic test opened a GTA 6 story on
+// somebody's ArtStation portrait of Lucia. They only get used when the real pictures run out.
+const UNOFFICIAL_IMAGE_SITES = /artstation|deviantart|pinterest|pinimg|wallpaper|wallhaven|redbubble|etsy|ytimg|youtube|tiktok|civitai|midjourney/i;
+
+export function isUnofficialImage(candidate) {
+  return UNOFFICIAL_IMAGE_SITES.test(`${candidate?.domain ?? ""} ${candidate?.imageUrl ?? ""}`);
+}
+
 export async function sourceStoryMedia({
   topic,
   article = null,
@@ -1005,9 +1013,10 @@ export async function sourceStoryMedia({
 
       // The article's own photos are the real story, so they are always used. Search photos that are
       // too narrow for a full-width vertical frame wait as reserves.
-      if (origin === "serper" && checked.width < PREFERRED_PHOTO_MIN_WIDTH) {
-        reserves.push({ candidate, origin, queryUsed, cleanUrl, checked });
-        console.log(`    Holding small photo as reserve (${checked.width}x${checked.height}) [${candidate.domain || cleanUrl.slice(0, 60)}]`);
+      const unofficial = isUnofficialImage(candidate);
+      if (origin === "serper" && (unofficial || checked.width < PREFERRED_PHOTO_MIN_WIDTH)) {
+        reserves.push({ candidate, origin, queryUsed, cleanUrl, checked, unofficial });
+        console.log(`    Holding ${unofficial ? "unofficial" : "small"} photo as reserve (${checked.width}x${checked.height}) [${candidate.domain || cleanUrl.slice(0, 60)}]`);
         return false;
       }
 
@@ -1067,7 +1076,7 @@ export async function sourceStoryMedia({
 
   // 3. Not enough full-width photos: fall back to the small ones we held back, in the order found.
   let reservesUsed = 0;
-  for (const reserve of reserves) {
+  for (const reserve of reserves.sort((a, b) => Number(a.unofficial) - Number(b.unofficial))) {
     if (uniqueRecords.length >= desiredCount) break;
     if (isDuplicate(reserve.checked)) continue;
     await saveAccepted(reserve);
