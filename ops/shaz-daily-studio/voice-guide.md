@@ -50,13 +50,21 @@ Roast companies and bad takes, never fans or individual developers. No swearing.
     "charge extra for the cardboard" went over heads.
 16. **The best ending question calls back to the joke** and asks for a quick
     confession ("Be honest, how many emails did you make ChatGPT rewrite this week?").
-17. Length stays 70-85 words for ~30 seconds.
+17. Length is 75-95 words, about 30 seconds.
 18. **The more specific the jab, the funnier.** "A LinkedIn post about what it learned
     about B2B sales" beats "a LinkedIn post about gratitude" (2026-11-23).
 19. **No "who is that?" names.** A short opened with "KEYVITUP's Rukia" and Shaz's first question was who that
     is. If a casual viewer doesn't know the name, say what they are ("a K-pop singer") or skip the story (2026-12-23).
 
+20. **Clear beats clever.** Viewers wrote "what are you talking about" under a video that was one "it's like..."
+    joke after another. Tell the story in order, in plain words, with one comparison at most (2026-12-28).
+21. **Shaz has an opinion and says it.** He picks a side ("I'm with the guy") and hands out today's Shameless
+    Award. People should come back for him, not only for the news (2026-12-28).
+
 ## Approved samples (target voice)
+
+### xQc cloned a game (the shape every new script follows: tease, tell it in order, best part, verdict, award) (100 words, the long end)
+This streamer cloned a guy's game in twenty minutes. Wait till you hear what he told him. The guy spent over a year making it alone, and it's not even out yet. Then xQc goes live and says, "What if I stole this guy's game?" His chat yells "steal it," so he gets AI to copy it. The guy says he's really stressed out. xQc tells him the copy "ended up being better." Buddy, you copied his homework, then gave him a grade! I'm with the guy. xQc, you win today's Shameless Award. So whose side are you on?
 
 ### Nier: Automata 366 GB update (80 words)
 Nier: Automata got a small update on Steam, and the install went from 50 gigs to 366. I've lived in apartments with less storage than that. The game is about robots wondering why they exist, and after this download my SSD is wondering the same thing. Somewhere a developer typed minor fixes into the patch notes and went to lunch. I'm scared to see what a major update looks like. What's the biggest game sitting on your drive right now?

@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AgentUnavailableError } from "../../v3/lib/agent-bridge.ts";
+import { MAX_HEADLINE_LENGTH } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/story-headline.mjs";
 import { countWords, validateScript } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/validate-script.mjs";
 import { ScriptAuthorError } from "./errors.mjs";
 
@@ -27,9 +28,9 @@ export const DEFAULT_VOICE_GUIDE_PATH = path.join(STUDIO_ROOT, "voice-guide.md")
 
 export const SCRIPT_ROOM_DEFAULTS = Object.freeze({
   draftCount: 3,
-  minWords: 70,
-  maxWords: 85,
-  hardMaxWords: 88,
+  minWords: 75,
+  maxWords: 95,
+  hardMaxWords: 102,
   maxDraftRounds: 3,
   maxPaperworkAttempts: 2,
   maxJudgeAttempts: 2,
@@ -172,6 +173,7 @@ export function normalizeDraft(raw, { topic, article, index }) {
 
 function validateSpoken(script, { topic, now, article, requireGroundedClaims, limits }) {
   checkOpening(script);
+  checkClearStory(script);
   validateScript(script, {
     topic,
     now,
@@ -189,28 +191,41 @@ function validateSpoken(script, { topic, now, article, requireGroundedClaims, li
  * The judge rejected every story for the same few mistakes, so the writer gets them up front.
  */
 export const WRITER_HARD_RULES = `HARD RULES (the judge rejects drafts that break these):
-1. NO EXPLAINER LINES. Every sentence is a joke, a roast, or Shaz's reaction. Never summarize the news like a tech review ("New AI tech doubled the frames...", "The budget box runs the game but..."). State a fact only inside the joke that spins it.
-2. THE ENDING QUESTION IS ANSWERABLE IN 1-3 WORDS: a pick between two things, a yes/no, a name, a number. It calls back to the joke. Good: "Buy it now or wait?" / "What did your parents play in the car?" Bad: anything that needs a story ("What's the most unhinged thing you've ever done...").
+1. FACTS FIRST, PLAIN AND SHORT. Tell what happened like you would tell a friend at lunch: who did what, in the order it happened, in everyday words. Then react. Never sound like a tech review or a press release, and never let a joke stand in for a fact the viewer still needs.
+2. THE ENDING QUESTION IS ANSWERABLE IN 1-3 WORDS: a pick between two things, a yes/no, a name, a number. 6 to 12 words long, and it asks the viewer to pick a side in THIS story. Good: "Whose side are you on, the guy or xQc?" / "Would you buy it now or wait?" Bad: anything that needs a story ("What's the most unhinged thing you've ever done...").
 3. CASUAL-VIEWER WORDS ONLY. Use the name everyone knows, not the insider or code name. No tech terms (DLSS, frame generation, upscaling, latency) unless you instantly compare them to something everyday.
 4. NO STOCK GAMER JOKES. "Pray to the PR gods", "crash before the road renders", "my wallet is crying" are what anyone would say. Shaz's angle must be specific to THIS story.
-5. ESCALATE. Each beat is sharper or sillier than the last. The biggest laugh is near the end, and it gets [pause] right after it.
-6. VIVID, EVERYDAY COMPARISONS beat abstract ones: "my landlord says the same thing about rent".
+5. ESCALATE. Each beat makes the story worse, weirder or funnier than the one before. The best part comes near the end.
+6. AT MOST ONE COMPARISON IN THE WHOLE SCRIPT ("like a...", "it's like when..."), and only an everyday one everybody gets. Two or more bury the story: viewers wrote "what are you talking about". The strongest joke is a plain reaction to what the person really did ("Buddy, you copied his homework, then gave him a grade!").
 7. NO "WHO IS THAT?" NAMES. Say a name only when a casual American viewer already knows it, or the story makes no sense without it. Otherwise say who they are ("a K-pop singer", "the studio's boss"). At most one unfamiliar name per script, introduced in a few words.
 8. JOKES MAY EXAGGERATE, FACTS MAY NOT. A silly comparison is fine because nobody believes it. Never state an invented event, motive or quote about a real person or company as if it happened ("he rushed it out to win a bet"). If the article doesn't say it, it must be obviously a joke.
 9. THE STORY STILL LANDS. After one watch, a stranger could tell a friend what happened and why people care, in one sentence. Name the actual thing once if it is famous or has a plain name ("State of Decay 3", "a butter chicken chalupa"); a joke never replaces the fact it is about.
-Before you output, reread every sentence of every draft and ask: "Is this a joke or a reaction?" If it's information, rewrite it.`;
+Before you output, reread it as a ten-year-old who never heard of any of this. Wherever they would ask "wait, who?" or "what happened?", fix that line.`;
+
+/** The running bit: every video ends with Shaz handing out this award (user decision, 2026-12-28). */
+export const AWARD_NAME = "Shameless Award";
 
 /**
- * What keeps people watching (2026-12-24). Measured on 34 posted videos: people left after about 13 of 33 seconds,
- * opening lines ran 18-20 words (7 seconds), and the most-watched openings told players what is happening to them.
+ * What keeps people watching. 2026-12-24: people left after about 13 of 33 seconds, and opening lines took 7 seconds.
+ * 2026-12-28: about 4 in 10 people swiped away at once, and scripts had become strings of "it's like..." jokes nobody
+ * could follow. The user picked the clearer story below ("Yes, use it daily").
  */
-export const KEEP_WATCHING_RULES = `KEEP PEOPLE WATCHING (this decides how many people ever see the video):
-1. THE FIRST SENTENCE HAS AT MOST 12 WORDS and says the wildest part of the story outright. A stranger who is about to swipe must get it in 3 seconds with no background. Build it on something everyone knows (a famous game, a famous company, "you"). Never open on an unknown name, a city, a date, a statistic, or the setup. The approved samples have the right voice, but some of their first sentences are too long.
-   Good: "Xbox is banning GTA 6 players from chat over an achievement." / "Sony deleted its own Christmas post because fans roasted it."
+export const KEEP_WATCHING_RULES = `HOW THE STORY IS TOLD (this decides how many people ever see the video):
+1. THE FIRST SENTENCE HAS AT MOST 12 WORDS, better 8 to 10, and says what happened outright. A stranger who is about to swipe must get it in 3 seconds with no background. Build it on something everyone knows (a famous game, a famous company, a streamer, "you"). Never open on an unknown name, a city, a date, a statistic, or the setup.
+   Good: "This streamer cloned a guy's game in twenty minutes." / "Sony deleted its own Christmas post because fans roasted it."
    Bad: "PlayStation Germany asked fans which games they unwrapped under the Christmas tree, while Sony plans to stop selling discs." (setup first, 19 words)
-2. THEN REACT, don't explain. The second sentence is Shaz's take, plus only the one fact the joke needs.
-3. A TURN AT WORDS 22-32. That is about 10 seconds in, when most people leave. Something new that makes the story worse, weirder or funnier lands there ("And here's the part that got me..." said in your own words). Hold back your second-best fact for it. Never put background there.
-4. NEVER FEEL FINISHED before the closing question. Each sentence makes the viewer want the next one, and the biggest laugh comes near the end.`;
+2. THE SECOND SENTENCE TEASES THE BEST PART without giving it away, in at most 10 words ("Wait till you hear what he told him."). Before you write anything, find the best part of the story: the craziest quote, twist or answer. Hold it back for beat-03. Only promise what the story really delivers, and never use the same teaser wording as a recent video.
+3. THEN TELL IT IN ORDER, so someone who knows nothing can follow:
+   - beat-01: who this is about and why we care about them, in one or two short sentences.
+   - beat-02: what happened next. Use what people really said, in short quotes, when the article has them.
+   - beat-03: the held-back best part, said plainly.
+   - beat-04: Shaz's verdict. First one funny, plain reaction to what they did. Then say whose side he is on or what he really thinks. Then the award.
+   - landing: the question.
+4. THE ${AWARD_NAME.toUpperCase()}. It is the show's running bit: the last sentence of beat-04, and nowhere else, gives today's ${AWARD_NAME} to whoever in the story was the most shameless ("xQc, you win today's ${AWARD_NAME}."). Say the words "${AWARD_NAME}" exactly once. It goes to a company, a boss, a famous person or a bad idea, never to a fan, a kid, a small developer or anyone who got hurt. If nobody behaved badly, give it warmly for cheek, or to an object ("that battery wins today's ${AWARD_NAME}"). Only the award's name repeats from video to video; the reason and the wording are new.
+5. NEVER FEEL FINISHED before the closing question. Each sentence makes the viewer want the next one.`;
+
+/** What the writer is told about the big headline on the first frame. */
+export const HEADLINE_RULE = `UPPERCASE, 4-7 words, at most ${MAX_HEADLINE_LENGTH} characters: what happened, so a stranger with the sound off gets it. It is on the first frame in huge letters, next to a photo ("HE CLONED THIS GAME IN 20 MINUTES")`;
 
 export const MAX_OPENING_WORDS = 14;
 
@@ -220,6 +235,37 @@ export function checkOpening(script) {
   const words = countWords(first);
   if (words > MAX_OPENING_WORDS) {
     throw new Error(`the first sentence has ${words} words ("${first}"). Use at most 12: say the wildest part of the story outright, no setup`);
+  }
+}
+
+const COMPARISON = /\b(?:like|as if)\s+(?:a|an|my|your|his|her|their|the|when|if|someone|somebody|he|she|it|they|one)\b/giu;
+export const MAX_COMPARISONS = 1;
+export const MIN_LANDING_WORDS = 6;
+
+/** The parts of the story rules a machine can check, each with what to do about it. */
+export function checkClearStory(script) {
+  const beats = Array.isArray(script?.beats) ? script.beats : [];
+  const spoken = spokenText(script);
+  const award = new RegExp(AWARD_NAME, "gi");
+  const said = (spoken.match(award) ?? []).length;
+  if (said !== 1 || !new RegExp(AWARD_NAME, "i").test(beats.at(-1)?.text ?? "")) {
+    throw new Error(`say "${AWARD_NAME}" exactly once, in the last sentence of the last beat (found ${said} time(s)${said === 1 ? ", in the wrong place" : ""})`);
+  }
+  const comparisons = spoken.match(COMPARISON) ?? [];
+  if (comparisons.length > MAX_COMPARISONS) {
+    throw new Error(`the script has ${comparisons.length} comparisons ("${comparisons.join('", "')}"). Use at most ${MAX_COMPARISONS} and say the rest plainly`);
+  }
+  const landing = countWords(script?.landing?.text);
+  if (landing < MIN_LANDING_WORDS) {
+    throw new Error(`the closing question has ${landing} words; use at least ${MIN_LANDING_WORDS} so its shot can be read`);
+  }
+}
+
+/** The headline on the first frame: what happened, short enough to read at a glance. */
+export function checkHeadline(headline) {
+  const text = String(headline ?? "").trim();
+  if (countWords(text) < 2 || text.length > MAX_HEADLINE_LENGTH) {
+    throw new Error(`headline must be at least 2 words and at most ${MAX_HEADLINE_LENGTH} characters, got ${text.length}: "${text}"`);
   }
 }
 
@@ -254,9 +300,9 @@ ${storyContext}
 
 TASK: write ${draftCount} complete drafts of a ~30-second script about this story.
 - Each draft MUST use a DIFFERENT angle (Shaz's own take). Not the same joke reworded.${avoidAngles.length ? `\n- Do NOT reuse these angles (already written): ${avoidAngles.map((a) => `"${a}"`).join("; ")}.` : ""}
-- Spoken words only for now: hook, 1-4 beats, landing. No card text, image queries, tags or rooms yet.
+- Spoken words only for now: hook, 4 beats, landing. No card text, image queries, tags or rooms yet.
 - ${limits.minWords}-${limits.maxWords} spoken words per draft (hook + beats + landing). Count them.
-- Every draft ends on a question the viewer already has an answer to (1-3 words), calling back to the joke. A draft that doesn't end on a question is rejected.
+- Every draft ends on a question the viewer already has an answer to (1-3 words), asking them to pick a side in this story. A draft that doesn't end on a question is rejected.
 - Introduce anything unknown in a few words, and compare unknown products to famous ones.
 - Every line must land instantly for a casual viewer. No niche jargon, no metaphors that need decoding.
 - Facts only from the article. 2-5 claims, at least one targeting "hook", each with an exact quote from the article.
@@ -283,7 +329,7 @@ Shaz makes the final call himself: he reviews every script you let through and o
 
 1. PICK: "winner" is the draft Shaz is most likely to love${oneDraftMode ? "" : ', and "runnerUp" is the next best'}. Compare against the "Approved samples" in the voice guide: those are scripts Shaz loved.
 2. FILTER: "goodEnough" says whether the winner is worth Shaz's time. Set it false ONLY for a clear problem a viewer would feel:
-   - it reads like a news summary with a joke stapled on, or most lines are information, not jokes;
+   - it reads like a press release, or a stranger could not say what happened after one listen;
    - it has no take of its own (anyone could have written it);
    - a line would confuse a casual viewer;
    - it simply isn't funny;
@@ -353,7 +399,7 @@ ${spoken}
 
 Output ONLY valid JSON:
 {
-  "headline": "<punchy 3-5 word UPPERCASE top card title, max 32 chars, never cut a word>",
+  "headline": "<${HEADLINE_RULE}>",
   "hook": { "cardHeadline": "<3-5 words>", "cardBadge": "<1-2 words>" },
   "beats": [ ${script.beats.map((b) => `{ "id": "${b.id}", "shotTypeSuggestion": "<talk-to-camera | b-roll | chibi-commentary | text-card>", "cardHeadline": "<3-5 words>", "cardBadge": "<1-2 words>" }`).join(", ")} ],
   "visualQueries": ["<7 exact image searches for the named products, companies, people and moments in this script, in the order they are mentioned>"],
@@ -630,7 +676,7 @@ export async function runScriptRoom(topic, {
       merged.visualQueries = out.visualQueries;
       merged.roomId = out.roomId;
       merged.hashtags = out.hashtags;
-      if (!merged.headline || merged.headline.length > 32) throw new Error("headline must be 1-32 characters");
+      checkHeadline(merged.headline);
       if (!Array.isArray(merged.visualQueries) || merged.visualQueries.length < 5) {
         throw new Error("visualQueries must list at least 5 image searches (7 wanted)");
       }

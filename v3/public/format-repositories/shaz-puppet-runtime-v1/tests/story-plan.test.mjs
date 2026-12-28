@@ -234,3 +234,16 @@ test("a headline is only for the opening shot, and never empty or too long to re
     assertRejects(plan, /headline must be 1-34 characters/);
   }
 });
+
+test("a photo shot may show a second, different photo beside the first", () => {
+  const plan = validPlan();
+  plan.shots[0].top.beside = { media: MEDIA[4], zoom: 1.3 };
+  const out = validateStoryPlan(plan, CTX);
+  assert.deepEqual(out.shots[0].top.beside, { media: MEDIA[4], focus: { x: 0.5, y: 0.5 }, zoom: 1.3 });
+  assert.equal("beside" in out.shots[1].top, false);
+  for (const [beside, why] of [[{ media: MEDIA[0] }, /must be a different photo/], [{ media: "media/none.png" }, /beside.media 'media\/none.png' is not one/], [{ media: MEDIA[4], zoom: 9 }, /beside.zoom must be between/], ["x", /beside.media/]]) {
+    const bad = validPlan();
+    bad.shots[0].top.beside = beside;
+    assertRejects(bad, why);
+  }
+});

@@ -241,6 +241,18 @@ export function validateStoryPlan(plan, {
       if (typeof shot.why !== "string" || !shot.why.trim()) {
         problems.push(`${label}.why must say what in this photo matches the words spoken over it`);
       }
+      // Optional: a second photo next to the first one, each in half of the slot.
+      let beside;
+      if (top.beside !== undefined) {
+        const b = isObject(top.beside) ? top.beside : {};
+        const besideFocus = b.focus ?? { x: 0.5, y: 0.5 };
+        const besideZoom = b.zoom ?? 1;
+        if (!mediaSet.has(b.media)) problems.push(`${label}.top.beside.media '${b.media}' is not one of the run's photos`);
+        else if (b.media === top.media) problems.push(`${label}.top.beside must be a different photo from top.media`);
+        if (!isObject(besideFocus) || !inRange(besideFocus.x, 0, 1) || !inRange(besideFocus.y, 0, 1)) problems.push(`${label}.top.beside.focus must be {x,y} with both between 0 and 1`);
+        if (!inRange(besideZoom, MIN_ZOOM, MAX_ZOOM)) problems.push(`${label}.top.beside.zoom must be between ${MIN_ZOOM} and ${MAX_ZOOM}`);
+        beside = { media: b.media, focus: besideFocus, zoom: besideZoom };
+      }
       // Optional: a big headline under the opening photo, on screen from the first frame.
       const { headline } = top;
       if (headline !== undefined) {
@@ -251,7 +263,7 @@ export function validateStoryPlan(plan, {
       }
       return {
         ...shot,
-        top: { type: "photo", media: top.media, motion: top.motion, focus, zoom, ...(typeof headline === "string" ? { headline: headline.trim() } : {}) },
+        top: { type: "photo", media: top.media, motion: top.motion, focus, zoom, ...(beside ? { beside } : {}), ...(typeof headline === "string" ? { headline: headline.trim() } : {}) },
       };
     }
     const card = top.card;
@@ -290,7 +302,7 @@ export function validateStoryPlan(plan, {
 
   // Photos: use plenty, never the same one twice in a row, never lean on one photo.
   const photoTops = tops.filter((t) => t.type === "photo" && mediaSet.has(t.media));
-  const distinct = new Set(photoTops.map((t) => t.media));
+  const distinct = new Set(photoTops.flatMap((t) => [t.media, t.beside?.media]).filter((m) => mediaSet.has(m)));
   const needDistinct = Math.min(MIN_DISTINCT_PHOTOS, media.length);
   if (distinct.size < needDistinct) {
     problems.push(`use at least ${needDistinct} different photos; this plan uses ${distinct.size} of ${media.length}`);

@@ -466,3 +466,25 @@ test("copyOriginalMedia copies listed originals into the run folder and fails lo
     await fs.rm(runDirectory, { recursive: true, force: true });
   }
 });
+
+test("an article page's pictures of its other stories wait until the searches have had their turn", async () => {
+  const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), "wiggly-media-sidebar-"));
+  const files = {};
+  for (let v = 0; v < 7; v += 1) files[`https://a.example.com/${v}.png`] = await makeTestPng({ width: 1200, height: 700, variant: v });
+  const image = (v) => ({ imageUrl: `https://a.example.com/${v}.png`, domain: "a.example.com", width: 1200, height: 700 });
+  try {
+    await sourceStoryMedia({
+      topic: { title: "Streamer clones a game" },
+      article: { url: "https://a.example.com/post", images: [0, 1, 2, 3, 4].map(image) },
+      script: { visualQueries: ["the game", "the streamer"] },
+      targetCount: 6,
+      stageDir,
+      searchFn: async (query) => (query === "the game" ? [image(5)] : [image(6)]),
+      fetchFn: async (url) => new Response(files[url], { status: 200, headers: { "content-type": "image/png" } }),
+    });
+    const { items } = JSON.parse(await fs.readFile(path.join(stageDir, "media-sources.json"), "utf8"));
+    assert.deepEqual(items.map((i) => `${i.origin} ${i.sourceUrl.at(-5)}`), ["article 0", "article 1", "article 2", "serper 5", "serper 6", "article 3"]);
+  } finally {
+    await fs.rm(stageDir, { recursive: true, force: true });
+  }
+});
