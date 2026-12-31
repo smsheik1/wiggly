@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "shaz-gag-v1",
+  "line": "Sony told investors it decided this cautiously, like a cat slowly pushing your glass off the table.",
+  "joke": "Sony is a cat in a tie. It promises to be careful, then slowly pushes your juice off the counter while looking right at you, and moves on to your game discs.",
+  "soundOff": "A deadpan cat says it will be careful, pushes a glass off a counter on purpose while a boy protests, then starts on his games.",
+  "from": 341,
+  "to": 538,
+  "drawings": {"prop drop":[["shape","0,-33! 22,-4 20,9 0,23 -20,9 -22,-4","#ffa62b",8]]},
+  "shots": [
+    { "from": 341, "to": 388, "layers": [
+      {"lib":"cat","keys":[[341,{"x":600,"y":1350,"s":1.42,"eyes":0.62,"lx":0,"ly":4,"mouth":"flat","hy":0,"tail":0}],[349,{"mouth":"talk","hy":-6}],[352,{"mouth":"flat","hy":0}],[353,{"tail":1}],[355,{"mouth":"talk","hy":-6}],[359,{"mouth":"flat","hy":0}],[363,{"eyes":0,"hy":8}],[365,{"tail":0}],[367,{"eyes":0.62,"mouth":"talk","hy":-4}],[371,{"mouth":"flat","hy":0}],[375,{"mouth":"talk","hy":-6}],[377,{"tail":1}],[379,{"mouth":"smirk","hy":0}]]},
+      {"lib":"counter","keys":[[341,{"y":1336}]]},
+      {"lib":"sign","keys":[[341,{"text":"SONY","x":570,"y":1500,"s":1.4,"w":270,"h":108,"size":70}]]},
+      {"lib":"bubble","keys":[[341,{"hide":1}],[348,{"hide":0,"text":"WE'LL BE CAREFUL.","x":470,"y":382,"s":0.85}],[350,{"s":1.05}],[352,{"s":1}]]}
+    ] },
+    { "from": 388, "to": 458, "layers": [
+      {"shaz":true,"keys":[[388,{"x":478,"pose":"hips/grin/camera","y":1364,"s":0.84,"sy":0.84}],[396,{"y":1372,"sy":0.827}],[398,{"pose":"hips/flat/left-down","y":1358,"sy":0.848}],[400,{"y":1364,"sy":0.84}],[415,{"pose":"hips/flat/right"}],[427,{"pose":"hips/flat/camera"}],[431,{"pose":"hips/flat/left-down"}],[437,{"pose":"hips/worried/left-down","y":1348,"sy":0.857}],[439,{"y":1364,"sy":0.84}],[445,{"pose":"stop/protest/left-down","y":1378,"sy":0.823}],[447,{"y":1354,"sy":0.857}],[449,{"y":1364,"sy":0.84}],[453,{"pose":"stop/worried/left-down"}],[456,{"pose":"stop/protest/left-down"}]]},
+      {"lib":"counter","keys":[[388,{"y":1330}]]},
+      {"lib":"cat","keys":[[388,{"x":858,"y":1344,"s":1.12,"eyes":0.62,"lx":-10,"ly":8,"mouth":"flat","hx":0,"tail":0,"paw":null}],[396,{"lx":-22,"ly":14,"hx":-6,"paw":[734,1160]}],[399,{"paw":[702,1180]}],[401,{"paw":[707,1180]}],[402,{"paw":[737,1134]}],[408,{"hx":-8,"tail":1,"paw":[707,1180]}],[409,{"paw":[696,1180]}],[411,{"paw":[701,1180]}],[412,{"paw":[731,1134]}],[416,{"ly":-6,"mouth":"smirk","hx":0,"paw":null}],[423,{"eyes":0,"lx":0,"ly":0,"mouth":"flat"}],[425,{"eyes":0.62,"ly":4,"tail":0}],[428,{"lx":-22,"ly":14,"hx":-6,"paw":[723,1180]}],[431,{"lx":0,"ly":4,"hx":-8,"paw":[684,1200]}],[434,{"paw":[666,1200]}],[437,{"paw":[646,1200]}],[440,{"lx":-22,"ly":-8,"hx":-12,"tail":1,"paw":[622,1200]}],[443,{"paw":[596,1200]}],[446,{"paw":[568,1200]}],[448,{"paw":[542,1200]}],[449,{"mouth":"smirk","hx":-18,"tail":0}],[451,{"paw":[514,1200]}],[453,{"paw":[486,1200]}],[455,{"paw":[460,1200]}]]},
+      {"lib":"juice","keys":[[388,{"y":1338,"s":1.1,"x":652}],[399,{"x":640}],[401,{"x":645}],[409,{"x":634}],[411,{"x":639}],[431,{"x":622}],[434,{"x":604}],[437,{"x":584}],[440,{"x":560}],[443,{"x":534}],[446,{"x":506}],[448,{"x":480}],[451,{"x":452}],[453,{"x":424}],[455,{"x":398}]]},
+      {"lib":"sign","keys":[[388,{"text":"SONY","x":860,"y":1468,"s":0.95,"w":270,"h":108,"size":70}]]}
+    ] },
+    { "from": 458, "to": 483, "layers": [
+      {"lib":"counter","keys":[[458,{"y":1130,"left":372}]]},
+      {"lib":"cat","keys":[[458,{"x":850,"y":1150,"s":1.5,"eyes":0.62,"lx":-22,"ly":14,"mouth":"flat","hx":-14,"tail":0,"paw":[536,960]}],[460,{"paw":[526,960]}],[462,{"lx":0,"ly":4,"paw":[516,960]}],[467,{"eyes":0.4,"tail":1}],[470,{"eyes":0.5,"mouth":"smirk"}],[472,{"paw":[510,960]}],[474,{"hx":-6,"tail":0,"paw":[568,934]}],[477,{"hx":-26,"paw":[456,970]}],[478,{"paw":[404,980]}],[479,{"paw":[470,980]}]]},
+      {"lib":"juice","keys":[[458,{"y":1138,"s":1.5,"x":444}],[460,{"x":434}],[462,{"x":424}],[472,{"x":418}],[477,{"x":372,"tip":-5}],[478,{"x":334,"tip":-20}],[479,{"x":290,"y":1200,"tip":0,"r":-52}],[480,{"x":262,"y":1350,"r":-96}],[481,{"x":250,"y":1570,"r":-140}],[482,{"x":244,"y":1830,"r":-180}]]}
+    ] },
+    { "from": 483, "to": 499, "layers": [
+      {"shaz":true,"keys":[[483,{"x":478,"pose":"claws/scream/left-down","y":1334,"s":0.84,"sy":0.882}],[485,{"pose":"claws/scream2/left-down","y":1364,"sy":0.84}],[487,{"pose":"claws/scream/left-down"}],[489,{"pose":"claws/scream2/left-down"}],[491,{"pose":"claws/scream/left-down"}],[493,{"pose":"claws/scream2/left-down"}],[495,{"pose":"claws/scream/left-down"}]]},
+      {"lib":"counter","keys":[[483,{"y":1330}]]},
+      {"lib":"cat","keys":[[483,{"x":858,"y":1344,"s":1.12,"eyes":0.62,"lx":0,"ly":4,"mouth":"flat","tail":0}],[488,{"eyes":0}],[491,{"eyes":0.62,"mouth":"smirk","tail":1}]]},
+      {"lib":"sign","keys":[[483,{"text":"SONY","x":860,"y":1468,"s":0.95,"w":270,"h":108,"size":70}]]},
+      {"draw":"prop drop","keys":[[483,{"x":70,"y":1575,"s":1}],[485,{"y":1489}],[487,{"y":1546}],[489,{"y":1666}],[491,{"y":1834}],[493,{"y":2050}],[494,{"hide":1}]]},
+      {"draw":"prop drop","keys":[[483,{"x":150,"y":1490,"s":1.3}],[485,{"y":1329}],[487,{"y":1376}],[489,{"y":1496}],[491,{"y":1664}],[493,{"y":1880}],[494,{"hide":1}]]},
+      {"draw":"prop drop","keys":[[483,{"x":250,"y":1550,"s":0.9}],[485,{"y":1442}],[487,{"y":1496}],[489,{"y":1616}],[491,{"y":1784}],[493,{"y":2000}],[494,{"hide":1}]]},
+      {"draw":"prop drop","keys":[[483,{"x":330,"y":1620,"s":0.75}],[485,{"y":1574}],[487,{"y":1636}],[489,{"y":1756}],[491,{"y":1924}],[493,{"y":2140}],[494,{"hide":1}]]},
+      {"draw":"prop drop","keys":[[483,{"x":20,"y":1640,"s":0.8}],[485,{"y":1611}],[487,{"y":1676}],[489,{"y":1796}],[491,{"y":1964}],[493,{"y":2180}],[494,{"hide":1}]]},
+      {"lib":"word","keys":[[483,{"text":"CRASH!","x":345,"y":1500,"size":190,"r":-8}],[485,{"y":1520,"size":166}]]}
+    ] },
+    { "from": 499, "to": 538, "layers": [
+      {"shaz":true,"keys":[[499,{"x":478,"pose":"hips/worried/left-down","y":1364,"s":0.84,"sy":0.84}],[505,{"pose":"hips/flat/left-down","y":1376,"sy":0.827}],[507,{"y":1364,"sy":0.84}],[518,{"pose":"hips/flat/camera","y":1356,"sy":0.848}],[520,{"y":1364,"sy":0.84}]]},
+      {"lib":"counter","keys":[[499,{"y":1330}]]},
+      {"lib":"cat","keys":[[499,{"x":858,"y":1344,"s":1.12,"eyes":0.62,"lx":-22,"ly":12,"mouth":"smirk","hx":0,"tail":0,"paw":null}],[503,{"mouth":"flat","hx":-4,"paw":[712,1140]}],[506,{"hx":-6,"tail":1,"paw":[700,1204]}],[508,{"paw":[688,1204]}],[511,{"paw":[674,1204]}],[512,{"lx":0,"ly":4,"hx":-8}],[515,{"paw":[658,1204]}],[519,{"paw":[640,1204]}],[523,{"mouth":"smirk","hx":-12,"tail":0,"paw":[622,1204]}],[527,{"paw":[604,1204]}],[531,{"paw":[586,1204]}],[535,{"paw":[568,1204]}]]},
+      {"lib":"games","keys":[[499,{"y":1338,"s":1.2,"x":560}],[508,{"x":548}],[511,{"x":534}],[515,{"x":518}],[519,{"x":500}],[523,{"x":482}],[527,{"x":464}],[531,{"x":446}],[535,{"x":428}]]},
+      {"lib":"sign","keys":[[499,{"text":"SONY","x":860,"y":1468,"s":0.95,"w":270,"h":108,"size":70}]]}
+    ] }
+  ]
+}

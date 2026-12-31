@@ -115,6 +115,28 @@ test("pickMode ai-now posts the top video right away and the rest later, with no
   }
 });
 
+// Guardrail: the drawn gag is practice. It may only start once everything that posts today has been handed over.
+test("practice gags start after both videos are posted, get the config, and never run in a dry run", async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "studio-gag-"));
+  const orig = console.log;
+  console.log = () => {};
+  const published = [], calls = [];
+  try {
+    const deps = { ...fakeDeps({ tempRoot, published }), practiceGag: async (a) => { calls.push({ ...a, posted: published.length }); return { status: "failed" }; } };
+    const env = { ...process.env, WIGGLY_STUDIO_HOME: tempRoot };
+    assert.equal((await runDailyBatch({ count: 2, env, deps })).status, "published");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].posted, 2);
+    assert.equal(calls[0].runDirectories.length, 2);
+    assert.equal(calls[0].config.pickMode, "ai-now");
+    await runDailyBatch({ count: 2, dryRun: true, noTelegram: true, env, deps });
+    assert.equal(calls.length, 1);
+  } finally {
+    console.log = orig;
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test("one refused channel does not hold back the day's other videos, and no two videos share a room", async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "studio-post-all-"));
   const orig = { log: console.log, error: console.error };

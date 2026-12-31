@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "shaz-gag-v1",
+  "line": "He says he's the boss. They credited him as a speed bump. If it's his face, pay up.",
+  "joke": "A big shot brags that he is the boss. Cut to what he was credited as: he lies in the road as a speed bump, Shaz drives over him, and he sends the bill.",
+  "soundOff": "A proud boss in a crown, then the same man lying in the road under a speed bump sign. Shaz drives over him and he holds up a bill.",
+  "from": 530,
+  "to": 664,
+  "drawings": {"desk":[["shape","-20,0! 1100,0! 1100,570! -20,570!","#fff",13],["shape","-20,0! 1100,0! 1100,60! -20,60!","#b4b4b4",13]]},
+  "shots": [
+    { "from": 530, "to": 567, "layers": [
+      {"lib":"speed","keys":[[530,{"x":540,"y":760,"seed":1}],[534,{"seed":2}],[538,{"seed":3}],[542,{"seed":1}],[546,{"seed":2}],[550,{"seed":3}],[554,{"seed":1}],[558,{"seed":2}],[562,{"seed":3}]]},
+      {"lib":"throne","keys":[[530,{"x":540,"y":860,"s":1.18}]]},
+      {"lib":"boss","keys":[[530,{"x":540,"s":1.12,"y":900,"mouth":"grin","thumb":0,"sy":1.12}],[534,{"y":910,"mouth":"smug","sy":1.109}],[536,{"y":900,"mouth":"grin","sy":1.12}],[541,{"y":914,"sy":1.098}],[543,{"y":886,"thumb":1,"sy":1.142}],[545,{"y":900,"sy":1.12}],[548,{"mouth":"smug","thumb":2}],[550,{"thumb":1}],[553,{"thumb":2}],[555,{"y":890,"mouth":"grin","thumb":1,"sy":1.131}],[557,{"y":900,"sy":1.12}],[562,{"mouth":"smug"}]]},
+      {"draw":"desk","keys":[[530,{"x":0,"y":1370}]]},
+      {"lib":"sign","keys":[[530,{"hide":1}],[547,{"hide":0,"text":"THE BOSS","x":540,"y":1410,"w":600,"h":170,"size":124,"bg":"#ffcf26","fg":"#141414","s":1.1}],[548,{"y":1500,"s":1.06}],[550,{"s":1}]]}
+    ] },
+    { "from": 567, "to": 664, "layers": [
+      {"lib":"road","keys":[[567,{}]]},
+      {"lib":"roadsign","keys":[[567,{"x":150,"y":1150,"s":0.62,"top":"SPEED","bottom":"BUMP"}],[605,{"r":3}],[607,{"r":-3}],[609,{"r":3}],[611,{"r":-3}],[613,{"r":0}]]},
+      {"lib":"car","keys":[[567,{"hide":1,"pose":"hips/grin/camera"}],[575,{"hide":0,"x":540,"y":900,"s":0.13}],[578,{"x":542,"y":920,"s":0.17}],[581,{"x":546,"y":950,"s":0.21}],[584,{"x":552,"y":990,"s":0.27}],[587,{"x":562,"y":1040,"s":0.35}],[590,{"x":576,"y":1100,"s":0.44,"bounce":-6}],[593,{"x":594,"y":1170,"s":0.55,"bounce":0}],[596,{"x":612,"y":1240,"s":0.66}],[598,{"bounce":-6}],[599,{"x":628,"y":1310,"s":0.77}],[601,{"x":638,"y":1350,"s":0.84,"bounce":0}],[603,{"x":646,"y":1392,"s":0.9}],[605,{"hide":1}]]},
+      {"lib":"bossBump","keys":[[567,{"x":572,"y":1440,"squash":1,"mouth":"grump"}],[592,{"x":566,"mouth":"yell"}],[594,{"x":578}],[596,{"x":566}],[598,{"x":578}],[600,{"x":566}],[602,{"x":578}],[605,{"x":572,"squash":0.72}],[607,{"squash":0.6}],[611,{"squash":0.44}],[613,{"squash":0.5}],[615,{"squash":0.46}],[617,{"squash":0.48}],[622,{"mouth":"grump"}]]},
+      {"lib":"car","keys":[[567,{"hide":1,"pose":"hips/grit/camera"}],[605,{"hide":0,"y":1290,"r":-7,"s":0.92,"sy":0.966,"bounce":-44,"x":655}],[606,{"x":637}],[607,{"y":1244,"r":-3,"sy":0.938,"x":655}],[608,{"x":637}],[609,{"pose":"hips/wince/camera","bounce":14,"y":1320,"r":5,"sy":0.92,"x":655}],[610,{"x":646}],[611,{"y":1400,"r":4,"sy":0.874}],[613,{"bounce":0,"y":1374,"r":-2,"sy":0.938}],[615,{"y":1388,"r":1,"sy":0.911}],[617,{"y":1384,"r":0,"sy":0.92}],[618,{"pose":"hips/worried/down","bounce":-6}],[620,{"bounce":0}],[632,{"pose":"hips/smug/camera","bounce":8}],[634,{"bounce":0}]]},
+      {"lib":"word","keys":[[567,{"hide":1}],[605,{"hide":0,"text":"BA-DUMP!","x":540,"y":510,"size":190,"r":-6}],[607,{"y":530,"size":168}],[616,{"hide":1}]]},
+      {"lib":"bill","keys":[[567,{"hide":1}],[636,{"hide":0,"x":858,"r":6,"y":1286}],[637,{"y":1226}],[638,{"y":1170}],[640,{"y":1208}],[642,{"y":1196}],[647,{"y":1180}],[649,{"y":1196}],[653,{"y":1180}],[655,{"y":1196}]]}
+    ] }
+  ]
+}
