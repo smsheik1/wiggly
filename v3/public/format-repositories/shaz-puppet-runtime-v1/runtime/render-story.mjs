@@ -282,7 +282,7 @@ export function listStoryMedia(runDirectory) {
 }
 
 /** Caption words: the script's spelling on the transcript's timing when the script aligns. */
-function captionWords({ transcript, script }) {
+export function captionWords({ transcript, script }) {
   if (!script) return transcript.words;
   return assertScriptAligned({ script, transcript }).words;
 }

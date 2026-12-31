@@ -11,6 +11,7 @@
   "scriptFlow": "single",
   "pickMode": "ai-now",
   "postAll": true,
+  "gagMode": "practice",
   "noPickAction": "post-top",
   "agentTimeoutMs": 600000,
   "maxScriptAttempts": 3,

@@ -94,6 +94,21 @@ line. The chosen room is `roomId` in `script.json`, copied to `room.png` in the 
   video), 3 on a paid plan (all of them, no change needed here).
 - `"pickMode": "telegram"` (default): wait for Shaz to tap Pick & Post; `noPickAction` decides what happens at 8pm.
 
+## Drawn Gags, Practice Mode (`gagMode` in `studio.config.json`)
+
+- `"gagMode": "practice"`: after the day's videos are posted, `gag-director.mjs` picks one line from them and draws a 3 to 8 second
+  cartoon joke over it. The result is saved in `~/Movies/Shaz practice gags/` for Shaz to watch. It is **never posted**, and
+  `final-vertical.mp4` is only read. `"gagMode": "off"` turns it off. There is no live mode yet.
+- Claude writes a **gag sheet** (plain data, `gags/contract.mjs`): shots, layers, held keys, and new drawings as ink strokes
+  (`gags/ink.mjs`). Ready-made drawings are in `gags/library.mjs`. Shaz is always the real rig in one of the artist's own arm poses (`gags/shaz-poses.mjs`).
+- The steps: invent the joke, draw it, look at its own pictures and fix them (up to 2 rounds), then a fresh viewer without sound says
+  what they see, then a strict judge compares it with the two approved gags. Drawing, clear and funny must each be 7 or more and
+  nothing may be broken. If not, one more fix and one more verdict. A gag that still fails is saved with "(not good enough)" in its name.
+- Style rules the checker enforces: black, white and gray world, color only on Shaz, props and signs; his cut-off waist never shows;
+  nothing on the captions; no sound effects (the sound is the plain voice).
+- A problem here is shouted in the log and never stops the studio. Try it by hand (never posts):
+  `node ops/shaz-daily-studio/gag-practice.mjs <run folder> [<run folder> ...]`. What it did is in the run's `gag-receipt.json`.
+
 ## Script Room (`scriptFlow` in `studio.config.json`)
 
 `"scriptFlow": "room"` (default) writes each script in four steps (`script-room.mjs`):

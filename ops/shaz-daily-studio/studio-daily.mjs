@@ -61,6 +61,7 @@ import { redactSecrets } from "./secrets.mjs";
 import { execute, resolveRunDirectory, sha256, writeJson } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/run-common.mjs";
 import { searchGoogleImages } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/serper-search.mjs";
 import { normalizeBrollMedia } from "../../v3/public/format-repositories/shaz-puppet-runtime-v1/runtime/broll-renderer.mjs";
+import { GAG_MODES, practiceGag } from "./gag-practice.mjs";
 import { validateVerticalDeliverable } from "./vertical-gate.mjs";
 import { buildStudioDeliveryRecord, verifyUploadedMediaChecksum } from "./studio-delivery.mjs";
 import {
@@ -169,12 +170,18 @@ export async function loadStudioConfig(configPath = DEFAULT_CONFIG_PATH) {
   if (typeof postAll !== "boolean") {
     throw new Error(`Invalid studio.config.json postAll '${postAll}': expected true or false.`);
   }
+  // gagMode "practice": once the day's videos are posted, make one drawn gag for Shaz to watch. Never posted (gag-practice.mjs).
+  const gagMode = parsed?.gagMode === undefined ? "off" : parsed.gagMode;
+  if (!GAG_MODES.includes(gagMode)) {
+    throw new Error(`Invalid studio.config.json gagMode '${gagMode}': expected ${GAG_MODES.map((m) => `"${m}"`).join(" or ")}.`);
+  }
   if (pickMode !== "telegram" && pickMode !== "ai-now") {
     throw new Error(`Invalid studio.config.json pickMode '${pickMode}': expected "telegram" or "ai-now".`);
   }
   return {
     pickMode,
     postAll,
+    gagMode,
     noPickAction,
     writerAgent,
     writerModel,
@@ -1187,6 +1194,8 @@ function resolveStudioDeps(deps = {}) {
         }
       : speakWithNames,
     planStory: directStoryWithAgent,
+    // Isolated mock suites never draw a gag unless they pass their own.
+    practiceGag: typeof deps.resolveRunDirectory === "function" || hasMockTelegram ? async () => ({ status: "off" }) : practiceGag,
     execute,
     resolveRunDirectory,
     pruneOldRuns: typeof deps.resolveRunDirectory === "function"
@@ -2784,6 +2793,8 @@ export async function runDailyBatch({
       const alsoPosted = await publishOtherVideos({ others, mode: decision.mode, noTelegram, ledgerPath, env, d });
       if (batchOutcome) batchOutcome.alsoPosted = alsoPosted;
     }
+    // Everything that goes out today is out. practiceGag never throws and never touches a finished video.
+    await d.practiceGag({ runDirectories: candidates.map((c) => c.runDirectory), config: cfg, env });
     if (winnerError) throw winnerError;
     await d.pruneOldRuns({ retentionDays: cfg.retentionDays }).catch(shoutOnFail("Deleting old runs (disk will fill up)"));
     return batchOutcome;
