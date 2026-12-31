@@ -179,6 +179,31 @@ export function buildDrawPrompt({ story, idea }) {
 
 const pictureList = (files) => files.map((f) => `- ${f.path} (${f.what})`);
 
+const CHANGES_FORMAT = [
+  'Send only what changes, never the whole sheet: "changes": { "drawings": { "name": [the whole corrected drawing] or null to delete it }, "layers": { "2.3": { the whole corrected layer 3 of shot 2, or null to delete it } }, "shots": { "2": { the whole corrected shot 2 } } }.',
+  "Leave out what stays the same. Shots and layers are counted from 1, as they are in the sheet now. To add or reorder layers, or to change where a shot starts or ends, send whole shots.",
+];
+
+/** Puts an author's corrections into a sheet: whole drawings, whole layers or whole shots, by name or number. */
+export function applyChanges(gag, changes) {
+  const out = structuredClone(gag), problems = [], known = ["drawings", "layers", "shots"];
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new GagError(['"changes" must be an object with drawings, layers or shots']);
+  for (const k of Object.keys(changes)) if (!known.includes(k)) problems.push(`"changes" may only have ${known.join(", ")}, not "${k}"`);
+  for (const [name, d] of Object.entries(changes.drawings ?? {})) if (d === null) delete out.drawings[name]; else Object.defineProperty(out.drawings, name, { value: d, enumerable: true, configurable: true, writable: true });
+  const gone = [];
+  for (const [at, layer] of Object.entries(changes.layers ?? {})) {
+    const [, s, l] = /^(\d+)\.(\d+)$/.exec(at) ?? [], layers = out.shots?.[s - 1]?.layers;
+    if (!layers?.[l - 1]) { problems.push(`there is no layer "${at}"; write it as "shot.layer", counted from 1`); continue; }
+    if (layer === null) gone.push([layers, l - 1]); else layers[l - 1] = layer;
+  }
+  for (const [layers, i] of gone.sort((a, b) => b[1] - a[1])) layers.splice(i, 1);
+  for (const [at, shot] of Object.entries(changes.shots ?? {})) {
+    if (!out.shots?.[at - 1] || !shot) problems.push(`there is no shot "${at}" to replace`); else out.shots[at - 1] = shot;
+  }
+  if (problems.length) throw new GagError(problems);
+  return out;
+}
+
 export function buildFixPrompt({ story, idea, gag, pictures, notes = [] }) {
   return [
     buildDrawPrompt({ story, idea }),
@@ -195,11 +220,14 @@ export function buildFixPrompt({ story, idea, gag, pictures, notes = [] }) {
     "- Does anything cover a face, a mouth, or the object the joke is about? Does anything leave the picture that should not?",
     "- Do hands and paws really touch what they push? Do things stand ON the counter, not above or below its edge?",
     "- Is Shaz's cut-off waist always hidden? Is he looking at what is happening?",
+    "- Do long things (a sword, a tail, smoke, a sign) cross Shaz's face in ANY frame, also while they move? Move them or him.",
     "- Are the characters big enough? Is the picture empty or badly balanced?",
     "- With the sound off, do the pictures in order tell the joke? Is the last picture the funniest?",
     "",
-    'Return ONLY this JSON object: { "faults": ["frame 000: what is wrong and how you fix it"], "gag": { ...the WHOLE corrected gag sheet... } }',
-    'If there is truly nothing left to improve, return { "faults": [], "gag": null }.',
+    "Fix what a viewer would notice, worst first; leave alone what already works.",
+    'Return ONLY this JSON object: { "faults": ["frame 000: what is wrong and how you fix it"], "changes": { ... } }',
+    ...CHANGES_FORMAT,
+    'If there is truly nothing left to improve, return { "faults": [], "changes": null }.',
   ].join("\n");
 }
 
@@ -277,19 +305,21 @@ async function takePictures(gag, dir, tag) {
  * final-vertical.mp4 is only read. Returns { status: "made" | "not-good-enough" | "no-idea", ... }; throws when something broke.
  */
 export async function makeGag({
-  runDirectories, config = {}, recent = readRecentGags(path.dirname(runDirectories[0])), maxLooks = 3, deadlineMs = 75 * 60_000,
+  runDirectories, config = {}, recent = readRecentGags(path.dirname(runDirectories[0])), maxLooks = 2, deadlineMs = 75 * 60_000,
   askAgentFn = askActiveAgent, renderVideoFn = renderGagVideo, takePicturesFn = takePictures, log = console.log, now = Date.now,
 }) {
   const started = now(), stories = runDirectories.map(readStory), steps = [];
   const agent = config.directorAgent || "claude";
-  const ask = async (step, prompt, check, { readDirs = null, tries = 3 } = {}) => {
+  const ask = async (step, prompt, check, { readDirs = null, tries = 3, redo = null } = {}) => {
     let problems = null, last = null, rejected = null;
     for (let i = 1; i <= tries; i += 1) {
       if (now() - started > deadlineMs) throw new GagDirectorError(`the gag took longer than ${Math.round(deadlineMs / 60_000)} minutes; stopped at "${step}"`);
       const t0 = now();
       try {
         last = null;
-        last = await askAgentFn(problems ? [prompt, "", "YOUR LAST ANSWER WAS REJECTED. Fix every problem and return the whole answer again:", ...problems.map((p) => `- ${p}`), rejected ? `Your last answer: ${rejected}` : "It was not one valid JSON object."].join("\n") : prompt, {
+        last = await askAgentFn(problems ? [prompt, "", ...(redo?.sheet
+          ? ["YOUR SHEET IS NOW THIS, with your last answer in it:", JSON.stringify(redo.sheet), "", "It breaks these rules:", ...problems.map((p) => `- ${p}`), "", 'Return ONLY { "faults": ["what you correct"], "changes": { ... } } to correct them.', ...CHANGES_FORMAT]
+          : ["YOUR LAST ANSWER WAS REJECTED. Fix every problem and return the whole answer again:", ...problems.map((p) => `- ${p}`), rejected ? `Your last answer: ${rejected}` : "It was not one valid JSON object."])].join("\n") : prompt, {
           agent, ...(config.directorModel ? { model: config.directorModel } : {}), effort: config.directorEffort || "high",
           timeoutMs: Math.max(config.agentTimeoutMs || 0, 1_200_000), requireJson: true, ...(readDirs ? { readDirs } : { isolated: true }),
         });
@@ -315,23 +345,31 @@ export async function makeGag({
   const dir = path.join(story.runDirectory, "gag"), receipt = { schemaVersion: 1, status: "drawing", agent, model: config.directorModel ?? null, idea, steps };
   fs.mkdirSync(dir, { recursive: true });
   const save = (status, extra = {}) => fs.writeFileSync(path.join(story.runDirectory, GAG_RECEIPT_FILE), `${JSON.stringify(Object.assign(receipt, { status }, extra), null, 2)}\n`);
-  const check = (raw) => {
-    const gag = validateGag(raw, story.window);
+  /** Checks a whole sheet, or corrections to `redo.sheet`. A sheet that breaks a rule stays in `redo`, so only the broken part is sent again. */
+  const check = (answer, redo) => {
+    const sheet = answer?.changes ? applyChanges(redo.sheet, answer.changes) : answer;
+    if (!sheet?.shots) throw new GagError(["there is no gag sheet in your answer"]);
+    redo.sheet = sheet;
+    const gag = validateGag(sheet, story.window);
     if (gag.from !== idea.from || gag.to !== idea.to) throw new GagError([`from and to must stay ${idea.from} and ${idea.to}`]);
     return gag;
   };
   try {
-    let gag = await ask("drawing it", buildDrawPrompt({ story, idea }), check), pictures, notes = [];
-    const looks = [];
+    const first = {}, looks = [], verdicts = [];
+    Object.assign(receipt, { looks, verdicts });
+    let gag = await ask("drawing it", buildDrawPrompt({ story, idea }), (a) => check(a, first), { redo: first }), pictures, notes = [];
     const approved = ["cat", "speed-bump"].map((n) => ({ path: path.join(dir, `approved-${n}.png`), what: `approved gag "${n}"`, gag: readJson(path.join(EXAMPLES, `${n}.json`)) }));
     pictures = await takePicturesFn(gag, dir, "look-1");
     // Fixes its own drawing first; then fresh eyes judge it, and their notes get one more round.
     const fix = async (n) => {
+      const redo = {};
       const { faults, gag: better } = await ask(`fixing what it sees (${n})`, buildFixPrompt({ story, idea, gag, pictures: pictures.all, notes }), (a) => {
         if (!Array.isArray(a?.faults)) throw new GagError(['"faults" must be a list']);
-        if (!a.gag && a.faults.length) throw new GagError(["you listed faults but sent no corrected gag sheet"]);
-        return { faults: a.faults, gag: a.gag ? check(a.gag) : null };
-      }, { readDirs: [dir] });
+        if (!a.changes && a.faults.length) throw new GagError(['you listed faults but sent no "changes"']);
+        if (!a.changes) return { faults: [], gag: null };
+        const base = redo.sheet ?? gag;
+        return { faults: a.faults, gag: check(a, Object.assign(redo, { sheet: base })) };
+      }, { readDirs: [dir], redo });
       looks.push({ round: n, faults });
       if (better) { gag = better; pictures = await takePicturesFn(gag, dir, `look-${n + 1}`); }
       return Boolean(better);
@@ -345,7 +383,7 @@ export async function makeGag({
       return { ...marks, blind, pass: passes(marks) };
     };
     for (let n = 1; n < maxLooks; n += 1) if (!await fix(n)) break;
-    const verdicts = [await judge(1)];
+    verdicts.push(await judge(1));
     if (!verdicts[0].pass && !verdicts[0].offLimits) {
       notes = [...verdicts[0].broken, ...(verdicts[0].blind.confusing ?? []), ...(verdicts[0].advice ?? [])];
       if (await fix(maxLooks)) verdicts.push(await judge(2));
@@ -354,7 +392,7 @@ export async function makeGag({
     fs.writeFileSync(path.join(story.runDirectory, GAG_FILE), `${JSON.stringify(gag)}\n`);
     // A gag that failed is still rendered: practice is for looking at what it gets wrong.
     const video = await renderVideoFn({ gag, runDirectory: story.runDirectory, out: path.join(story.runDirectory, GAG_VIDEO_FILE) });
-    save(status, { looks, verdicts, minutes: Math.round((now() - started) / 60_000) });
+    save(status, { minutes: Math.round((now() - started) / 60_000) });
     return { status, video, gag, idea, verdict, title: story.title, runId: story.runId, runDirectory: story.runDirectory, steps };
   } catch (err) {
     save("failed", { error: err?.message || String(err) });

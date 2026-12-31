@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { AgentOutputError, AgentUnavailableError } from "../../../v3/lib/agent-bridge.ts";
-import { GAG_FILE, GAG_RECEIPT_FILE, GagDirectorError, buildDrawPrompt, buildIdeaPrompt, gagWindow, makeGag, passes, readStory } from "../gag-director.mjs";
+import { GAG_FILE, GAG_RECEIPT_FILE, GagDirectorError, applyChanges, buildDrawPrompt, buildIdeaPrompt, gagWindow, makeGag, passes, readStory } from "../gag-director.mjs";
 import { practiceGag } from "../gag-practice.mjs";
 import { GagError, drawFrame, layerAt, posesIn, validateGag } from "../gags/contract.mjs";
 import { LIBRARY } from "../gags/library.mjs";
@@ -74,6 +74,8 @@ test("words stay in the picture and off the captions, and each problem is report
   const off = broken((g) => { g.shots[0].layers[2].keys[0][1].x = 60; });
   assert.match(off, /runs off the side/);
   assert.equal(off.match(/runs off the side/g).length, 1);
+  // Sliding in from outside is fine.
+  assert.equal(broken((g) => { const k = g.shots[0].layers[2].keys; k.push([k[0][0] + 4, { x: k[0][1].x }]); k[0][1].x = -300; }), "");
   assert.match(broken((g) => { g.shots[0].layers[3].keys[1][1].y = 200; }), /covers the captions/);
 });
 
@@ -114,7 +116,7 @@ const fakeAgent = (answers, seen = []) => async (prompt, options) => {
   return structuredClone(a);
 };
 const run = (runDirectories, answers, seen, more = {}) => makeGag({
-  runDirectories, askAgentFn: fakeAgent({ idea: [IDEA], draw: [load("cat")], fix: [{ faults: [], gag: null }], blind: [{ whatHappens: "a cat", confusing: [] }], judge: [GOOD], ...answers }, seen),
+  runDirectories, askAgentFn: fakeAgent({ idea: [IDEA], draw: [load("cat")], fix: [{ faults: [], changes: null }], blind: [{ whatHappens: "a cat", confusing: [] }], judge: [GOOD], ...answers }, seen),
   takePicturesFn: async (_g, dir, tag) => ({ shots: [{ path: path.join(dir, `${tag}.png`), what: "frames" }], all: [{ path: path.join(dir, `${tag}.png`), what: "frames" }] }),
   renderVideoFn: async ({ out }) => { fs.writeFileSync(out, "gag video"); return out; }, log: () => {}, ...more,
 });
@@ -139,20 +141,33 @@ test("a good gag is saved next to the finished video, which is not touched", asy
   assert.doesNotMatch(seen[3].prompt, /pushes a glass/);
 });
 
-test("a broken sheet goes back with the exact problems and the rejected sheet", async () => {
+test("a broken sheet goes back with the exact problems, and only the broken part has to be sent again", async () => {
   const bad = load("cat"), seen = [];
   bad.shots[1].layers[0].keys[1][1].y = 1290;
-  const r = await run(makeRuns(), { draw: [bad, new AgentOutputError("not json"), load("cat")] }, seen);
+  const fixed = { faults: ["waist"], changes: { layers: { "2.1": load("cat").shots[1].layers[0] } } };
+  const r = await run(makeRuns(), { draw: [bad, new AgentOutputError("not json"), fixed] }, seen);
   assert.equal(r.status, "made");
   const draws = seen.filter((s) => s.kind === "draw");
   assert.match(draws[1].prompt, /cut at the waist/);
-  assert.match(draws[1].prompt, /Your last answer: \{/);
+  assert.match(draws[1].prompt, /YOUR SHEET IS NOW THIS/);
+  assert.match(draws[1].prompt, /Send only what changes/);
   assert.match(draws[2].prompt, /not one valid JSON object/);
+});
+
+test("corrections replace whole drawings, layers or shots, and anything else is refused", () => {
+  const gag = load("cat"), layer = { lib: "word", keys: [] };
+  const out = applyChanges(gag, { drawings: { hen: [["line", "0,0 9,9"]], "prop drop": null }, layers: { "1.1": null, "1.2": layer, "1.3": null }, shots: { 2: { from: 1 } } });
+  assert.deepEqual(Object.keys(out.drawings), ["hen"]);
+  assert.equal(out.shots[0].layers.length, gag.shots[0].layers.length - 2);
+  assert.deepEqual(out.shots[0].layers[0], layer);
+  assert.deepEqual(out.shots[1], { from: 1 });
+  assert.equal(gag.shots[0].layers[0].lib, "cat", "the old sheet is not changed");
+  for (const bad of [{ layers: { "9.1": layer } }, { layers: { 1: layer } }, { shots: { 9: {} } }, { title: "x" }, []]) assert.throws(() => applyChanges(gag, bad), GagError);
 });
 
 test("a gag that fails gets the viewer's notes and one more round; if it still fails it is not called good", async () => {
   const seen = [], bad = { ...GOOD, funny: 4, broken: ["frame 400: the paw misses the glass"] };
-  const r = await run(makeRuns(), { judge: [bad], fix: [{ faults: [], gag: null }, { faults: ["paw"], gag: load("cat") }] }, seen);
+  const r = await run(makeRuns(), { judge: [bad], fix: [{ faults: [], changes: null }, { faults: ["paw"], changes: { layers: { "1.3": load("cat").shots[0].layers[2] } } }] }, seen);
   assert.equal(r.status, "not-good-enough");
   assert.match(seen.filter((s) => s.kind === "fix").at(-1).prompt, /the paw misses the glass/);
   assert.equal(seen.filter((s) => s.kind === "judge").length, 2);

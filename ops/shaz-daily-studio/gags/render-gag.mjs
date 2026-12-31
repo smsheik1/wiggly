@@ -72,8 +72,9 @@ export async function renderGagVideo({ gag, runDirectory, base = path.join(runDi
       }
       await sharp(picture).removeAlpha().png({ compressionLevel: 1 }).toFile(path.join(dir, `${String(f - gag.from).padStart(4, "0")}.png`));
     });
+    // yuva420p on purpose: with plain yuv420p the overlay rounds every color down by one, which turned white slightly green.
     await run("ffmpeg", ["-v", "error", "-y", "-i", base, "-framerate", String(FPS), "-i", path.join(dir, "%04d.png"), "-filter_complex",
-      `[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setpts=PTS+${gag.from}/${FPS}/TB[g];[0:v][g]overlay=eof_action=pass:enable='between(n,${gag.from},${gag.to - 1})'[v]`,
+      `[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,setpts=PTS+${gag.from}/${FPS}/TB[g];[0:v][g]overlay=eof_action=pass:format=yuv420:enable='between(n,${gag.from},${gag.to - 1})'[v]`,
       "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", silent]);
     const voicePath = path.join(runDirectory, "user-audio.wav");
     const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", voicePath]);
