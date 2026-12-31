@@ -101,7 +101,7 @@ line. The chosen room is `roomId` in `script.json`, copied to `room.png` in the 
   `final-vertical.mp4` is only read. `"gagMode": "off"` turns it off. There is no live mode yet.
 - Claude writes a **gag sheet** (plain data, `gags/contract.mjs`): shots, layers, held keys, and new drawings as ink strokes
   (`gags/ink.mjs`). Ready-made drawings are in `gags/library.mjs`. Shaz is always the real rig in one of the artist's own arm poses (`gags/shaz-poses.mjs`).
-- The steps: invent the joke, draw it, look at its own pictures and fix them (up to 2 rounds), then a fresh viewer without sound says
+- The steps: invent the joke, draw it, look at its own pictures and fix them (it sends only the corrected parts), then a fresh viewer without sound says
   what they see, then a strict judge compares it with the two approved gags. Drawing, clear and funny must each be 7 or more and
   nothing may be broken. If not, one more fix and one more verdict. A gag that still fails is saved with "(not good enough)" in its name.
 - Style rules the checker enforces: black, white and gray world, color only on Shaz, props and signs; his cut-off waist never shows;

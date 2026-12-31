@@ -158,6 +158,7 @@ export function validateGag(raw, { allowedFrom, allowedTo, cuts = null }) {
 
   const said = new Set(); // one report per problem, not one per frame
   const failOnce = (f, m) => { if (!said.has(m)) { said.add(m); fail(`frame ${f}, ${m}`); } };
+  const offside = new Map();
   let frozen = from, last = null;
   const poses = Object.fromEntries(posesIn(gag).map((p) => [p, `<!--${p}-->`]));
   for (let f = from; f < to; f += 1) {
@@ -173,7 +174,9 @@ export function validateGag(raw, { allowedFrom, allowedTo, cuts = null }) {
       const t = layer.lib && at.text;
       if (t) {
         const long = Math.max(...String(t).split("|").map((q) => q.length)), size = at.size * at.s, half = Math.max(long * size * 0.3, layer.lib === "word" ? 0 : at.w * at.s / 2);
-        if (at.x - half < -10 || at.x + half > W + 10) failOnce(f, `${me}: "${t}" runs off the side of the picture`);
+        // It may slide in or out, but it has to be fully in the picture at some point of its shot.
+        const key = `${gag.shots.findIndex((s) => f < s.to)}.${j}.${t}`, off = at.x - half < -10 || at.x + half > W + 10;
+        if (!off) offside.set(key, null); else if (!offside.has(key)) offside.set(key, `frame ${f}, ${me}: "${t}" runs off the side of the picture`);
         if (at.y - (layer.lib === "word" ? size * 0.75 : at.h * at.s / 2) < CAPTION_BOTTOM) failOnce(f, `${me}: "${t}" covers the captions; keep it below y=${CAPTION_BOTTOM}`);
       }
     });
@@ -181,6 +184,7 @@ export function validateGag(raw, { allowedFrom, allowedTo, cuts = null }) {
     if (picture !== last) { last = picture; frozen = f; } else if (f - frozen === MAX_FROZEN) fail(`nothing moves for more than ${MAX_FROZEN} frames after frame ${frozen}; add a blink, a look or a small shift`);
     if (problems.length > 8) break;
   }
+  for (const m of offside.values()) if (m) fail(m);
   if (problems.length) throw new GagError([...new Set(problems)]);
   delete gag.drawn;
   return gag;
