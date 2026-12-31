@@ -52,7 +52,6 @@ export const STORY_LAYOUT = Object.freeze({
   rigHeight: 1440,
   besideGap: 16, // the line between two photos shown side by side
   photoOversample: 1.25, // photos are prepared a bit larger than the slot so camera moves stay sharp
-  popVolume: 0.6,
 });
 
 /** A performed Shaz leans and gestures more, so he stands a little lower to keep his hands and hair clear of the photo. */
@@ -311,6 +310,17 @@ export function storyCaptionCues(words) {
   return groupWordsIntoCues(numeralizeCaptionWords(words));
 }
 
+/** The finished video is the picture plus the voice, nothing else. No sound effects: Shaz's call on 2026-12-30, they read as AI. */
+export function storyMuxArgs({ silentPath, voicePath, seconds, outputPath }) {
+  return [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-i", silentPath, "-i", voicePath,
+    "-map", "0:v:0", "-map", "1:a:0",
+    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+    "-t", Number(seconds).toFixed(6), "-movflags", "+faststart", outputPath,
+  ];
+}
+
 /**
  * preview = { fromFrame, toFrame, out }: draw only that span (plus its slice of the voice) into <run>/<out>,
  * through this same render path, so one shot can be checked without re-rendering the whole video.
@@ -564,22 +574,10 @@ export async function renderStory({ root, runDirectory, layout = STORY_LAYOUT, p
   }
   if (g !== totalFrames) throw new Error(`story render wrote ${g} frames, expected ${totalFrames}`);
 
-  // Voice + a soft pop on every cut.
   const outputPath = path.join(runDirectory, STORY_OUTPUT_FILE);
-  const pops = plan.shots.slice(1).map((s) => Math.round((s.startFrame / FPS) * 1000));
-  const sfx = path.join(root, "assets", "audio", "sfx", "pop.wav");
   const audioDuration = measuredAudioDuration(probeMedia(v.audioPath));
-  let filter = `[2:a]asplit=${pops.length}${pops.map((_, i) => `[p${i}]`).join("")};`;
-  pops.forEach((t, i) => { filter += `[p${i}]adelay=${t}|${t},volume=${layout.popVolume}[s${i}];`; });
-  filter += `[1:a]${pops.map((_, i) => `[s${i}]`).join("")}amix=inputs=${pops.length + 1}:duration=first:dropout_transition=0:normalize=0[aout]`;
   try {
-    execFileSync("ffmpeg", [
-      "-hide_banner", "-loglevel", "error", "-y",
-      "-i", silentPath, "-i", v.audioPath, "-i", sfx,
-      "-filter_complex", filter, "-map", "0:v:0", "-map", "[aout]",
-      "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-      "-t", Number(audioDuration).toFixed(6), "-movflags", "+faststart", outputPath,
-    ]);
+    execFileSync("ffmpeg", storyMuxArgs({ silentPath, voicePath: v.audioPath, seconds: audioDuration, outputPath }));
   } finally {
     await fs.rm(silentPath, { force: true });
   }

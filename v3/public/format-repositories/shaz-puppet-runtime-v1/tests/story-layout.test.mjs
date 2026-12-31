@@ -21,6 +21,7 @@ import {
   photoWindow,
   prepareShazStage,
   rigPointToStory,
+  storyMuxArgs,
   storyPhotoSource,
 } from "../runtime/render-story.mjs";
 
@@ -198,4 +199,13 @@ test("a run's own room is what gets drawn behind Shaz, from the photo to the bot
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+// The daily videos used to play a pop on every cut; it was overused and made them sound AI made (2026-12-30).
+test("the finished story video has the voice and no sound effects", () => {
+  const args = storyMuxArgs({ silentPath: "silent.mp4", voicePath: "voice.wav", seconds: 31.2, outputPath: "story.mp4" });
+  const inputs = args.filter((_, i) => args[i - 1] === "-i");
+  assert.deepEqual(inputs, ["silent.mp4", "voice.wav"]);
+  assert.ok(!args.includes("-filter_complex"), "nothing may be mixed under the voice");
+  assert.equal("popVolume" in STORY_LAYOUT, false);
 });
