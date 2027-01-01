@@ -2,6 +2,8 @@
 
 Private automation wrapper for generating daily Animate Shaz candidate batches, dispatching previews to Telegram, and publishing approved winners via Buffer. Kept outside `v3/public/` so it is neither served by the website nor packaged into the public format kit.
 
+What we learned about Shaz's acting, movement, drawn gags and style, and what was rejected: `LEARNINGS.md`.
+
 ## Morning Scheduled Run
 
 macOS launchd starts it at 8:00am Central (`launchd/com.wiggly.shaz-studio-daily.plist`, log
